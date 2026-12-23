@@ -1,8 +1,11 @@
 pub mod accounts;
 pub mod evoroute;
+pub mod github;
 pub mod guard;
 pub mod herdr;
 pub mod layout;
+pub mod links;
+pub mod secrets;
 pub mod space;
 
 use std::collections::HashMap;
@@ -239,7 +242,11 @@ pub fn run() {
             evoroute::evoroute_attempt,
             evoroute::evoroute_agents,
             evoroute::evoroute_probe,
-            evoroute::evoroute_log
+            evoroute::evoroute_log,
+            links::open_link,
+            github::github_inbox,
+            github::github_connect,
+            github::github_disconnect
         ])
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
