@@ -181,8 +181,8 @@ scripts/measure-memory.py "위 상태에 Android VM 추가"
 | 복제본에서 수정 | 저장소의 마지막 커밋을 복제해 고치고 브랜치에 커밋합니다. 원래 저장소는 그대로입니다. 바뀐 코드는 **변경 보기**로 보고, 결과 화면의 명령으로 가져옵니다 | 개인: Claude Code, Codex, Antigravity / 회사: Claude Code |
 
 - 창마다 작업이나 워크플로우를 한 번에 하나씩 실행하고 나머지는 대기합니다.
-- 한 시간에 6개까지 맡길 수 있습니다. `~/Deskweave/<창>/evoroute/config.json`의 `limits`로 바꿉니다([설명](https://github.com/summatic/Evoroute#운영-설정-파일-evoroute_homeconfigjson)).
-- 창 안의 터미널에서 `evoroute list`를 실행하면 그 창의 작업이 보입니다.
+- 한 시간에 60개까지 맡길 수 있습니다. `~/Deskweave/engine/<창>/evoroute/config.json`의 `limits`로 바꿉니다([설명](https://github.com/summatic/Evoroute#운영-설정-파일-evoroute_homeconfigjson)).
+- 창 안의 터미널에서는 `evoroute` 명령을 쓸 수 없습니다. 에이전트가 자기 작업을 스스로 승인하지 못하게 막은 것입니다. 작업은 앱에서 보고 취소합니다.
 - Codex는 자체 샌드박스를 끄고 실행하므로 읽기 전용을 보장하지 못합니다. 그래서 수정 작업에만 쓰고, 개인 창에서만 고를 수 있습니다.
 - Antigravity는 Mac에 로그인이 하나뿐이라 회사 창에서도 개인 계정으로 실행됩니다. 그래서 개인 창에서만 고를 수 있습니다. 맡긴 작업에서는 셸 명령을 거부하고 실패로 끝나므로 개인 창에서도 마지막 순서입니다.
 
@@ -245,16 +245,19 @@ herdr session stop deskweave-personal
 herdr session stop deskweave-work
 ```
 
-맡긴 작업도 앱을 꺼도 계속됩니다. Evoroute를 끝내려면 그 창의 터미널에서 `evoroute cancel <작업 ID>`로 남은 작업을 취소한 뒤 다음을 실행합니다.
+맡긴 작업도 앱을 꺼도 계속됩니다. Evoroute를 끝내려면 앱에서 남은 작업을 취소한 뒤 다른 터미널 앱에서 다음을 실행합니다. 개인 창은 7811, 회사 창은 7812입니다.
 
 ```sh
-kill "$(lsof -tiTCP:$EVOROUTE_PORT -sTCP:LISTEN)"
+kill "$(lsof -tiTCP:7811 -sTCP:LISTEN)"
 ```
+
+폴더 차단 규칙이 바뀐 버전으로 올릴 때는 위 방법으로 두 창의 터미널과 Evoroute를 한 번 끝내고 앱을 다시 켜세요. 이미 실행 중인 것에는 예전 규칙이 남습니다.
 
 ## 알려진 한계
 
 - 차단은 실수를 막는 장치입니다. 두 창은 같은 macOS 사용자로 실행되므로, 일부러 우회하려는 프로그램까지 막지는 못합니다.
-- 읽기를 막는 대상은 다른 창의 `~/Deskweave` 폴더뿐입니다. 홈 폴더의 나머지는 두 창에서 모두 읽을 수 있습니다.
+- 읽기를 막는 대상은 다른 창의 `~/Deskweave` 폴더와, 두 창 모두의 작업 기록(`records`), 앱 설정(`settings`), Evoroute(`engine`)입니다. 홈 폴더의 나머지는 두 창에서 모두 읽을 수 있습니다.
+- 창 안의 터미널에서는 `open`으로 앱이나 웹 주소를 열 수 없고, `osascript`로 다른 앱을 조종할 수 없습니다. 이렇게 켠 앱은 차단 밖에서 실행되기 때문입니다.
 - macOS는 샌드박스 안에서 샌드박스를 또 켜지 못합니다. 그래서 이 앱 안에서는 Codex 자체 샌드박스를 끄고 창 전체의 차단에 맡깁니다. Codex 샌드박스가 기본으로 막던 네트워크 접속은 막지 않습니다. Claude Code의 `/sandbox`와 Antigravity의 `--sandbox`, `--mode auto`도 켜지 마세요.
 - 같은 이유로 앱 터미널(zsh)에서 입력한 `agy`는 자체 샌드박스와 `auto` 모드를 끄고 시작합니다. 명령과 수정은 Antigravity가 먼저 물어봅니다. 다른 셸이나 스크립트에서 실행한 `agy`에는 적용되지 않아 셸 명령이 실패할 수 있습니다.
 - Antigravity에는 Artifacts 폴더를 자동으로 안내하지 않습니다. 설정이 두 창에 공통이기 때문입니다. `$DESKWEAVE_ARTIFACTS`에 저장하라고 직접 말해 주세요.

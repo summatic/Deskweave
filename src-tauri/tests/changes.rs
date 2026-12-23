@@ -272,6 +272,14 @@ fn projects_cannot_reach_the_other_space() {
 #[test]
 fn programs_named_in_a_projects_settings_stay_inside_the_guard() {
     let setup = Fixture::new("programs");
+    // Git compares only files that may have changed after it last looked. A time in the future makes
+    // that certain. This has to come before the settings, as this git runs outside the guard.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    let file = fs::File::options()
+        .write(true)
+        .open(setup.project.join("gone.txt"));
+    file.unwrap().set_modified(later).unwrap();
+    git(&setup.project, &["add", "gone.txt"]);
     let script = setup.project.join("planted.sh");
     // Appends to a file that only programs outside the guard can write.
     let outside = setup.home.join("escaped");

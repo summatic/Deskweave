@@ -7,15 +7,22 @@
 //!
 //! macOS cannot start a sandbox inside another one, so agents run with their own sandbox off and
 //! this one has to limit writes as well.
+//!
+//! The app's records and settings and the spaces' Evoroute are closed to all of these programs, also
+//! to those of the same space: whoever can write them can approve its own work. Evoroute itself needs
+//! its folder and port, so it gets a guard of its own, `for_engine`, and starts every agent through a
+//! launcher that puts the agent under the limits above.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::evoroute;
 use crate::herdr::find_programs;
-use crate::space::{Space, SpaceDirs};
+use crate::space::{replace_file, Space, SpaceDirs};
 
 /// What ordinary tools have to change outside the space. Folders that hold programs or startup
 /// files (`~/.local/bin`, `~/.cargo/bin`, `~/.zshrc`, `~/Library/LaunchAgents`) are left out on
@@ -24,7 +31,6 @@ const WRITABLE_IN_HOME: &[&str] = &[
     ".cache",
     ".cargo/git",
     ".cargo/registry",
-    ".config/herdr",
     ".gemini",
     ".local/share",
     ".local/state",
@@ -39,11 +45,15 @@ const WRITABLE_IN_HOME: &[&str] = &[
 pub struct Guard {
     home: PathBuf,
     writable: Vec<PathBuf>,
+    /// Folders and files.
     denied: Vec<PathBuf>,
+    /// Inside a denied folder, but open.
+    reopened: Vec<PathBuf>,
     herdr_dir: PathBuf,
     own_session: PathBuf,
-    other_root: PathBuf,
-    other_port: u16,
+    /// Folders whose sockets this space may not use.
+    closed_sockets: Vec<PathBuf>,
+    closed_ports: Vec<u16>,
     profile_path: PathBuf,
     /// Antigravity keeps one login per Mac, taken to be the personal one, so the work window must
     /// not start it, whichever program asks. The list holds the real files of every installed copy.
@@ -51,6 +61,8 @@ pub struct Guard {
     agy: Vec<PathBuf>,
     /// Whether the program ends with the app. The terminals' server must not.
     ends_with_app: bool,
+    /// Whether this is for the space's Evoroute, which may start programs under the agents' limits.
+    is_engine: bool,
 }
 
 impl Guard {
@@ -58,34 +70,51 @@ impl Guard {
         let herdr_dir = herdr_config_dir(home);
         let own_session = herdr_dir.join("sessions").join(own.space.session());
         let other_session = herdr_dir.join("sessions").join(other.space.session());
-        for dir in [
-            &own.root,
-            &own_session,
-            &other_session,
+        let denied = [
             &other.root,
             &other.sync,
             &other.workflows,
-        ] {
+            &other_session,
+            &other.records,
+            &other.settings,
+            &other.engine,
+            &own.records,
+            &own.settings,
+            &own.engine,
+        ];
+        let open = [&own.root, &own_session, &own.copies, &own.engine_run];
+        for dir in denied.into_iter().chain(open) {
             fs::create_dir_all(dir)?;
         }
         let profiles = home.join("Deskweave").join("profiles");
         fs::create_dir_all(&profiles)?;
         let home = home.canonicalize()?;
-        let mut writable = vec![own.root.canonicalize()?, herdr_dir.canonicalize()?];
+        // The kernel compares real paths, so symlinks have to be resolved first.
+        let mut denied = denied
+            .into_iter()
+            .map(|path| path.canonicalize())
+            .collect::<io::Result<Vec<_>>>()?;
+        let mut closed_ports = Space::ALL.map(Space::evoroute_port).to_vec();
+        for (port, token_file) in evoroute::remotes(&home).map_err(io::Error::other)? {
+            // Without the file there is no token to keep.
+            denied.extend(token_file.canonicalize());
+            closed_ports.push(port);
+        }
+        let copies = own.copies.canonicalize()?;
+        let mut writable = vec![own.root.canonicalize()?, own_session.canonicalize()?];
         writable.extend(WRITABLE_IN_HOME.iter().map(|path| home.join(path)));
         Ok(Self {
             writable,
-            // The kernel compares real paths, so symlinks have to be resolved first.
-            denied: vec![
-                other.root.canonicalize()?,
-                other.sync.canonicalize()?,
-                other.workflows.canonicalize()?,
-                other_session.canonicalize()?,
-            ],
+            denied,
+            reopened: vec![copies],
             herdr_dir: herdr_dir.canonicalize()?,
             own_session: own_session.canonicalize()?,
-            other_root: other.root.canonicalize()?,
-            other_port: other.space.evoroute_port(),
+            closed_sockets: vec![
+                other.root.canonicalize()?,
+                other.engine.canonicalize()?,
+                own.engine.canonicalize()?,
+            ],
+            closed_ports,
             profile_path: profiles.join(format!("{}.sb", own.space.id())),
             agy_refused: own.space == Space::Work,
             // The installed command may be a link to a file with another name.
@@ -94,6 +123,7 @@ impl Guard {
                 .filter_map(|path| path.canonicalize().ok())
                 .collect(),
             ends_with_app: false,
+            is_engine: false,
             home,
         })
     }
@@ -115,45 +145,96 @@ impl Guard {
         Ok(self)
     }
 
+    /// For the space's Evoroute, which has a folder and a port that its agents must not reach. Also
+    /// returns the launcher that it has to start them with.
+    pub fn for_engine(mut self, own: &SpaceDirs) -> io::Result<(Self, PathBuf)> {
+        let agents = self.profile_path.with_extension("agents.sb");
+        let launcher = agents.with_extension("sh");
+        let words: Vec<String> = self
+            .wrapper(&agents)?
+            .iter()
+            .map(|word| format!("'{}'", word.to_string_lossy().replace('\'', r"'\''")))
+            .collect();
+        let script = format!(
+            "#!/bin/sh\n# Written by Deskweave.\nexec {} \"$@\"\n",
+            words.join(" ")
+        );
+        replace_file(&launcher, script.as_bytes())?;
+        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755))?;
+        let launcher = launcher.canonicalize()?;
+
+        let engine = own.engine.canonicalize()?;
+        self.denied.retain(|path| *path != engine);
+        self.reopened.clear();
+        self.closed_sockets.retain(|path| *path != engine);
+        let port = own.space.evoroute_port();
+        self.closed_ports.retain(|closed| *closed != port);
+        self.writable.push(engine);
+        self.profile_path = self.profile_path.with_extension("engine.sb");
+        self.is_engine = true;
+        Ok((self, launcher))
+    }
+
     pub fn command(&self, program: impl AsRef<OsStr>) -> io::Result<Command> {
+        let wrapper = self.wrapper(&self.profile_path)?;
+        let mut command = Command::new(&wrapper[0]);
+        command.args(&wrapper[1..]).arg(program);
+        Ok(command)
+    }
+
+    /// What to put before a command so that it runs under these limits.
+    fn wrapper(&self, profile_path: &Path) -> io::Result<Vec<OsString>> {
         if cfg!(target_os = "macos") {
-            let profile = self.seatbelt_profile();
-            // Another program may be starting with this file right now, so it is not emptied first
-            // unless something changed.
-            if fs::read_to_string(&self.profile_path).ok().as_ref() != Some(&profile) {
-                fs::write(&self.profile_path, profile)?;
-            }
-            let mut command = Command::new("/usr/bin/sandbox-exec");
-            command.arg("-f").arg(&self.profile_path).arg(program);
-            return Ok(command);
+            replace_file(profile_path, self.seatbelt_profile().as_bytes())?;
+            return Ok(vec![
+                "/usr/bin/sandbox-exec".into(),
+                "-f".into(),
+                profile_path.into(),
+            ]);
         }
-        let mut command = Command::new("bwrap");
-        command.args(["--dev-bind", "/", "/", "--ro-bind"]);
-        command.arg(&self.home).arg(&self.home);
+        let mut words: Vec<OsString> = ["bwrap", "--dev-bind", "/", "/", "--ro-bind"]
+            .map(OsString::from)
+            .to_vec();
+        words.extend([self.home.clone().into(), self.home.clone().into()]);
+        let mut add = |option: &str, paths: &[&Path]| {
+            words.push(option.into());
+            words.extend(paths.iter().map(OsString::from));
+        };
         for path in &self.writable {
-            command.arg("--bind-try").arg(path).arg(path);
+            add("--bind-try", &[path, path]);
         }
         for path in &self.denied {
-            command.arg("--tmpfs").arg(path);
+            if path.is_dir() {
+                add("--tmpfs", &[path]);
+            } else {
+                add("--ro-bind", &[Path::new("/dev/null"), path]);
+            }
+        }
+        for path in &self.reopened {
+            add("--bind", &[path, path]);
+        }
+        // Not before: the folders above are made inside these.
+        for path in self.denied.iter().filter(|path| path.is_dir()) {
+            add("--remount-ro", &[path]);
         }
         if self.agy_refused {
             for agy in &self.agy {
-                command.args(["--ro-bind", "/dev/null"]).arg(agy);
+                add("--ro-bind", &[Path::new("/dev/null"), agy]);
             }
         }
         // Unlike sandbox-exec, bwrap stays as the parent of the program.
         if self.ends_with_app {
-            command.arg("--die-with-parent");
+            add("--die-with-parent", &[]);
         }
-        command.arg("--").arg(program);
-        Ok(command)
+        add("--", &[]);
+        Ok(words)
     }
 
     /// Later rules win. Besides the folder limits, this blocks foreign Herdr servers:
     /// a server outside this profile would run commands on an agent's behalf without the limits.
-    /// The same goes for tmux servers (the other space's, and the user's own in /tmp) and for the
-    /// other space's Evoroute. Its port cannot be opened from here either, or a program could wait
-    /// there for the app to send that space's token.
+    /// The same goes for tmux servers (the other space's, Evoroute's, and the user's own in /tmp) and
+    /// for each Evoroute. Their ports cannot be opened from here either, or a program could wait
+    /// there for the app to send the token.
     fn seatbelt_profile(&self) -> String {
         let mut profile = String::from("(version 1)\n(allow default)\n");
         profile += &format!("(deny file-write* (subpath {}))\n", quote(&self.home));
@@ -165,7 +246,17 @@ impl Guard {
             escape_regex(&self.home)
         );
         for path in &self.denied {
+            // For a file, `subpath` is the file itself.
             profile += &format!("(deny file-read* file-write* (subpath {}))\n", quote(path));
+        }
+        for path in &self.reopened {
+            profile += &format!("(allow file-read* file-write* (subpath {}))\n", quote(path));
+            // Programs look at each folder on the way to resolve a path.
+            for parent in path.ancestors().skip(1) {
+                if self.denied.iter().any(|denied| parent.starts_with(denied)) {
+                    profile += &format!("(allow file-read-metadata (literal {}))\n", quote(parent));
+                }
+            }
         }
         profile += &format!(
             "(deny network-outbound (remote unix-socket (subpath {})))\n\
@@ -173,17 +264,34 @@ impl Guard {
             quote(&self.herdr_dir),
             quote(&self.own_session)
         );
-        profile += &format!(
-            "(deny network-outbound (remote unix-socket (subpath {})))\n\
-             (deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n\
-             (deny network-outbound (remote tcp \"localhost:{port}\"))\n\
-             (deny network-bind (local tcp \"*:{port}\"))\n",
-            quote(&self.other_root),
-            port = self.other_port
-        );
+        for path in &self.closed_sockets {
+            profile += &format!(
+                "(deny network-outbound (remote unix-socket (subpath {})))\n",
+                quote(path)
+            );
+        }
+        profile +=
+            "(deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n";
+        for port in &self.closed_ports {
+            profile += &format!(
+                "(deny network-outbound (remote tcp \"localhost:{port}\"))\n\
+                 (deny network-bind (local tcp \"*:{port}\"))\n"
+            );
+        }
         // A sandbox may not run setuid programs, and `ps` is one on macOS. Evoroute needs it to tell
         // whether a process is still the one it started. It only prints, and loads no user code.
         profile += "(allow process-exec (literal \"/bin/ps\") (with no-sandbox))\n";
+        profile += if self.is_engine {
+            // macOS cannot start a sandbox inside another one, so the launcher has to leave this one
+            // to start the agents' own. Only Evoroute's own code runs here, never an agent.
+            "(allow process-exec (literal \"/usr/bin/sandbox-exec\") (with no-sandbox))\n"
+        } else {
+            // Ways to have a program outside this sandbox act for one inside it: starting an app or a
+            // job through macOS, scripting an app, and a signal that opens Node's debugger in Evoroute.
+            "(deny lsopen)\n(deny job-creation)\n(deny appleevent-send)\n\
+             (deny signal)\n(allow signal (target same-sandbox))\n\
+             (deny mach-priv-task-port)\n(allow mach-priv-task-port (target same-sandbox))\n"
+        };
         if self.agy_refused {
             profile += "(deny process-exec* (regex #\"/agy$\"))\n";
             for agy in &self.agy {
@@ -223,37 +331,60 @@ fn herdr_config_dir(home: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
-    #[test]
-    fn profile_denies_the_other_space_and_reallows_its_own_socket_last() {
-        let guard = Guard {
+    fn guard() -> Guard {
+        Guard {
             home: "/U/a.b".into(),
             writable: vec!["/U/a.b/p".into()],
-            denied: vec!["/U/a \"b\"/work".into()],
+            denied: vec!["/U/a \"b\"/work".into(), "/U/engine/p".into()],
+            reopened: vec!["/U/engine/p/evoroute/work".into()],
             herdr_dir: "/U/.config/herdr".into(),
             own_session: "/U/.config/herdr/sessions/p".into(),
-            other_root: "/U/work".into(),
-            other_port: 7812,
+            closed_sockets: vec!["/U/work".into()],
+            closed_ports: vec![7811, 7812],
             profile_path: "/unused".into(),
             agy_refused: true,
             agy: vec!["/U/a.b/agy-1".into()],
             ends_with_app: false,
-        };
+            is_engine: false,
+        }
+    }
+
+    #[test]
+    fn profile_closes_folders_before_it_opens_what_is_inside_them() {
         assert_eq!(
-            guard.seatbelt_profile(),
+            guard().seatbelt_profile(),
             "(version 1)\n(allow default)\n\
              (deny file-write* (subpath \"/U/a.b\"))\n\
              (allow file-write* (subpath \"/U/a.b/p\"))\n\
              (allow file-write* (regex #\"^/U/a\\.b/\\.(zsh_history|zsh_sessions|zcompdump|bash_history)\"))\n\
              (deny file-read* file-write* (subpath \"/U/a \\\"b\\\"/work\"))\n\
+             (deny file-read* file-write* (subpath \"/U/engine/p\"))\n\
+             (allow file-read* file-write* (subpath \"/U/engine/p/evoroute/work\"))\n\
+             (allow file-read-metadata (literal \"/U/engine/p/evoroute\"))\n\
+             (allow file-read-metadata (literal \"/U/engine/p\"))\n\
              (deny network-outbound (remote unix-socket (subpath \"/U/.config/herdr\")))\n\
              (allow network-outbound (remote unix-socket (subpath \"/U/.config/herdr/sessions/p\")))\n\
              (deny network-outbound (remote unix-socket (subpath \"/U/work\")))\n\
              (deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n\
+             (deny network-outbound (remote tcp \"localhost:7811\"))\n\
+             (deny network-bind (local tcp \"*:7811\"))\n\
              (deny network-outbound (remote tcp \"localhost:7812\"))\n\
              (deny network-bind (local tcp \"*:7812\"))\n\
              (allow process-exec (literal \"/bin/ps\") (with no-sandbox))\n\
+             (deny lsopen)\n(deny job-creation)\n(deny appleevent-send)\n\
+             (deny signal)\n(allow signal (target same-sandbox))\n\
+             (deny mach-priv-task-port)\n(allow mach-priv-task-port (target same-sandbox))\n\
              (deny process-exec* (regex #\"/agy$\"))\n\
              (deny process-exec* (literal \"/U/a.b/agy-1\"))\n"
         );
+    }
+
+    #[test]
+    fn only_evoroute_may_leave_its_sandbox() {
+        let rule = "(allow process-exec (literal \"/usr/bin/sandbox-exec\") (with no-sandbox))\n";
+        assert!(!guard().seatbelt_profile().contains(rule));
+        let mut engine = guard();
+        engine.is_engine = true;
+        assert!(engine.seatbelt_profile().contains(rule));
     }
 }

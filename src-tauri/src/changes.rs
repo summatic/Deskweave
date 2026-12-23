@@ -209,9 +209,11 @@ impl Projects {
     /// user may keep the whole home folder in Git.
     fn top_of(&self, folder: &Path) -> Result<PathBuf, String> {
         let real = |path: &Path| path.canonicalize().map_err(|_| "이 Mac에 없는 폴더입니다.");
-        let root = real(&self.own.root)?;
+        // Without delegated work there is no folder for copies yet.
+        let roots = [real(&self.own.root), real(&self.own.copies)];
+        let inside = |path: &Path| roots.iter().flatten().any(|root| path.starts_with(root));
         let folder = real(folder)?;
-        if !folder.starts_with(&root) {
+        if !inside(&folder) {
             return Err("이 창의 폴더 안에 있는 프로젝트만 볼 수 있습니다.".into());
         }
         let top = self
@@ -225,7 +227,7 @@ impl Projects {
             })?;
         let top = PathBuf::from(top.trim_end_matches('\n'));
         // A project's settings can name another folder as its files.
-        if !real(&top)?.starts_with(&root) {
+        if !inside(&real(&top)?) {
             return Err("이 창의 폴더 안에 있는 프로젝트만 볼 수 있습니다.".into());
         }
         Ok(top)
@@ -319,7 +321,7 @@ impl Projects {
         let run = || -> io::Result<_> {
             let mut command = Guard::new(&self.home, &self.own, &self.other)?.command(program)?;
             self.own.apply_env(&mut command);
-            configure_git(&mut command, &self.own.root);
+            configure_git(&mut command, &[&self.own.root, &self.own.copies]);
             if let Some(index) = index {
                 command.env("GIT_INDEX_FILE", index);
             }
@@ -348,7 +350,7 @@ impl Projects {
 }
 
 /// Settings given this way win over the project's own.
-fn configure_git(command: &mut Command, root: &Path) {
+fn configure_git(command: &mut Command, roots: &[&Path]) {
     let settings = [
         ("core.fsmonitor", "false"),
         ("core.hooksPath", "/dev/null"),
@@ -361,10 +363,13 @@ fn configure_git(command: &mut Command, root: &Path) {
             .env(format!("GIT_CONFIG_KEY_{at}"), name)
             .env(format!("GIT_CONFIG_VALUE_{at}"), value);
     }
-    let ceiling = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let ceilings = roots
+        .iter()
+        .map(|root| root.canonicalize().unwrap_or_else(|_| root.to_path_buf()));
+    let ceilings = std::env::join_paths(ceilings).unwrap_or_default();
     command
         .env("GIT_CONFIG_COUNT", settings.len().to_string())
-        .env("GIT_CEILING_DIRECTORIES", ceiling)
+        .env("GIT_CEILING_DIRECTORIES", ceilings)
         .env("GIT_LITERAL_PATHSPECS", "1")
         // Do not take the lock that an agent's own git may need right now.
         .env("GIT_OPTIONAL_LOCKS", "0")

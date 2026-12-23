@@ -2,6 +2,7 @@
 //! process behind an HTTP address, so work goes on when the app closes and the instance can later
 //! live on another machine behind an SSH tunnel.
 
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::os::unix::process::CommandExt;
@@ -21,9 +22,8 @@ use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::Workflows;
 
-/// 0.2 takes account folders; older ones would use the logins in the home folder. 0.3 takes the
-/// effort of a workflow's step, 0.4 lets the app change schedules, 0.5 runs independent steps of a
-/// workflow together, and 0.7 can pause a run.
+/// 0.6 starts agents through the launcher. An older one would give them its own, looser limits. 0.7
+/// can pause a run.
 const MIN_VERSION: (u32, u32) = (0, 7);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -93,6 +93,15 @@ struct Remote {
     token_file: PathBuf,
 }
 
+impl Remote {
+    fn port(&self) -> Option<u16> {
+        ["http://127.0.0.1:", "http://localhost:"]
+            .iter()
+            .find_map(|prefix| self.address.strip_prefix(prefix))
+            .and_then(|port| port.trim_end_matches('/').parse().ok())
+    }
+}
+
 pub struct Evoroute {
     home: PathBuf,
     dirs: SpaceDirs,
@@ -103,7 +112,7 @@ pub struct Evoroute {
 
 impl Evoroute {
     pub fn new(home: &Path, space: Space) -> Result<Self, String> {
-        let remote = read_remote(&home.join("Deskweave").join("engines.json"), space)?;
+        let remote = read_remotes(&remotes_file(home))?.remove(space.id());
         let address = match &remote {
             Some(remote) => remote.address.trim_end_matches('/').to_string(),
             None => format!("http://127.0.0.1:{}", space.evoroute_port()),
@@ -144,15 +153,13 @@ impl Evoroute {
         }
         self.dirs
             .prepare(&self.other)
+            .and_then(|()| move_out_of_reach(&self.dirs))
             .map_err(|err| format!("폴더 준비 실패: {err}"))?;
         let command = self.launcher()?;
         self.check_version(&command)?;
         self.register_workflows(&command)?;
 
-        let log_path = self
-            .home
-            .join("Deskweave")
-            .join(format!("{}-evoroute.log", self.dirs.space.id()));
+        let log_path = self.dirs.engine.join("daemon.log");
         let mut daemon = command()
             .and_then(|mut command| {
                 let log = OpenOptions::new()
@@ -199,8 +206,10 @@ impl Evoroute {
             .or_else(|| find_program("evoroute", &self.home))
             .ok_or("evoroute를 찾지 못했습니다. 설치 방법은 README를 봐 주세요.")?;
         Ok(move || {
-            let mut command = Guard::new(&self.home, &self.dirs, &self.other)?.command(&program)?;
-            self.dirs.apply_env(&mut command);
+            let (guard, launcher) =
+                Guard::new(&self.home, &self.dirs, &self.other)?.for_engine(&self.dirs)?;
+            let mut command = guard.command(&program)?;
+            self.dirs.apply_engine_env(&mut command, &launcher);
             command
                 .env("PATH", &path)
                 .current_dir(&self.dirs.root)
@@ -346,16 +355,7 @@ impl Evoroute {
     fn token(&self) -> Result<String, String> {
         let file = match &self.remote {
             Some(remote) => remote.token_file.clone(),
-            None => {
-                // The space's programs can replace this file with a link. Following one out of the
-                // space would hand them the other space's token.
-                let file = self.dirs.evoroute.join(".token").canonicalize();
-                let root = self.dirs.root.canonicalize();
-                match (file, root) {
-                    (Ok(file), Ok(root)) if file.starts_with(&root) => file,
-                    _ => return Err("evoroute 토큰을 찾지 못했습니다.".to_string()),
-                }
-            }
+            None => self.dirs.evoroute.join(".token"),
         };
         let token = fs::read_to_string(file)
             .map_err(|err| format!("evoroute 토큰을 읽지 못했습니다: {err}"))?;
@@ -421,6 +421,39 @@ impl Evoroute {
 const AGY_IS_PERSONAL: &str =
     "Antigravity는 회사 창에서도 개인 계정으로 실행되므로 개인 창에서만 쓸 수 있습니다.";
 
+/// Versions before the records kept Evoroute's folder inside the space, where agents could read its
+/// token and change its database. Called only while Evoroute is not running.
+fn move_out_of_reach(dirs: &SpaceDirs) -> io::Result<()> {
+    let before = dirs.root.join("evoroute");
+    let is_folder = fs::symlink_metadata(&before).is_ok_and(|found| found.is_dir());
+    if !is_folder || dirs.evoroute.join("evoroute.db").exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(&dirs.engine)?;
+    // The guard may have made it already, for the copies. Nothing is in there yet.
+    for empty in [&dirs.copies, &dirs.evoroute] {
+        allow_missing(fs::remove_dir(empty))?;
+    }
+    fs::rename(&before, &dirs.evoroute)?;
+    // Agents may know the token, and tmux runs what its settings say. Evoroute makes both anew.
+    for old in [".token", "tmux.conf"] {
+        allow_missing(fs::remove_file(dirs.evoroute.join(old)))?;
+    }
+    // The guard opens this folder to agents, so a link here would open whatever it leads to.
+    if dirs.copies.is_symlink() {
+        fs::remove_file(&dirs.copies)?;
+    }
+    // Earlier runs are recorded with the paths of their logs and copies.
+    std::os::unix::fs::symlink(&dirs.evoroute, &before)
+}
+
+fn allow_missing(done: io::Result<()>) -> io::Result<()> {
+    match done {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
 fn register(command: impl Fn() -> io::Result<Command>, file: &Path) -> Result<(), String> {
     let output = command()
         .and_then(|mut command| command.args(["workflow", "add"]).arg(file).output())
@@ -475,29 +508,36 @@ fn with_model(agents: &[&str], agent: Agent, model: &str) -> Result<Vec<String>,
         .collect())
 }
 
-fn read_remote(file: &Path, space: Space) -> Result<Option<Remote>, String> {
+type Remotes = HashMap<String, Remote>;
+
+/// The token files and local ports of the instances that the app does not start itself.
+pub(crate) fn remotes(home: &Path) -> Result<Vec<(u16, PathBuf)>, String> {
+    let known = read_remotes(&remotes_file(home))?;
+    Ok(known
+        .into_values()
+        .filter_map(|remote| Some((remote.port()?, remote.token_file)))
+        .collect())
+}
+
+fn remotes_file(home: &Path) -> PathBuf {
+    home.join("Deskweave").join("engines.json")
+}
+
+fn read_remotes(file: &Path) -> Result<Remotes, String> {
     let describe = |err: &dyn std::fmt::Display| format!("{}: {err}", file.display());
     let bytes = match fs::read(file) {
         Ok(bytes) => bytes,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Remotes::new()),
         Err(err) => return Err(describe(&err)),
     };
-    let mut engines: std::collections::HashMap<String, Remote> =
-        serde_json::from_slice(&bytes).map_err(|err| describe(&err))?;
-    let Some(remote) = engines.remove(space.id()) else {
-        return Ok(None);
-    };
+    let remotes: Remotes = serde_json::from_slice(&bytes).map_err(|err| describe(&err))?;
     // Evoroute speaks plain HTTP, so another machine has to come through an SSH tunnel.
-    let local = ["http://127.0.0.1:", "http://localhost:"]
-        .iter()
-        .find_map(|prefix| remote.address.strip_prefix(prefix))
-        .is_some_and(|port| port.trim_end_matches('/').parse::<u16>().is_ok());
-    if !local {
+    if remotes.values().any(|remote| remote.port().is_none()) {
         return Err(describe(
             &"address는 http://127.0.0.1:<포트> 형식이어야 합니다",
         ));
     }
-    Ok(Some(remote))
+    Ok(remotes)
 }
 
 fn is_supported(version: &str) -> bool {
@@ -589,7 +629,7 @@ mod tests {
     }
 
     #[test]
-    fn only_versions_with_parallel_steps_are_supported() {
+    fn only_versions_that_can_pause_are_supported() {
         for (version, supported) in [
             ("0.1.0", false),
             ("0.4.0", false),
@@ -609,14 +649,16 @@ mod tests {
         let read = |address: &str| {
             let engines = json!({"work": {"address": address, "token_file": "/t"}});
             fs::write(&file, engines.to_string()).unwrap();
-            read_remote(&file, Space::Work)
+            read_remotes(&file)
         };
-        assert!(read("http://127.0.0.1:7912").unwrap().is_some());
+        assert_eq!(
+            read("http://127.0.0.1:7912").unwrap()["work"].port(),
+            Some(7912)
+        );
         assert!(read("http://example.com:7912").is_err());
         assert!(read("http://127.0.0.1:7912@example.com").is_err());
-        assert!(read_remote(&file, Space::Personal).unwrap().is_none());
         fs::remove_file(&file).unwrap();
-        assert!(read_remote(&file, Space::Work).unwrap().is_none());
+        assert!(read_remotes(&file).unwrap().is_empty());
     }
 
     #[test]

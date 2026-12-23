@@ -24,7 +24,7 @@ runs:
       # Homebrew compiles Herdr from source on Intel, which takes longer than the whole job.
       run: |
         sudo mkdir -p /usr/local/bin
-        sudo curl -fsSL -o /usr/local/bin/herdr \
+        sudo curl -fsSL --retry 5 --retry-all-errors -o /usr/local/bin/herdr \
           "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-x86_64"
         sudo chmod +x /usr/local/bin/herdr
         herdr --version
@@ -33,7 +33,7 @@ runs:
       # Homebrew has no Intel build for this macOS either, and compiles OpenSSL and CMake for tmux.
       run: |
         archive="$RUNNER_TEMP/tmux.tar.gz"
-        curl -fsSL -o "$archive" \
+        curl -fsSL --retry 5 --retry-all-errors -o "$archive" \
           "https://github.com/tmux/tmux-builds/releases/download/v3.6a/tmux-3.6a-macos-x86_64.tar.gz"
         echo "b9b12eaeba43acf5671acf3857d947525440b544185a8db34ea557199a090251  $archive" | shasum -a 256 -c
         sudo tar -xzf "$archive" -C /usr/local/bin tmux
