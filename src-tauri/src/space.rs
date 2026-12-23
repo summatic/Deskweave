@@ -22,6 +22,15 @@ const SCRUBBED_ENV: &[&str] = &[
     "GOOGLE_API_KEY",
 ];
 
+/// Agents cannot know these folders, or how the Artifacts pane limits pages, unless they are told.
+const AGENT_GUIDE: &str = "\
+# Deskweave
+
+- 사용자에게 보여 줄 결과물(보고서, 시각화, 시안)은 `$DESKWEAVE_ARTIFACTS` 폴더에 `.html`이나 `.md` 파일로 저장합니다. 저장하면 Artifacts 창에 나타납니다.
+- HTML은 파일 하나로 완결되게 만듭니다. Artifacts 창은 CDN, 웹 글꼴, API 같은 외부 접속을 막습니다.
+- 사용자의 메모와 문서는 `$DESKWEAVE_BRAIN` 폴더에 있습니다.
+";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Space {
     Personal,
@@ -81,6 +90,9 @@ pub struct SpaceDirs {
     pub evoroute: PathBuf,
     /// Sockets of tmux servers. Inside the space, so that the other space cannot reach them.
     pub run: PathBuf,
+    pub artifacts: PathBuf,
+    /// The git directory of the second brain's sync. Outside `root`, so agents cannot change it.
+    pub sync: PathBuf,
 }
 
 impl SpaceDirs {
@@ -93,26 +105,36 @@ impl SpaceDirs {
             brain: root.join("second-brain"),
             evoroute: root.join("evoroute"),
             run: root.join("run"),
+            artifacts: root.join("artifacts"),
+            sync: home.join("Deskweave").join("sync").join(space.id()),
             root,
         }
     }
 
     /// Creates the folders and the per-agent settings. Existing user settings are kept.
     pub fn prepare(&self, other: &SpaceDirs) -> io::Result<()> {
+        let first_time = !self.brain.exists();
         for dir in [
             &self.claude,
             &self.codex,
             &self.brain,
             &self.run,
+            &self.artifacts,
             &other.root,
         ] {
             fs::create_dir_all(dir)?;
         }
         restrict_to_owner(&self.root)?;
-        write_if_missing(
-            &self.brain.join("README.md"),
-            &format!("# {} second brain\n", self.space.title()),
-        )?;
+        // Only once: a README deleted later, here or in the synced repository, stays deleted.
+        if first_time {
+            write_if_missing(
+                &self.brain.join("README.md"),
+                &format!("# {} second brain\n", self.space.title()),
+            )?;
+        }
+        // The file names each agent reads its user-wide instructions from.
+        write_if_missing(&self.claude.join("CLAUDE.md"), AGENT_GUIDE)?;
+        write_if_missing(&self.codex.join("AGENTS.md"), AGENT_GUIDE)?;
         self.write_claude_settings(&other.root)?;
         self.write_codex_config()
     }
@@ -173,7 +195,8 @@ impl SpaceDirs {
                 format!("deskweave-{}", self.space.id()),
             )
             // The guard is that sandbox, and macOS cannot start Codex's own one inside it.
-            .env("EVOROUTE_EXTERNAL_SANDBOX", "1");
+            .env("EVOROUTE_EXTERNAL_SANDBOX", "1")
+            .env("DESKWEAVE_ARTIFACTS", &self.artifacts);
         // Apps opened from Finder have no locale, which breaks Korean output in many programs.
         if ["LC_ALL", "LC_CTYPE", "LANG"]
             .iter()

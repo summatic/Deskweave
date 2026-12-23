@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod documents;
 pub mod evoroute;
 pub mod github;
 pub mod guard;
@@ -7,6 +8,7 @@ pub mod layout;
 pub mod links;
 pub mod secrets;
 pub mod space;
+pub mod sync;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -15,9 +17,13 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::ipc::Channel;
-use tauri::{Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    http, AppHandle, Manager, State, UriSchemeContext, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent, Wry,
+};
 
 use accounts::AccountStatus;
+use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
 use layout::Layout;
 use space::{Space, SpaceDirs};
@@ -220,8 +226,43 @@ fn account_status(window: WebviewWindow) -> Result<AccountStatus, String> {
     accounts::status(&dirs_of(&window)?)
 }
 
+fn dirs_for(app: &AppHandle, label: &str) -> Result<SpaceDirs, String> {
+    let space = Space::from_label(label).ok_or("알 수 없는 창입니다.")?;
+    let home = app.path().home_dir().map_err(|err| err.to_string())?;
+    Ok(SpaceDirs::new(&home, space))
+}
+
+#[tauri::command(async)]
+fn list_documents(window: WebviewWindow, source: Source) -> Result<Listing, String> {
+    let dirs = dirs_of(&window)?;
+    documents::list(&dirs, source).map_err(|err| format!("목록을 읽을 수 없습니다: {err}"))
+}
+
+#[tauri::command(async)]
+fn read_document(window: WebviewWindow, source: Source, path: String) -> Result<String, String> {
+    let dirs = dirs_of(&window)?;
+    let bytes = documents::read(&dirs, source, &path)
+        .map_err(|err| format!("{path}: 파일을 열 수 없습니다: {err}"))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Serves one folder of the calling window's space under its own URL scheme.
+pub fn serve(
+    source: Source,
+) -> impl Fn(UriSchemeContext<'_, Wry>, http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    move |context, request| match dirs_for(context.app_handle(), context.webview_label()) {
+        Ok(dirs) => documents::respond(&dirs, source, request.uri().path()),
+        Err(message) => http::Response::builder()
+            .status(http::StatusCode::FORBIDDEN)
+            .body(message.into_bytes())
+            .expect("the response has no headers"),
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .register_uri_scheme_protocol("brain", serve(Source::Brain))
+        .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .manage(Views::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
@@ -243,6 +284,12 @@ pub fn run() {
             evoroute::evoroute_agents,
             evoroute::evoroute_probe,
             evoroute::evoroute_log,
+            list_documents,
+            read_document,
+            sync::sync_status,
+            sync::connect_sync,
+            sync::run_sync,
+            sync::disconnect_sync,
             links::open_link,
             github::github_inbox,
             github::github_connect,

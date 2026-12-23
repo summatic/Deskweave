@@ -578,6 +578,7 @@ name = "deskweave"
 version = "0.0.1"
 dependencies = [
  "libc",
+ "percent-encoding",
  "security-framework",
  "serde",
  "serde_json",
