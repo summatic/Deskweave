@@ -351,6 +351,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
 
     results_wait_for_the_user(&flows, &repo, &home);
     a_failed_run_goes_on_from_the_node_that_failed(&flows, &repo);
+    a_paused_run_takes_over_edits(&flows, &repo);
 }
 
 fn wait_for(flows: &Workflows, run: &str, status: &str) -> Value {
@@ -451,6 +452,44 @@ fn results_wait_for_the_user(flows: &Workflows, repo: &Path, home: &Home) {
     let offered = engine.schedules().unwrap();
     let mut offered = offered["workflows"].as_array().unwrap().iter();
     assert!(!offered.any(|row| row["id"].as_str().unwrap().contains("-r-")));
+}
+
+fn a_paused_run_takes_over_edits(flows: &Workflows, repo: &Path) {
+    let mut flow = Workflow {
+        id: "flow6".into(),
+        name: "멈춤".into(),
+        nodes: vec![
+            node("make", Mode::Change, "$ sleep 2; echo x >> d.txt", &[]),
+            node("end", Mode::Ask, "$ cat d.txt", &["make"]),
+        ],
+    };
+    for edited in [false, true] {
+        assert_eq!(flows.save(&flow).unwrap(), None);
+        let run = start(flows, "flow6", repo, "");
+        flows.pause(&run, true).unwrap();
+        let detail = wait_for(flows, &run, "paused");
+        // Paused before or while the first node ran.
+        if detail["steps"][0]["status"] == "pending" {
+            flows.pause(&run, false).unwrap();
+            wait_for(flows, &run, "running");
+            flows.pause(&run, true).unwrap();
+            wait_for(flows, &run, "paused");
+        }
+        assert_eq!(
+            flows.runs("flow6").unwrap()["missions"][0]["status"],
+            "paused"
+        );
+        if edited {
+            flow.nodes[1].prompt = "$ cat d.txt d.txt".into();
+            assert_eq!(flows.save(&flow).unwrap(), None);
+        }
+        flows.pause(&run, false).unwrap();
+        let detail = wait_for(flows, &run, "succeeded");
+        let tries = |id| step(&detail, id)["attempts"].as_array().unwrap().len();
+        assert_eq!([tries("make"), tries("end")], [1, 1]);
+        assert_eq!(detail["mission"]["id"] == run.as_str(), !edited);
+        assert_eq!(detail["graph"]["nodes"][1]["prompt"], flow.nodes[1].prompt);
+    }
 }
 
 fn a_failed_run_goes_on_from_the_node_that_failed(flows: &Workflows, repo: &Path) {

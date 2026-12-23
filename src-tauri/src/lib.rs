@@ -413,6 +413,7 @@ pub fn run() {
             chain::workflow_run_detail,
             chain::workflow_review,
             chain::workflow_resume,
+            chain::workflow_pause,
             workflows::workflow_questions,
             workflows::workflow_answer,
             desk::chat_open,

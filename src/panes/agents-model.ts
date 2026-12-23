@@ -20,6 +20,8 @@ export interface Mission {
   started_at: number | null;
   finished_at: number | null;
   cancel_requested_at: number | null;
+  /** Set while the user has paused it. Its running nodes still finish. */
+  held_at?: number | null;
 }
 
 export interface MissionSummary extends Mission {
@@ -65,6 +67,7 @@ const STATUS_NAMES: Record<string, string> = {
   waiting_input: "피드백 대기",
   waiting_review: "피드백 대기",
   held: "대기 · 이어서 실행",
+  paused: "대기 · 일시정지",
   succeeded: "완료",
   failed: "실패",
   canceled: "실패 · 취소함",
@@ -78,6 +81,7 @@ const MISSION_STATES: Record<string, State> = {
   waiting_input: "feedback",
   waiting_review: "feedback",
   held: "waiting",
+  paused: "waiting",
   succeeded: "done",
   failed: "failed",
   canceled: "failed",

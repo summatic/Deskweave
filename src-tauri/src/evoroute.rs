@@ -22,8 +22,9 @@ use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::Workflows;
 
-/// 0.6 starts agents through the launcher. An older one would give them its own, looser limits.
-const MIN_VERSION: (u32, u32) = (0, 6);
+/// 0.6 starts agents through the launcher. An older one would give them its own, looser limits. 0.7
+/// can pause a run.
+const MIN_VERSION: (u32, u32) = (0, 7);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
@@ -302,6 +303,13 @@ impl Evoroute {
 
     pub fn cancel(&self, id: &str) -> Result<Value, String> {
         let path = format!("/api/missions/{}/cancel", checked(id)?);
+        self.call("POST", &path, Some(json!({})))
+    }
+
+    /// Lets the running agents finish and starts no new one, until it is let go.
+    pub fn hold(&self, id: &str, held: bool) -> Result<Value, String> {
+        let action = if held { "hold" } else { "release" };
+        let path = format!("/api/missions/{}/{action}", checked(id)?);
         self.call("POST", &path, Some(json!({})))
     }
 
@@ -621,11 +629,12 @@ mod tests {
     }
 
     #[test]
-    fn only_versions_that_take_the_launcher_are_supported() {
+    fn only_versions_that_can_pause_are_supported() {
         for (version, supported) in [
             ("0.1.0", false),
-            ("0.5.0", false),
-            ("0.6.0", true),
+            ("0.4.0", false),
+            ("0.6.0", false),
+            ("0.7.0", true),
             ("1.0.0", true),
             ("", false),
             ("x", false),

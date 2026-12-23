@@ -8,6 +8,6 @@ test("a result that needs approval waits for the user, and a rejected one has st
   assert.equal(phaseOf({ status: "rejected" }, { status: "rejected", finished_at: 1 }), "failed");
   assert.equal(phaseOf({ status: "pending" }, { status: "rejected", finished_at: 1 }), "waiting");
   assert.equal(phaseOf({ status: "pending" }, { status: "canceled", finished_at: 1 }), "failed");
-  assert.deepEqual(["waiting_review", "held", "rejected"].map(missionState), ["feedback", "waiting", "failed"]);
+  assert.deepEqual(["waiting_review", "held", "paused", "rejected"].map(missionState), ["feedback", "waiting", "waiting", "failed"]);
   assert.equal(statusName("rejected"), "실패 · 반려함");
 });

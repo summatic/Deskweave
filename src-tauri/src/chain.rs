@@ -57,6 +57,11 @@ fn later_id(workflow: &str, first: &str) -> String {
     format!("{OWN_PREFIX}{workflow}{LATER}{first}")
 }
 
+/// Paused, with no agent running any more.
+fn is_paused(mission: &Value) -> bool {
+    mission["status"] == "queued" && mission["held_at"].is_number()
+}
+
 /// Everything known about one run.
 struct Chain {
     workflow: String,
@@ -149,7 +154,9 @@ impl Chain {
 
     fn status(&self) -> &str {
         let status = self.last()["status"].as_str().unwrap_or_default();
-        if self.is_going() || status != "succeeded" {
+        if is_paused(self.last()) {
+            "paused"
+        } else if self.is_going() || status != "succeeded" {
             status
         } else if self.any(Standing::Rejected) {
             "rejected"
@@ -361,6 +368,9 @@ impl Workflows {
                     }
                 }
             }
+            if is_paused(&row) {
+                row["status"] = json!("paused");
+            }
             row["id"] = json!(first);
             row["workflow_id"] = json!(format!("{OWN_PREFIX}{workflow}"));
             rows.push(row);
@@ -417,24 +427,38 @@ impl Workflows {
         self.carry_on(&chain)
     }
 
+    /// Pauses a run, or lets it go on. Edits made during the pause need a new part, because a run
+    /// keeps the graph that it started with.
+    pub fn pause(&self, run: &str, paused: bool) -> Result<(), String> {
+        let _continuing = CONTINUING.lock().unwrap_or_else(|err| err.into_inner());
+        let chain = self.chain_of(run)?;
+        let last = chain.last()["id"].as_str().unwrap_or_default().to_string();
+        if paused || !is_paused(chain.last()) || !self.can_restart_edited(&chain) {
+            return self.engine.hold(&last, paused).map(|_| ());
+        }
+        // The new part first, so that the run never looks cancelled to those who follow it.
+        self.save_decisions(&chain)?;
+        self.carry_on(&chain)?;
+        self.engine.cancel(&last).map(|_| ())
+    }
+
+    /// Whether the user changed a node that has not started. A node in the middle of its tries, as
+    /// after an answer to its question, would lose them in a new part.
+    fn can_restart_edited(&self, chain: &Chain) -> bool {
+        let nodes = chain.next();
+        let begun = chain.parts.last().and_then(|part| part["steps"].as_array());
+        let begun = begun.into_iter().flatten().any(|step| {
+            step["status"] == "ready" && step["attempts"].as_array().is_some_and(|a| !a.is_empty())
+        });
+        !begun && self.edited(chain, &nodes) != chain.graph
+    }
+
     fn carry_on(&self, chain: &Chain) -> Result<(), String> {
         let nodes = chain.next();
         if nodes.is_empty() {
             return Err("더 실행할 노드가 없습니다.".into());
         }
-        let mut graph = chain.graph.clone();
-        // What a node is told can be changed until it starts. The connections stay as they were.
-        let saved: Option<Workflow> = self.read(&format!("{}.json", chain.workflow)).ok();
-        for node in graph.nodes.iter_mut().filter(|n| nodes.contains(&n.id)) {
-            let edited = saved.iter().flat_map(|saved| &saved.nodes);
-            let mut edited = edited.filter(|other| other.id == node.id && other.mode == node.mode);
-            if let Some(edited) = edited.next() {
-                node.name = edited.name.clone();
-                node.prompt = edited.prompt.clone();
-                node.worker = edited.worker.clone();
-                node.check = edited.check.clone();
-            }
-        }
+        let graph = self.edited(chain, &nodes);
         let mut results = HashMap::new();
         let mut notes = HashMap::new();
         for node in graph.nodes.iter().filter(|n| nodes.contains(&n.id)) {
@@ -469,6 +493,24 @@ impl Workflows {
         self.start(&published, inputs, title).map(|_| ())
     }
 
+    /// The graph with the user's newest edits of these nodes. What a node is told can be changed
+    /// until it starts. The connections stay as they were.
+    fn edited(&self, chain: &Chain, nodes: &HashSet<String>) -> Workflow {
+        let mut graph = chain.graph.clone();
+        let saved: Option<Workflow> = self.read(&format!("{}.json", chain.workflow)).ok();
+        for node in graph.nodes.iter_mut().filter(|n| nodes.contains(&n.id)) {
+            let edited = saved.iter().flat_map(|saved| &saved.nodes);
+            let mut edited = edited.filter(|other| other.id == node.id && other.mode == node.mode);
+            if let Some(edited) = edited.next() {
+                node.name = edited.name.clone();
+                node.prompt = edited.prompt.clone();
+                node.worker = edited.worker.clone();
+                node.check = edited.check.clone();
+            }
+        }
+        graph
+    }
+
     fn result(&self, chain: &Chain, node: &str) -> Result<String, String> {
         let attempt = chain
             .attempt(node)
@@ -498,6 +540,11 @@ pub fn workflow_review(
 #[tauri::command(async)]
 pub fn workflow_resume(window: WebviewWindow, run: String) -> Result<(), String> {
     workflows_for(&window)?.resume(checked(&run)?)
+}
+
+#[tauri::command(async)]
+pub fn workflow_pause(window: WebviewWindow, run: String, paused: bool) -> Result<(), String> {
+    workflows_for(&window)?.pause(checked(&run)?, paused)
 }
 
 #[cfg(test)]
