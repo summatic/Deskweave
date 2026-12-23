@@ -337,12 +337,12 @@ impl Plan {
                         Worker::Choice(lead.clone())
                     },
                     after,
-                    review: false,
                     check: if node.mode == Mode::Change {
                         node.check.trim().to_string()
                     } else {
                         String::new()
                     },
+                    review: false,
                     x,
                     y: row as f64 * ROW,
                 }
