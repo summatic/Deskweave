@@ -16,9 +16,12 @@ fn installed(program: &str) -> bool {
 fn signed_out_agents_say_so() {
     let home = std::env::temp_dir().join(format!("dw-accounts-{}", std::process::id()));
     let dirs = SpaceDirs::new(&home, Space::Work);
-    let status = accounts::status(&dirs).unwrap();
+    dirs.prepare(&SpaceDirs::new(&home, Space::Personal))
+        .unwrap();
+    let status = accounts::status(&dirs);
     std::fs::remove_dir_all(&home).unwrap();
 
+    assert_eq!(status.warnings, [] as [&str; 0]);
     if installed("claude") {
         assert_eq!(status.claude.error, None);
         assert_eq!(status.claude.auth.unwrap()["loggedIn"], false);
@@ -39,7 +42,9 @@ fn signed_out_agents_say_so() {
 #[test]
 fn the_real_agents_hand_over_a_page_that_leads_back_to_them() {
     let home = PathBuf::from(format!("/tmp/dw-page-{}", std::process::id()));
-    std::fs::create_dir_all(&home).unwrap();
+    let [personal, work] = Space::ALL.map(|space| SpaceDirs::new(&home, space));
+    personal.prepare(&work).unwrap();
+    work.prepare(&personal).unwrap();
     let logins = Logins::default();
     for (program, agent) in [("claude", Agent::Claude), ("codex", Agent::Codex)] {
         if !installed(program) {
@@ -69,7 +74,9 @@ fn the_real_agents_hand_over_a_page_that_leads_back_to_them() {
 fn signed_out_windows_share_no_account() {
     let home = std::env::temp_dir().join(format!("dw-shared-{}", std::process::id()));
     let [personal, work] = Space::ALL.map(|space| SpaceDirs::new(&home, space));
-    let connections = accounts::connections(&work, &personal).unwrap();
+    personal.prepare(&work).unwrap();
+    work.prepare(&personal).unwrap();
+    let connections = accounts::connections(&work, &personal);
     std::fs::remove_dir_all(&home).unwrap();
     assert_eq!(connections.antigravity, Antigravity::Blocked);
     assert_eq!(connections.shared, []);

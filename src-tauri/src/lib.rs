@@ -41,8 +41,8 @@ struct View {
 struct Views {
     next_id: AtomicU32,
     open: Mutex<HashMap<u32, View>>,
-    /// Held while starting a server or creating a terminal, so that panes opening together
-    /// do not start two servers.
+    /// Held while preparing a space, starting a server or creating a terminal, so that panes opening
+    /// together do not start two servers.
     starting: Mutex<()>,
 }
 
@@ -222,25 +222,42 @@ fn read_history(
     herdr_of(&window)?.history(&pane, lines)
 }
 
-#[tauri::command(async)]
-fn account_status(window: WebviewWindow) -> Result<AccountStatus, String> {
-    accounts::status(&dirs_of(&window)?)
+/// The calling window's space and the other one, with their folders and settings files in place.
+fn prepared_dirs(window: &WebviewWindow, views: &Views) -> Result<(SpaceDirs, SpaceDirs), String> {
+    let own = dirs_of(window)?;
+    let other = SpaceDirs::new(&home_of(window)?, own.space.other());
+    // A terminal that is opening prepares the same files.
+    let _starting = views.starting.lock().unwrap();
+    own.prepare(&other)
+        .and_then(|()| other.prepare(&own))
+        .map_err(|err| format!("폴더 준비 실패: {err}"))?;
+    Ok((own, other))
 }
 
 #[tauri::command(async)]
-fn account_connections(window: WebviewWindow) -> Result<Connections, String> {
-    let own = dirs_of(&window)?;
-    let other = SpaceDirs::new(&home_of(&window)?, own.space.other());
-    accounts::connections(&own, &other)
+fn account_status(window: WebviewWindow, views: State<'_, Views>) -> Result<AccountStatus, String> {
+    let (own, _) = prepared_dirs(&window, &views)?;
+    Ok(accounts::status(&own))
+}
+
+#[tauri::command(async)]
+fn account_connections(
+    window: WebviewWindow,
+    views: State<'_, Views>,
+) -> Result<Connections, String> {
+    let (own, other) = prepared_dirs(&window, &views)?;
+    Ok(accounts::connections(&own, &other))
 }
 
 #[tauri::command(async)]
 fn start_login(
     window: WebviewWindow,
+    views: State<'_, Views>,
     logins: State<'_, Logins>,
     agent: Agent,
     on_event: Channel<LoginEvent>,
 ) -> Result<(), String> {
+    prepared_dirs(&window, &views)?;
     logins.start(
         &home_of(&window)?,
         space_of(&window)?,
@@ -272,7 +289,8 @@ fn cancel_login(
 }
 
 #[tauri::command(async)]
-fn logout(window: WebviewWindow, agent: Agent) -> Result<(), String> {
+fn logout(window: WebviewWindow, views: State<'_, Views>, agent: Agent) -> Result<(), String> {
+    prepared_dirs(&window, &views)?;
     login::logout(&home_of(&window)?, space_of(&window)?, agent)
 }
 

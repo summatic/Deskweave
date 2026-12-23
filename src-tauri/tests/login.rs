@@ -71,6 +71,10 @@ fn signs_in_and_out_from_outside_a_terminal() {
     )
     .unwrap();
 
+    let [personal, work] = Space::ALL.map(|space| SpaceDirs::new(&home, space));
+    personal.prepare(&work).unwrap();
+    work.prepare(&personal).unwrap();
+
     let logins = Logins::default();
     let start = |space, agent| {
         let (sender, events) = channel();

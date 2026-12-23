@@ -1,7 +1,6 @@
 //! Reads which account each agent uses and how much of its plan is used up, by asking the agents
 //! themselves. The app never touches their tokens.
 
-use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -68,23 +67,22 @@ pub struct Connections {
     pub shared: Vec<Agent>,
 }
 
-pub fn status(dirs: &SpaceDirs) -> Result<AccountStatus, String> {
-    create_dirs(dirs)?;
+/// The space has to be prepared, because its shell startup file leads to the user's own.
+pub fn status(dirs: &SpaceDirs) -> AccountStatus {
     let (claude, codex) = thread::scope(|scope| {
         let codex = scope.spawn(|| read_codex(dirs));
         (read_claude(dirs), codex.join().expect("no panic"))
     });
     let (claude, warnings) = claude;
-    Ok(AccountStatus {
+    AccountStatus {
         claude,
         codex,
         warnings,
-    })
+    }
 }
 
-pub fn connections(own: &SpaceDirs, other: &SpaceDirs) -> Result<Connections, String> {
-    create_dirs(own)?;
-    create_dirs(other)?;
+/// Both spaces have to be prepared, as for `status`.
+pub fn connections(own: &SpaceDirs, other: &SpaceDirs) -> Connections {
     thread::scope(|scope| {
         let claude = [own, other].map(|dirs| scope.spawn(|| claude_identity(dirs)));
         let codex = [own, other].map(|dirs| scope.spawn(|| codex_identity(dirs)));
@@ -100,10 +98,10 @@ pub fn connections(own: &SpaceDirs, other: &SpaceDirs) -> Result<Connections, St
         if same(codex) {
             shared.push(Agent::Codex);
         }
-        Ok(Connections {
+        Connections {
             antigravity,
             shared,
-        })
+        }
     })
 }
 
@@ -148,13 +146,6 @@ fn antigravity_from(lines: &[String]) -> Antigravity {
         Some(word.trim_end_matches('.').to_string())
     });
     Antigravity::SignedIn { account }
-}
-
-fn create_dirs(dirs: &SpaceDirs) -> Result<(), String> {
-    [&dirs.claude, &dirs.codex]
-        .into_iter()
-        .try_for_each(fs::create_dir_all)
-        .map_err(|err| format!("폴더 준비 실패: {err}"))
 }
 
 /// Asks for the usage in stream mode, which needs no model call. Settings, hooks and MCP servers are

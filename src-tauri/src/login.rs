@@ -71,7 +71,8 @@ pub struct Login {
     cancelled: Arc<AtomicBool>,
 }
 
-/// The sign-ins under way. Each space has at most one per agent.
+/// The sign-ins under way. Each space has at most one per agent. The space has to be prepared, because
+/// its settings tell Codex where to keep the login.
 #[derive(Default)]
 pub struct Logins(Mutex<HashMap<(Space, Agent), Login>>);
 
@@ -329,11 +330,7 @@ fn allowed(home: &Path, space: Space, agent: Agent) -> Result<SpaceDirs, String>
     if agent == Agent::Antigravity && space == Space::Work {
         return Err("Antigravity는 회사 창에서 쓸 수 없습니다.".to_string());
     }
-    let own = SpaceDirs::new(home, space);
-    // Codex reads from its settings where to keep the login.
-    own.prepare(&SpaceDirs::new(home, space.other()))
-        .map_err(|err| format!("폴더 준비 실패: {err}"))?;
-    Ok(own)
+    Ok(SpaceDirs::new(home, space))
 }
 
 /// Runs under the same limits as the space's terminals, where these commands are known to work.
