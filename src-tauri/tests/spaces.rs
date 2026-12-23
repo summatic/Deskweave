@@ -101,14 +101,10 @@ fn closed_on_macos(home: &Path, screen: &mut Screen) {
     outside.kill().unwrap();
     outside.wait().unwrap();
     assert!(signal.contains("not permitted"), "{signal}");
-    assert_eq!(
-        screen
-            .run("sleep 60 & kill $! && echo sent; wait 2>/dev/null")
-            .lines()
-            .filter(|line| *line == "sent")
-            .count(),
-        1
-    );
+    // Its own programs it can stop. An interactive bash ignores this signal and so does its child until
+    // it has become `sleep`, so a plain shell sends it, after a moment.
+    let own = "sh -c 'sleep 60 & sleep 1; kill $!; wait $!; echo ended $?'";
+    assert!(screen.run(own).contains("ended 143"));
 
     let app = home.join("Probe.app");
     let program = app.join("Contents/MacOS");
