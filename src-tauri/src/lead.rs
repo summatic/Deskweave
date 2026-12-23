@@ -357,6 +357,7 @@ impl Plan {
             id: id.to_string(),
             name: name.to_string(),
             nodes,
+            given: Vec::new(),
         }
     }
 }

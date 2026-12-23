@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use deskweave_lib::attention::Turn;
 use deskweave_lib::chain::Verdict;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
+use deskweave_lib::joined::{Joined, Member};
 use deskweave_lib::runs::runs;
 use deskweave_lib::schedules::{Schedule, Timing};
 use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
@@ -181,6 +182,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         id: "flow1".into(),
         name: "만들고 검토".into(),
         nodes: vec![plan, edit, review],
+        given: Vec::new(),
     };
 
     // Saved but not ready: no model was chosen for the level yet.
@@ -269,6 +271,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
             meet("right", "left"),
             node("both", Mode::Ask, "$ cat left right", &["left", "right"]),
         ],
+        given: Vec::new(),
     };
     assert_eq!(flows.save(&together).unwrap(), None);
     let run = start(&flows, "flow3", &repo, "");
@@ -289,6 +292,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
             node("bad", Mode::Ask, "$ cat missing.txt", &[]),
             node("next", Mode::Ask, "다음", &["bad"]),
         ],
+        given: Vec::new(),
     };
     assert_eq!(flows.save(&broken).unwrap(), None);
     let third = start(&flows, "flow2", &repo, "");
@@ -351,6 +355,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
 
     results_wait_for_the_user(&flows, &repo, &home);
     a_failed_run_goes_on_from_the_node_that_failed(&flows, &repo);
+    joined_workflows_follow_each_other(&flows, &engine, &repo);
     a_paused_run_takes_over_edits(&flows, &repo);
 }
 
@@ -391,6 +396,7 @@ fn results_wait_for_the_user(flows: &Workflows, repo: &Path, home: &Home) {
             node("read", Mode::Ask, "읽기", &["edit"]),
             node("more", Mode::Change, "$ cat b.txt", &["read"]),
         ],
+        given: Vec::new(),
     };
     assert_eq!(flows.save(&flow).unwrap(), None);
     let run = start(flows, "flow4", repo, "전체 요청");
@@ -462,6 +468,7 @@ fn a_paused_run_takes_over_edits(flows: &Workflows, repo: &Path) {
             node("make", Mode::Change, "$ sleep 2; echo x >> d.txt", &[]),
             node("end", Mode::Ask, "$ cat d.txt", &["make"]),
         ],
+        given: Vec::new(),
     };
     for edited in [false, true] {
         assert_eq!(flows.save(&flow).unwrap(), None);
@@ -492,6 +499,146 @@ fn a_paused_run_takes_over_edits(flows: &Workflows, repo: &Path) {
     }
 }
 
+/// Goes on with the joined workflows, as the app's watcher does, until the run looks as wanted.
+fn wait_joined(flows: &Workflows, run: &str, wanted: [Option<&str>; 3]) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(90);
+    loop {
+        flows.go_on_joined().unwrap();
+        let shown = flows.joined_run(run).unwrap();
+        let items = shown["items"].as_array().unwrap();
+        if items.iter().map(|item| item["status"].as_str()).eq(wanted) {
+            return shown;
+        }
+        assert!(Instant::now() < deadline, "{shown:#}");
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn joined_workflows_follow_each_other(flows: &Workflows, engine: &Evoroute, repo: &Path) {
+    let one = |id: &str, node: Node| Workflow {
+        id: id.into(),
+        name: format!("흐름 {id}"),
+        nodes: vec![node],
+        given: Vec::new(),
+    };
+    let mut make = node(
+        "n",
+        Mode::Change,
+        "$ echo joined-work > joined.txt; echo MADE-IT",
+        &[],
+    );
+    make.review = true;
+    flows.save(&one("make", make)).unwrap();
+    flows
+        .save(&one(
+            "look",
+            node("n", Mode::Ask, "$ cat gate-file joined.txt", &[]),
+        ))
+        .unwrap();
+    flows
+        .save(&one("tell", node("n", Mode::Ask, "정리", &[])))
+        .unwrap();
+    let member = |id: &str, after: &[&str]| Member {
+        id: id.into(),
+        after: after.iter().map(|id| id.to_string()).collect(),
+        x: 0.0,
+        y: 0.0,
+    };
+    let mut joined = Joined {
+        id: "join1".into(),
+        name: "한 줄".into(),
+        items: vec![
+            member("make", &[]),
+            member("look", &["make"]),
+            member("tell", &["make", "look"]),
+        ],
+    };
+    assert_eq!(flows.save_joined(&joined).unwrap(), None);
+
+    // A refused connection leaves what was saved.
+    let good = joined.clone();
+    joined.items[0].after.push("tell".into());
+    assert!(flows.save_joined(&joined).unwrap_err().contains("서로의"));
+    assert_eq!(flows.joined().unwrap()[0].joined, good);
+    assert!(flows.delete("make").unwrap_err().contains("한 줄"));
+
+    // Only an approved result goes on.
+    let run = flows
+        .start_joined("join1", &repo.display().to_string(), "전체 일")
+        .unwrap();
+    let shown = wait_joined(flows, &run.id, [Some("waiting_review"), None, None]);
+    let first = shown["items"][0]["run"].as_str().unwrap().to_string();
+    flows.go_on_joined().unwrap();
+    assert!(flows.joined_run(&run.id).unwrap()["items"][1]["run"].is_null());
+    assert_eq!(
+        flows.runs("make").unwrap()["missions"][0]["id"],
+        first.as_str()
+    );
+    let attempt = last_attempt(&flows.run_detail(&first).unwrap(), "n");
+    flows
+        .review(&first, &attempt, Verdict::Approve, "")
+        .unwrap();
+
+    // The next one fails, and the one after it waits until the user has carried it on.
+    let shown = wait_joined(flows, &run.id, [Some("succeeded"), Some("failed"), None]);
+    assert_eq!(shown["settled"], true);
+    assert!(!flows.go_on_joined().unwrap());
+    let second = shown["items"][1]["run"].as_str().unwrap().to_string();
+    let detail = flows.run_detail(&second).unwrap();
+    let folder = detail["mission"]["inputs"]["folder"].as_str().unwrap();
+    assert_eq!(
+        fs::read_to_string(format!("{folder}/joined.txt")).unwrap(),
+        "joined-work\n"
+    );
+    assert!(!repo.join("joined.txt").exists());
+    flows
+        .save(&one("look", node("n", Mode::Ask, "$ cat joined.txt", &[])))
+        .unwrap();
+    flows.resume(&second).unwrap();
+    let shown = wait_joined(flows, &run.id, [Some("succeeded"); 3]);
+    let said = |at: usize| {
+        let id = shown["items"][at]["run"].as_str().unwrap();
+        output(engine, &flows.run_detail(id).unwrap(), "n")
+    };
+    // What came before is also there after the retry.
+    let look = said(1);
+    assert!(look.contains("# 앞 워크플로우 ‘흐름 make’의 결과") && look.contains("ran: MADE-IT"));
+    assert!(
+        look.contains("ran: joined-work") && look.contains("전체 일"),
+        "{look}"
+    );
+    let tell = said(2);
+    assert!(
+        tell.contains("‘흐름 make’") && tell.contains("‘흐름 look’의 결과"),
+        "{tell}"
+    );
+    assert!(tell.contains("ran: joined-work"), "{tell}");
+
+    // Held, the running one ends and no other starts. One that cannot start says so once.
+    let run = flows
+        .start_joined("join1", &repo.display().to_string(), "")
+        .unwrap();
+    flows.hold_joined(&run.id, true).unwrap();
+    let shown = wait_joined(flows, &run.id, [Some("waiting_review"), None, None]);
+    let first = shown["items"][0]["run"].as_str().unwrap().to_string();
+    let attempt = last_attempt(&flows.run_detail(&first).unwrap(), "n");
+    flows
+        .review(&first, &attempt, Verdict::Approve, "")
+        .unwrap();
+    let shown = wait_joined(flows, &run.id, [Some("succeeded"), None, None]);
+    assert!(shown["items"][1]["run"].is_null());
+    let mut look = one("look", node("n", Mode::Ask, "보기", &[]));
+    look.nodes[0].prompt.clear();
+    flows.save(&look).unwrap();
+    flows.hold_joined(&run.id, false).unwrap();
+    let shown = flows.joined_run(&run.id).unwrap();
+    assert!(shown["items"][1]["error"]["text"].is_string(), "{shown:#}");
+    look.nodes[0].prompt = "보기".into();
+    flows.save(&look).unwrap();
+    flows.retry_joined(&run.id, "look").unwrap();
+    wait_joined(flows, &run.id, [Some("succeeded"); 3]);
+}
+
 fn a_failed_run_goes_on_from_the_node_that_failed(flows: &Workflows, repo: &Path) {
     let mut flow = Workflow {
         id: "flow5".into(),
@@ -501,6 +648,7 @@ fn a_failed_run_goes_on_from_the_node_that_failed(flows: &Workflows, repo: &Path
             node("fail", Mode::Ask, "$ cat missing.txt", &["make"]),
             node("end", Mode::Ask, "$ cat c.txt", &["fail"]),
         ],
+        given: Vec::new(),
     };
     assert_eq!(flows.save(&flow).unwrap(), None);
     let run = start(flows, "flow5", repo, "");

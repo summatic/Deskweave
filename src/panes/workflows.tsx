@@ -5,15 +5,19 @@ import { usePolling } from "../polling.ts";
 import { Popover } from "../popover.tsx";
 import { PANES } from "../registry.ts";
 import { Graph } from "../workflows/Graph.tsx";
+import { JoinedView } from "../workflows/JoinedView.tsx";
 import { LevelsForm } from "../workflows/LevelsForm.tsx";
 import {
   addNode,
   connect,
   describeChoice,
+  disconnect,
   fillLevels,
   type FlowNode,
+  type Joined,
   LEVEL_NAMES,
   type Levels,
+  newId,
   NO_LEVELS,
   type Question,
   removeNodes,
@@ -29,14 +33,17 @@ interface Params {
   workflow: string;
   /** Changes that are not saved yet. */
   draft: Workflow | null;
-  view: "edit" | "run" | "levels";
+  view: "edit" | "run" | "levels" | "joined" | "joined-run";
   run: string;
+  joined: string;
+  joinedRun: string;
   folder: string;
   prompt: string;
 }
 
 function WorkflowsPane({ space, visible, params, setParams, setTitle, open, notify }: PaneProps<Params>) {
   const [saved, setSaved] = useState<Workflow[] | null>(null);
+  const [joins, setJoins] = useState<Joined[]>([]);
   const [levels, setLevels] = useState<Levels>(NO_LEVELS);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [engine, setEngine] = useState("Evoroute에 연결하고 있습니다…");
@@ -49,6 +56,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
       const library = await invoke<{ workflows: Workflow[]; levels: Levels }>("workflow_library");
       setSaved(library.workflows);
       setLevels(library.levels);
+      setJoins(await invoke<Joined[]>("joined_library"));
     } catch (cause) {
       notify(String(cause));
     }
@@ -82,8 +90,11 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
   });
 
   const view = params.view ?? "edit";
+  const showsJoined = view === "joined" || view === "joined-run";
+  const joined = showsJoined ? joins.find((other) => other.id === params.joined) : undefined;
   const flow = draft ?? saved?.find((other) => other.id === params.workflow) ?? null;
-  useEffect(() => setTitle(flow?.name || "워크플로우"), [setTitle, flow?.name]);
+  const title = (showsJoined ? joined : flow)?.name || "워크플로우";
+  useEffect(() => setTitle(title), [setTitle, title]);
   const picked = flow?.nodes.find((other) => other.id === node);
   const who = ({ worker }: FlowNode) => {
     if (worker.by === "choice") return describeChoice(worker, AGENT_NAMES);
@@ -123,7 +134,29 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
     guarded(async () => {
       if (draft && draft.id !== id) await save();
       setNode("");
-      setParams({ workflow: id, run: "", view: view === "levels" ? "edit" : view });
+      setParams({ workflow: id, run: "", view: view === "run" ? "run" : "edit" });
+    });
+  const saveJoined = async (next: Joined) => {
+    // Shown at once, so that a moved card does not jump back while it is being saved.
+    setJoins((old) => old.map((other) => (other.id === next.id ? { ...next, problem: other.problem } : other)));
+    try {
+      await invoke("joined_save", { joined: next });
+    } finally {
+      setJoins(await invoke<Joined[]>("joined_library"));
+    }
+  };
+  const createJoined = () =>
+    guarded(async () => {
+      await save();
+      const next: Joined = { id: newId(), name: "새 연결", items: [] };
+      await saveJoined(next);
+      setParams({ view: "joined", joined: next.id, joinedRun: "" });
+    });
+  const removeJoined = () =>
+    guarded(async () => {
+      await invoke("joined_delete", { id: params.joined });
+      setJoins((old) => old.filter((other) => other.id !== params.joined));
+      setParams({ view: "edit", joined: "", joinedRun: "" });
     });
   const create = (make: () => Workflow) =>
     guarded(async () => {
@@ -175,12 +208,37 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
         <ul>
           {listed.map((other) => (
             <li key={other.id}>
-              <button aria-pressed={view !== "levels" && other.id === flow?.id} onClick={() => show(other.id)}>
+              <button aria-pressed={view !== "levels" && !showsJoined && other.id === flow?.id} onClick={() => show(other.id)}>
                 {other.id === draft?.id ? `${draft.name} •` : other.name}
               </button>
             </li>
           ))}
         </ul>
+        <div className="flow-row">
+          <strong>연결</strong>
+          <button onClick={createJoined} title="워크플로우끼리 이어서 차례로 실행합니다">
+            새 연결
+          </button>
+        </div>
+        {joins.length > 0 && (
+          <ul aria-label="연결한 워크플로우">
+            {joins.map((other) => (
+              <li key={other.id}>
+                <button
+                  aria-pressed={showsJoined && other.id === params.joined}
+                  onClick={() =>
+                    guarded(async () => {
+                      await save();
+                      setParams({ view: view === "joined-run" ? view : "joined", joined: other.id, joinedRun: "" });
+                    })
+                  }
+                >
+                  {other.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <button aria-pressed={view === "levels"} onClick={() => setParams({ view: view === "levels" ? "edit" : "levels" })}>
           난이도별 모델
         </button>
@@ -209,6 +267,30 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
               })
             }
           />
+        ) : showsJoined ? (
+          joined ? (
+            <JoinedView
+              key={joined.id}
+              joined={joined}
+              workflows={saved}
+              root={space.root}
+              visible={visible && engine === ""}
+              running={view === "joined-run"}
+              run={params.joinedRun ?? ""}
+              folder={params.folder ?? ""}
+              prompt={params.prompt ?? ""}
+              onSave={saveJoined}
+              onRemove={removeJoined}
+              onChange={setParams}
+              onOpen={(workflow, run) => {
+                setNode("");
+                setParams({ workflow, run: run ?? "", view: run ? "run" : "edit" });
+              }}
+              notify={notify}
+            />
+          ) : (
+            <p className="flow-empty">왼쪽에서 연결을 고르거나 새로 만들어 주세요.</p>
+          )
         ) : !flow ? (
           <p className="flow-empty">왼쪽에서 워크플로우를 고르거나 새로 만들어 주세요.</p>
         ) : (
@@ -276,13 +358,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                     edit={{
                       move: (moved) => changeNodes(flow.nodes.map((other) => ({ ...other, ...moved.get(other.id) }))),
                       connect: (from, to) => changeNodes(connect(flow.nodes, from, to)),
-                      disconnect: (cut) =>
-                        changeNodes(
-                          flow.nodes.map((other) => ({
-                            ...other,
-                            after: other.after.filter((id) => !cut.some(({ from, to }) => from === id && to === other.id)),
-                          })),
-                        ),
+                      disconnect: (cut) => changeNodes(disconnect(flow.nodes, cut)),
                       remove: (ids) => changeNodes(removeNodes(flow.nodes, ids)),
                     }}
                   />
