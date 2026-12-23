@@ -180,7 +180,8 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const mode = params.mode ?? "ask";
-  const agent = mode === "ask" && params.agent === "codex" ? "auto" : (params.agent ?? "auto");
+  const codexAllowed = mode === "change" && space.id === "personal";
+  const agent = params.agent === "codex" && !codexAllowed ? "auto" : (params.agent ?? "auto");
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -222,7 +223,7 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
         <select aria-label="에이전트" value={agent} onChange={(event) => setParams({ agent: event.target.value as Agent })}>
           <option value="auto">자동 선택</option>
           <option value="claude">Claude Code</option>
-          {mode === "change" && <option value="codex">Codex</option>}
+          {codexAllowed && <option value="codex">Codex</option>}
           <option value="agy">{space.id === "work" ? "Antigravity (Mac 공용 로그인)" : "Antigravity"}</option>
         </select>
         <button disabled={sending || prompt.trim() === "" || folder.trim() === ""}>맡기기</button>

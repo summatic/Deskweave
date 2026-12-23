@@ -93,12 +93,12 @@ scripts/measure-memory.py "위 상태에 Android VM 추가"
 | 작업 방식 | 하는 일 | 자동 선택 순서 |
 | --- | --- | --- |
 | 읽고 답하기 | 폴더를 읽고 답합니다. 폴더를 바꾸지 말라는 모드로 실행합니다 | 개인: Antigravity, Claude Code / 회사: Claude Code |
-| 복제본에서 수정 | 저장소의 마지막 커밋을 복제해 고치고 브랜치에 커밋합니다. 원래 저장소는 그대로이며, 결과 화면의 명령으로 변경을 가져옵니다 | 개인: Antigravity, Codex, Claude Code / 회사: Codex, Claude Code |
+| 복제본에서 수정 | 저장소의 마지막 커밋을 복제해 고치고 브랜치에 커밋합니다. 원래 저장소는 그대로이며, 결과 화면의 명령으로 변경을 가져옵니다 | 개인: Antigravity, Codex, Claude Code / 회사: Claude Code |
 
 - 창마다 한 번에 하나씩 실행하고 나머지는 대기합니다. 두 창을 합쳐 최대 두 개입니다.
 - 한 시간에 6개까지 맡길 수 있습니다. `~/Deskweave/<창>/evoroute/config.json`의 `limits`로 바꿉니다([설명](https://github.com/summatic/Evoroute#운영-설정-파일-evoroute_homeconfigjson)).
 - 창 안의 터미널에서 `evoroute list`를 실행하면 그 창의 작업이 보입니다.
-- Codex는 자체 샌드박스를 끄고 실행하므로 읽기 전용을 보장하지 못합니다. 그래서 수정 작업에만 씁니다.
+- Codex는 자체 샌드박스를 끄고 실행하므로 읽기 전용을 보장하지 못합니다. 그래서 수정 작업에만 쓰고, 개인 창에서만 고를 수 있습니다.
 - Antigravity는 Mac에 로그인이 하나뿐이라 회사 창에서는 직접 고를 때만 씁니다.
 
 ### 다른 컴퓨터의 Evoroute 쓰기

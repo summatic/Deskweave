@@ -396,11 +396,10 @@ fn agents_for(space: Space, mode: Mode, agent: Agent) -> Result<Vec<&'static str
         (Agent::Codex, ..) => vec!["codex"],
         (Agent::Agy, ..) => vec!["agy"],
         // Antigravity has one login per Mac, taken to be the personal one. Work goes there only
-        // when it is picked by name.
+        // when it is picked by name. Codex is taken to have a personal account only.
         (Agent::Auto, Mode::Ask, Space::Personal) => vec!["agy", "claude"],
-        (Agent::Auto, Mode::Ask, Space::Work) => vec!["claude"],
+        (Agent::Auto, _, Space::Work) => vec!["claude"],
         (Agent::Auto, Mode::Change, Space::Personal) => vec!["agy", "codex", "claude"],
-        (Agent::Auto, Mode::Change, Space::Work) => vec!["codex", "claude"],
     };
     Ok(agents)
 }
@@ -519,7 +518,7 @@ mod tests {
     fn work_never_reaches_the_shared_login_or_an_unsandboxed_reader_by_itself() {
         let auto = |space, mode| agents_for(space, mode, Agent::Auto).unwrap();
         for mode in [Mode::Ask, Mode::Change] {
-            assert!(!auto(Space::Work, mode).contains(&"agy"));
+            assert_eq!(auto(Space::Work, mode), ["claude"]);
         }
         for space in Space::ALL {
             assert!(!auto(space, Mode::Ask).contains(&"codex"));
