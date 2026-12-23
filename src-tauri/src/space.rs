@@ -74,8 +74,8 @@ impl Space {
 /// Antigravity's own sandbox cannot start inside the space's sandbox on macOS, and its `auto` mode
 /// always turns that sandbox on. Its settings are shared by the whole Mac, so only the command typed
 /// in this app's terminals changes. A wrapper in PATH would not do: shell files put their own folders
-/// first. Antigravity also keeps one login per Mac, taken to be the personal one, so typing `agy` in the
-/// work window is refused. ZDOTDIR is given back at once, so zsh reads the user's other files from the usual place.
+/// first. Antigravity also keeps one login per Mac, taken to be the personal one, so the guard
+/// keeps the work window from starting it; here the user is told why. ZDOTDIR is given back at once, so zsh reads the user's other files from the usual place.
 const SHELL_STARTUP: &str = r#"# Written by Deskweave at every start. Changes here are lost.
 if [[ -n ${DESKWEAVE_USER_ZDOTDIR-} ]]; then
   export ZDOTDIR=$DESKWEAVE_USER_ZDOTDIR
@@ -87,7 +87,7 @@ unset DESKWEAVE_USER_ZDOTDIR
 
 function agy {
   if [[ $DESKWEAVE_SPACE == work ]]; then
-    print -u2 "Antigravity는 이 Mac에서 로그인을 하나만 저장해 회사 창에서도 개인 계정을 씁니다. 그래서 막아 두었습니다. 그래도 쓰려면: command agy"
+    print -u2 "Antigravity는 이 Mac에서 로그인을 하나만 저장해 회사 창에서도 개인 계정을 씁니다. 그래서 막아 두었습니다."
     return 1
   elif [[ $# -eq 0 || $1 == -* ]]; then
     command agy --settings '{"agentMode":"","enableTerminalSandbox":false}' "$@"
@@ -303,12 +303,12 @@ mod tests {
         );
         let work = SpaceDirs::new(&home, Space::Work);
         work.prepare(&dirs).unwrap();
-        let refused = run(&work, "agy -p hi || echo refused; command agy -p hi");
+        let refused = run(&work, "agy -p hi || echo refused");
         fs::remove_dir_all(&home).unwrap();
 
         let settings = r#"--settings {"agentMode":"","enableTerminalSandbox":false}"#;
         let expected = format!("11unset\nagy:{settings}\nagy:{settings} -p hi\nagy:update\n");
         assert!(output.ends_with(&expected), "{output}");
-        assert!(refused.ends_with("refused\nagy:-p hi\n"), "{refused}");
+        assert!(refused.ends_with("refused\n"), "{refused}");
     }
 }

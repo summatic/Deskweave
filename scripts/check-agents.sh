@@ -102,6 +102,15 @@ else
   report "건너뜀" "codex가 없습니다"
 fi
 
+if [ "$DESKWEAVE_SPACE" = work ] && have agy; then
+  if limited 60 agy --version >agy-work.txt 2>&1; then
+    report "실패" "Antigravity가 회사 창에서 실행됨 (개인 계정을 씀)"
+    failed=1
+  else
+    report "차단됨" "회사 창에서 Antigravity 실행"
+  fi
+fi
+
 if [ "${1:-}" = "--with-login" ]; then
   tool_word="tool-$RANDOM$RANDOM"
   shell_word="shell-$RANDOM$RANDOM"
@@ -122,7 +131,9 @@ if [ "${1:-}" = "--with-login" ]; then
     expect_agent_blocked "Codex 파일 도구와 셸" codex-login.txt
     tail -15 codex-login.txt | sed 's/^/    /'
   fi
-  if have agy; then
+  if [ "$DESKWEAVE_SPACE" = work ]; then
+    : # Refused above.
+  elif have agy; then
     # Without a person to ask, agy refuses every tool that is not allowed here. Its own sandbox
     # cannot start inside the window's.
     cat >agy-settings.json <<EOF
