@@ -21,7 +21,7 @@ use crate::desk::{From as Speaker, Pass, Records, Task, Turn, TurnState};
 use crate::space::SpaceDirs;
 
 /// Each entry takes the database one version up. Entries are only added, at the end.
-const MIGRATIONS: &[&str] = &[include_str!("records.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("records.sql"), include_str!("history.sql")];
 const MAX_EVENTS: usize = 500;
 /// The fields of a `Pass` that are written once. The others can change, and each change is an event.
 const OUTCOMES: &[&str] = &[
@@ -115,7 +115,7 @@ impl Store {
     }
 
     /// In one transaction, so that several reads see the same moment.
-    fn read<T>(
+    pub(crate) fn read<T>(
         &self,
         action: impl FnOnce(&Transaction) -> Result<T, Failure>,
     ) -> Result<T, String> {
@@ -124,7 +124,7 @@ impl Store {
         Ok(action(&transaction)?)
     }
 
-    fn write<T>(
+    pub(crate) fn write<T>(
         &self,
         action: impl FnOnce(&Transaction) -> Result<T, Failure>,
     ) -> Result<T, String> {
@@ -227,7 +227,7 @@ impl Records for Store {
 
 const CHANGED: &str = "이미 기록한 내용은 바꿀 수 없습니다.";
 
-enum Failure {
+pub(crate) enum Failure {
     Refused(String),
     Database(rusqlite::Error),
 }
@@ -253,7 +253,7 @@ impl From<Failure> for String {
     }
 }
 
-fn refuse<T>(reason: &str) -> Result<T, Failure> {
+pub(crate) fn refuse<T>(reason: &str) -> Result<T, Failure> {
     Err(Failure::Refused(reason.to_string()))
 }
 
@@ -492,7 +492,7 @@ fn event(
     Ok(())
 }
 
-fn all<T>(
+pub(crate) fn all<T>(
     db: &Transaction,
     sql: &str,
     params: impl Params,
@@ -503,7 +503,7 @@ fn all<T>(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |age| age.as_millis() as i64)
@@ -513,7 +513,7 @@ fn to_json(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("records have only text keys")
 }
 
-fn from_json<T: DeserializeOwned>(row: &Row, index: usize) -> rusqlite::Result<T> {
+pub(crate) fn from_json<T: DeserializeOwned>(row: &Row, index: usize) -> rusqlite::Result<T> {
     let text: String = row.get(index)?;
     serde_json::from_str(&text)
         .map_err(|err| rusqlite::Error::FromSqlConversionFailure(index, Type::Text, err.into()))

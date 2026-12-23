@@ -120,3 +120,52 @@
   overflow-y: auto;
   list-style: none;
 }
+
+.work-item {
+  position: relative;
+}
+
+/* Over the state, which the row's own text says as well. */
+.work-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  padding: 2px 3px;
+  border: 0;
+  background: var(--raised);
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.work-more .icon {
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.work-item:hover .work-more,
+.work-more:focus-visible {
+  opacity: 1;
+}
+
+.work-item:hover .work-row {
+  background: var(--raised);
+}
+
+.work-item-menu {
+  position: fixed;
+  right: auto;
+  min-width: 140px;
+  margin: 0;
+}
+
+.work-rename {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0;
+}
+
+.work-menu > .work-past {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}

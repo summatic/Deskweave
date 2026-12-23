@@ -12,7 +12,7 @@ export interface SlackState {
   channels: unknown[];
 }
 
-export interface Work extends Omit<Sources, "tasks" | "agents"> {
+export interface Work extends Omit<Sources, "tasks" | "agents" | "listing"> {
   slack: SlackState | null;
   /** Why the delegated work is not listed. Empty if it is. */
   engine: string;

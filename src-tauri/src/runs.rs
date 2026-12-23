@@ -137,7 +137,7 @@ fn item(mission: &Value, turn: Turn, detail: Option<&str>) -> Item {
 }
 
 /// Evoroute puts the schedule's id in front of the title, which says nothing to a reader.
-fn without_schedule_tag(title: &str) -> &str {
+pub(crate) fn without_schedule_tag(title: &str) -> &str {
     match title
         .strip_prefix("[schedule:")
         .and_then(|rest| rest.split_once("] "))

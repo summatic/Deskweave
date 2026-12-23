@@ -4,7 +4,7 @@ import { CloseDialog } from "./close-dialog.tsx";
 import { FeedbackPanel } from "./feedback/FeedbackPanel.tsx";
 import { ChevronIcon, CloseIcon, ExpandIcon, Logo, SettingsIcon, SessionIcon, ShrinkIcon } from "./icons.tsx";
 import { questionsOf } from "./inbox/items.ts";
-import { startInbox, useInbox } from "./inbox/store.ts";
+import { markSeen, startInbox, useInbox } from "./inbox/store.ts";
 import { inputSettings } from "./input-settings.ts";
 import { defaultLayout, type Layout, loadLayout, opened, panesOf, saveLayout, type Zone, type ZoneName } from "./layout.ts";
 import type { CloseQuestion, SpaceInfo } from "./pane.ts";
@@ -17,7 +17,8 @@ import { StateMark } from "./state.tsx";
 import { StatusBar } from "./status-bar.tsx";
 import { useUnreadTerminals } from "./terminal-output.ts";
 import { useAccounts } from "./use-accounts.ts";
-import { failedRuns, workItems } from "./work/items.ts";
+import { failedRuns, isAbout, workItems } from "./work/items.ts";
+import { loadListing, useListing } from "./work/listing.ts";
 import { useWork } from "./work/use-work.ts";
 import { WorkMenu } from "./work/WorkMenu.tsx";
 import { WorkbenchView } from "./workbench.tsx";
@@ -38,6 +39,7 @@ export function App() {
   const work = useWork();
   const inbox = useInbox();
   const chat = useChat();
+  const listing = useListing();
   const unread = useUnreadTerminals();
   const fail = (error: unknown) => setNotice(String(error));
 
@@ -46,6 +48,7 @@ export function App() {
       document.documentElement.dataset.space = info.id;
       setSpace(info);
     }, fail);
+    loadListing().catch(fail);
     loadLayout().then(setLayout, (error) => {
       fail(error);
       setLayout(defaultLayout());
@@ -163,11 +166,15 @@ export function App() {
         <WorkMenu
           secretary={chat.secretary}
           work={work}
-          items={workItems({ ...work, tasks: chat.tasks, agents: inbox.items })}
+          items={workItems({ ...work, tasks: chat.tasks, agents: inbox.items, listing })}
           onOpen={open}
           onSecretary={() => {
             setLarge(false);
             document.querySelector<HTMLElement>(".composer textarea")?.focus();
+          }}
+          onRemoved={(item) => {
+            work.refresh();
+            inbox.items.filter((news) => isAbout(news, item)).forEach(markSeen);
           }}
           notify={setNotice}
         />

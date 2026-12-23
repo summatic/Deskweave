@@ -1,13 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type ComponentType, useState } from "react";
-import { AgentIcon, ChannelIcon, DocumentIcon, PlusIcon, SessionIcon, WorkflowIcon } from "../icons.tsx";
+import { type ComponentType, type MouseEvent, useState } from "react";
+import { AgentIcon, ChannelIcon, DocumentIcon, HistoryIcon, MoreIcon, PlusIcon, SessionIcon, WorkflowIcon } from "../icons.tsx";
 import { elapsed } from "../inbox/items.ts";
 import { Popover } from "../popover.tsx";
 import { PANES } from "../registry.ts";
 import type { Secretary } from "../secretary/model.ts";
 import { StateMark } from "../state.tsx";
 import { type State, STATE_NAMES, STATES } from "../states.ts";
+import { ItemMenu, RemoveDialog, RenameField } from "./ItemDialogs.tsx";
 import { filterWork, type WorkItem, type WorkKind } from "./items.ts";
+import { renameWork } from "./listing.ts";
 import type { SlackState, Work } from "./use-work.ts";
 import "./work.css";
 
@@ -25,14 +27,30 @@ interface WorkMenuProps {
   onOpen(kind: string, params?: object): void;
   /** Goes to the chat. */
   onSecretary(): void;
+  onRemoved(item: WorkItem): void;
   notify(message: string): void;
 }
 
 /** The bots that are always there, and everything that is or was worked on in this window. */
-export function WorkMenu({ secretary, work, items, onOpen, onSecretary, notify }: WorkMenuProps) {
+export function WorkMenu({ secretary, work, items, onOpen, onSecretary, onRemoved, notify }: WorkMenuProps) {
   const [state, setState] = useState<State | "">("");
   const [search, setSearch] = useState("");
+  const [menu, setMenu] = useState<{ item: WorkItem; at: { x: number; y: number } }>();
+  /** The key of the item whose name is being changed. */
+  const [renaming, setRenaming] = useState("");
+  const [removing, setRemoving] = useState<WorkItem>();
   const shown = filterWork(items, state, search);
+
+  const rename = async (item: WorkItem, name: string | null) => {
+    setRenaming("");
+    if (name === null) return;
+    try {
+      await renameWork(item, name);
+      work.refresh();
+    } catch (error) {
+      notify(String(error));
+    }
+  };
 
   const startEngine = async () => {
     try {
@@ -104,29 +122,86 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, notify }
       <ul>
         {shown.map((item) => (
           <li key={item.key}>
-            <Row item={item} onOpen={() => onOpen(item.open.kind, item.open.params)} />
+            {item.key === renaming ? (
+              <RenameField title={item.title} onDone={(name) => rename(item, name)} />
+            ) : (
+              <Row
+                item={item}
+                onOpen={() => onOpen(item.open.kind, item.open.params)}
+                onMenu={(at) => setMenu({ item, at })}
+              />
+            )}
           </li>
         ))}
       </ul>
       {shown.length === 0 && (
         <p className="empty">{items.length > 0 ? "찾는 작업이 없습니다." : "아직 작업이 없습니다. +를 눌러 시작하세요."}</p>
       )}
+      <button className="work-row work-past" onClick={() => onOpen("records")}>
+        <HistoryIcon />
+        <span className="work-title">지난 기록</span>
+      </button>
+      {menu && (
+        <ItemMenu
+          at={menu.at}
+          onRename={() => {
+            setMenu(undefined);
+            setRenaming(menu.item.key);
+          }}
+          onRemove={() => {
+            setMenu(undefined);
+            setRemoving(menu.item);
+          }}
+          onClose={() => setMenu(undefined)}
+        />
+      )}
+      {removing && (
+        <RemoveDialog
+          item={removing}
+          onOpen={() => onOpen(removing.open.kind, removing.open.params)}
+          onRemoved={() => onRemoved(removing)}
+          onClose={() => setRemoving(undefined)}
+        />
+      )}
     </nav>
   );
 }
 
-function Row({ item, onOpen }: { item: WorkItem; onOpen(): void }) {
+interface RowProps {
+  item: WorkItem;
+  onOpen(): void;
+  onMenu(at: { x: number; y: number }): void;
+}
+
+function Row({ item, onOpen, onMenu }: RowProps) {
   const Icon = ICONS[item.kind];
   const time = elapsed(item.at, Date.now());
+  const onContextMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    onMenu({ x: event.clientX, y: event.clientY });
+  };
   return (
-    <button className="work-row" title={item.title} onClick={onOpen}>
-      <Icon />
-      <span className="work-title">
-        {item.title}
-        <small>{[item.detail, item.state && STATE_NAMES[item.state], time].filter(Boolean).join(" · ")}</small>
-      </span>
-      {item.state && <StateMark state={item.state} />}
-    </button>
+    <div className="work-item" onContextMenu={onContextMenu}>
+      <button className="work-row" title={item.title} onClick={onOpen}>
+        <Icon />
+        <span className="work-title">
+          {item.title}
+          <small>{[item.detail, item.state && STATE_NAMES[item.state], time].filter(Boolean).join(" · ")}</small>
+        </span>
+        {item.state && <StateMark state={item.state} />}
+      </button>
+      <button
+        className="work-more"
+        aria-label={`${item.title} 메뉴`}
+        title="이름 바꾸기, 삭제"
+        onClick={({ currentTarget }) => {
+          const { left, bottom } = currentTarget.getBoundingClientRect();
+          onMenu({ x: left, y: bottom + 2 });
+        }}
+      >
+        <MoreIcon />
+      </button>
+    </div>
   );
 }
 

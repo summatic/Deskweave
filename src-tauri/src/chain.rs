@@ -334,6 +334,8 @@ impl Workflows {
         let mut merged = chain.merged();
         merged["workflow"] = json!(chain.workflow);
         merged["first"] = json!(chain.first);
+        let parts = chain.parts.iter().map(|part| &part["mission"]["id"]);
+        merged["parts"] = parts.cloned().collect();
         Ok(merged)
     }
 

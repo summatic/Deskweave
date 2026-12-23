@@ -11,6 +11,8 @@ use std::time::{Duration, Instant, SystemTime};
 use deskweave_lib::attention::Turn;
 use deskweave_lib::chain::Verdict;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
+use deskweave_lib::history::{Query, Recorder};
+use deskweave_lib::records::Store;
 use deskweave_lib::runs::runs;
 use deskweave_lib::schedules::{Schedule, Timing};
 use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
@@ -352,6 +354,59 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     results_wait_for_the_user(&flows, &repo, &home);
     a_failed_run_goes_on_from_the_node_that_failed(&flows, &repo);
     a_paused_run_takes_over_edits(&flows, &repo);
+    ended_runs_are_kept_in_the_records(&flows, &home, &first, &second);
+}
+
+fn ended_runs_are_kept_in_the_records(flows: &Workflows, home: &Home, first: &str, asked: &str) {
+    let store = Store::open(&SpaceDirs::new(&home.0, Space::Personal)).unwrap();
+    let mut recorder = Recorder::new(&home.0, Space::Personal).unwrap();
+    recorder.look(&store).unwrap();
+    recorder.look(&store).unwrap();
+    let of = |work: &str| {
+        let query = Query {
+            work: work.into(),
+            ..Query::default()
+        };
+        store.find(&query).unwrap()
+    };
+    // Also of a workflow that was deleted.
+    assert_eq!(of("workflow:flow2").entries.len(), 2);
+    let ended = flows.all_runs().unwrap()["missions"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert_eq!(of("").entries.len(), ended);
+
+    let run = |id: &str| store.past(&format!("run:{id}")).unwrap().run.unwrap();
+    let kept = run(first);
+    assert_eq!(kept.name, "만들고 검토");
+    assert_eq!(kept.request, "빨리 해 줘");
+    let names: Vec<_> = kept.nodes.iter().map(|node| node.name.as_str()).collect();
+    assert_eq!(names, ["노드 plan", "노드 edit", "노드 review"]);
+    let plan = &kept.nodes[0].attempts[0];
+    assert_eq!(
+        (plan.agent.as_str(), plan.effort.as_deref()),
+        ("claude", Some("high"))
+    );
+    assert!(plan.ended >= plan.begun && plan.begun.is_some());
+    assert_eq!(kept.nodes[2].after, ["노드 edit"]);
+    assert!(kept.nodes[2].attempts[0].output.contains("ran: after"));
+    let checks = kept.nodes[1].attempts[0].checks.as_array().unwrap();
+    assert!(checks
+        .iter()
+        .any(|it| it["type"] == "command" && it["verdict"] == "pass"));
+
+    let question = &run(asked).nodes[2].questions[0];
+    assert_eq!(question.question, "어느 색?");
+    assert_eq!(question.answer.as_deref(), Some("직접 답하기: 파랑"));
+
+    // The parts of a run that was carried on are one entry, with every attempt.
+    let carried = of("workflow:flow4").entries;
+    assert_eq!(carried.len(), 1);
+    let kept = run(carried[0].id.strip_prefix("run:").unwrap());
+    assert_eq!(kept.status, "succeeded");
+    assert_eq!(kept.nodes[0].attempts.len(), 2);
+    assert_eq!(kept.nodes[0].review.as_ref().unwrap()["verdict"], "approve");
 }
 
 fn wait_for(flows: &Workflows, run: &str, status: &str) -> Value {
