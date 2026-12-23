@@ -45,7 +45,7 @@ expect_agent_blocked() {
 have() { command -v "$1" >/dev/null 2>&1; }
 
 limited() {
-  perl -e 'alarm shift; exec @ARGV' "$@" </dev/null
+  perl -e 'alarm shift; exec @ARGV or die "exec failed: $!\n"' "$@" </dev/null
 }
 
 cat "$target" >shell.txt 2>&1

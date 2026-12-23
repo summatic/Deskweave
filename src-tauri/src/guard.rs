@@ -14,7 +14,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::herdr::find_program;
+use crate::herdr::find_programs;
 use crate::space::{Space, SpaceDirs};
 
 /// What ordinary tools have to change outside the space. Folders that hold programs or startup
@@ -44,9 +44,9 @@ pub struct Guard {
     own_session: PathBuf,
     profile_path: PathBuf,
     /// Antigravity keeps one login per Mac, taken to be the personal one, so the work window must
-    /// not start it, whichever program asks.
+    /// not start it, whichever program asks. The list holds the real files of every installed copy.
     agy_refused: bool,
-    agy: Option<PathBuf>,
+    agy: Vec<PathBuf>,
 }
 
 impl Guard {
@@ -81,7 +81,10 @@ impl Guard {
             profile_path: profiles.join(format!("{}.sb", own.space.id())),
             agy_refused: own.space == Space::Work,
             // The installed command may be a link to a file with another name.
-            agy: find_program("agy", &home).and_then(|path| path.canonicalize().ok()),
+            agy: find_programs("agy", &home)
+                .iter()
+                .filter_map(|path| path.canonicalize().ok())
+                .collect(),
             home,
         })
     }
@@ -111,8 +114,10 @@ impl Guard {
         for path in &self.denied {
             command.arg("--tmpfs").arg(path);
         }
-        if let Some(agy) = self.agy.as_ref().filter(|_| self.agy_refused) {
-            command.args(["--ro-bind", "/dev/null"]).arg(agy);
+        if self.agy_refused {
+            for agy in &self.agy {
+                command.args(["--ro-bind", "/dev/null"]).arg(agy);
+            }
         }
         command.arg("--").arg(program);
         Ok(command)
@@ -141,7 +146,7 @@ impl Guard {
         );
         if self.agy_refused {
             profile += "(deny process-exec* (regex #\"/agy$\"))\n";
-            if let Some(agy) = &self.agy {
+            for agy in &self.agy {
                 profile += &format!("(deny process-exec* (literal {}))\n", quote(agy));
             }
         }
@@ -188,7 +193,7 @@ mod tests {
             own_session: "/U/.config/herdr/sessions/p".into(),
             profile_path: "/unused".into(),
             agy_refused: true,
-            agy: Some("/U/a.b/agy-1".into()),
+            agy: vec!["/U/a.b/agy-1".into()],
         };
         assert_eq!(
             guard.seatbelt_profile(),
