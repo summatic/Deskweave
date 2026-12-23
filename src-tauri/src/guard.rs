@@ -49,6 +49,8 @@ pub struct Guard {
     /// not start it, whichever program asks. The list holds the real files of every installed copy.
     agy_refused: bool,
     agy: Vec<PathBuf>,
+    /// Whether the program ends with the app. The terminals' server must not.
+    ends_with_app: bool,
 }
 
 impl Guard {
@@ -91,8 +93,17 @@ impl Guard {
                 .iter()
                 .filter_map(|path| path.canonicalize().ok())
                 .collect(),
+            ends_with_app: false,
             home,
         })
+    }
+
+    /// For the short commands that sign agents in and out. The profile gets a file of its own, as
+    /// in `for_sync`.
+    pub fn for_accounts(mut self) -> Self {
+        self.profile_path = self.profile_path.with_extension("accounts.sb");
+        self.ends_with_app = true;
+        self
     }
 
     /// Also lets the program write the space's git directory, which its terminals cannot. The profile
@@ -124,6 +135,10 @@ impl Guard {
             for agy in &self.agy {
                 command.args(["--ro-bind", "/dev/null"]).arg(agy);
             }
+        }
+        // Unlike sandbox-exec, bwrap stays as the parent of the program.
+        if self.ends_with_app {
+            command.arg("--die-with-parent");
         }
         command.arg("--").arg(program);
         Ok(command)
@@ -216,6 +231,7 @@ mod tests {
             profile_path: "/unused".into(),
             agy_refused: true,
             agy: vec!["/U/a.b/agy-1".into()],
+            ends_with_app: false,
         };
         assert_eq!(
             guard.seatbelt_profile(),
