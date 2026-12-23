@@ -11,12 +11,13 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::space::SpaceDirs;
+use crate::login::Agent;
+use crate::space::{Space, SpaceDirs};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const EXIT_TIMEOUT: Duration = Duration::from_secs(2);
 /// Printed by the script when the agent is about to read its input.
-const READY: &str = "__deskweave_ready__";
+pub(crate) const READY: &str = "__deskweave_ready__";
 const ENV: &str = "__deskweave_env__";
 
 /// The agents' own answers, unchanged. src/accounts.ts picks out what to show.
@@ -47,10 +48,28 @@ pub struct Codex {
     pub error: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Antigravity {
+    /// Its one login per Mac is the personal one, so the work window must not use it.
+    Blocked,
+    Missing,
+    SignedIn {
+        account: Option<String>,
+    },
+    SignedOut,
+}
+
+/// What the settings show beside `AccountStatus`.
+#[derive(Debug, Serialize)]
+pub struct Connections {
+    pub antigravity: Antigravity,
+    /// Agents that use the same account in both windows. Only this much is told about the other one.
+    pub shared: Vec<Agent>,
+}
+
 pub fn status(dirs: &SpaceDirs) -> Result<AccountStatus, String> {
-    for dir in [&dirs.claude, &dirs.codex] {
-        fs::create_dir_all(dir).map_err(|err| format!("폴더 준비 실패: {err}"))?;
-    }
+    create_dirs(dirs)?;
     let (claude, codex) = thread::scope(|scope| {
         let codex = scope.spawn(|| read_codex(dirs));
         (read_claude(dirs), codex.join().expect("no panic"))
@@ -61,6 +80,81 @@ pub fn status(dirs: &SpaceDirs) -> Result<AccountStatus, String> {
         codex,
         warnings,
     })
+}
+
+pub fn connections(own: &SpaceDirs, other: &SpaceDirs) -> Result<Connections, String> {
+    create_dirs(own)?;
+    create_dirs(other)?;
+    thread::scope(|scope| {
+        let claude = [own, other].map(|dirs| scope.spawn(|| claude_identity(dirs)));
+        let codex = [own, other].map(|dirs| scope.spawn(|| codex_identity(dirs)));
+        let antigravity = read_antigravity(own);
+        let same = |identities: [thread::ScopedJoinHandle<Option<Value>>; 2]| {
+            let [own, other] = identities.map(|identity| identity.join().expect("no panic"));
+            own.is_some() && own == other
+        };
+        let mut shared = Vec::new();
+        if same(claude) {
+            shared.push(Agent::Claude);
+        }
+        if same(codex) {
+            shared.push(Agent::Codex);
+        }
+        Ok(Connections {
+            antigravity,
+            shared,
+        })
+    })
+}
+
+/// One email address can belong to a personal plan and to an organization, which are two accounts.
+fn claude_identity(dirs: &SpaceDirs) -> Option<Value> {
+    let script = "claude auth status --json 2>/dev/null </dev/null";
+    let auth = last_object(&ask(shell(dirs, script), &[], |_| false).before.join("\n"))?;
+    let email = auth["email"].as_str()?;
+    Some(json!([email, auth["orgId"]]))
+}
+
+fn codex_identity(dirs: &SpaceDirs) -> Option<Value> {
+    let talk = ask_codex(dirs, &[ACCOUNT_READ]);
+    let account = answer_to(&talk, 1)?["account"].clone();
+    account["email"].as_str()?;
+    Some(account)
+}
+
+/// Google documents that `agy login --status` exits with 0 if signed in and with 1 otherwise.
+fn read_antigravity(dirs: &SpaceDirs) -> Antigravity {
+    if dirs.space == Space::Work {
+        return Antigravity::Blocked;
+    }
+    // The terminals' `agy` is a shell function, which would hide that the program is missing.
+    let script = format!(
+        "unset -f agy 2>/dev/null; command -v agy >/dev/null || exit 0; echo; \
+         agy login --status 2>/dev/null </dev/null; printf '\\n{ENV}%s\\n' $?"
+    );
+    antigravity_from(&ask(shell(dirs, &script), &[], |_| false).before)
+}
+
+fn antigravity_from(lines: &[String]) -> Antigravity {
+    let Some(code) = lines.iter().find_map(|line| line.strip_prefix(ENV)) else {
+        return Antigravity::Missing;
+    };
+    if code != "0" {
+        return Antigravity::SignedOut;
+    }
+    // "Signed in as a@example.com (Google OAuth)."
+    let account = lines.iter().find_map(|line| {
+        let word = line.strip_prefix("Signed in as ")?.split(' ').next()?;
+        Some(word.trim_end_matches('.').to_string())
+    });
+    Antigravity::SignedIn { account }
+}
+
+fn create_dirs(dirs: &SpaceDirs) -> Result<(), String> {
+    [&dirs.claude, &dirs.codex]
+        .into_iter()
+        .try_for_each(fs::create_dir_all)
+        .map_err(|err| format!("폴더 준비 실패: {err}"))
 }
 
 /// Asks for the usage in stream mode, which needs no model call. Settings, hooks and MCP servers are
@@ -103,49 +197,69 @@ fn read_claude(dirs: &SpaceDirs) -> (Claude, Vec<String>) {
     (claude, warnings)
 }
 
-/// `codex app-server` is the interface that Codex's own editor extension uses.
+const ACCOUNT_READ: (&str, &str) = ("account/read", r#"{"refreshToken":false}"#);
+
 fn read_codex(dirs: &SpaceDirs) -> Codex {
+    let talk = ask_codex(dirs, &[ACCOUNT_READ, ("account/rateLimits/read", "null")]);
+    Codex {
+        installed: talk.ready,
+        account: answer_to(&talk, 1),
+        limits: answer_to(&talk, 2),
+        error: talk.error,
+    }
+}
+
+/// `codex app-server` is the interface that Codex's own editor extension uses. The calls are
+/// methods with their parameters as JSON, and get the IDs 1, 2 and so on.
+fn ask_codex(dirs: &SpaceDirs, calls: &[(&str, &str)]) -> Talk {
     let script = format!(
-        "command -v codex >/dev/null || exit 0; printf '\\n{READY}\\n'; codex app-server 2>/dev/null"
+        "command -v codex >/dev/null || exit 0; printf '\n{READY}\n'; codex app-server 2>/dev/null"
     );
-    let requests = [
+    let mut requests = vec![
         json!({ "id": 0, "method": "initialize", "params": {
             "clientInfo": { "name": "deskweave", "version": env!("CARGO_PKG_VERSION") },
         }}),
         json!({ "method": "initialized" }),
-        json!({ "id": 1, "method": "account/read", "params": { "refreshToken": false } }),
-        json!({ "id": 2, "method": "account/rateLimits/read" }),
     ];
+    for (index, (method, params)) in calls.iter().enumerate() {
+        let params: Value = serde_json::from_str(params).expect("the parameters are JSON");
+        requests.push(json!({ "id": index + 1, "method": method, "params": params }));
+    }
     // The answers can come in any order.
-    let mut missing = 2;
-    let talk = ask(shell(dirs, &script), &requests, |line| {
-        if line["id"] == 1 || line["id"] == 2 {
+    let mut missing = calls.len();
+    ask(shell(dirs, &script), &requests, |line| {
+        if line["id"].as_u64().is_some_and(|id| id > 0) {
             missing -= 1;
         }
         missing == 0
-    });
-    let result = |id: u32| {
-        let answer = talk.answers.iter().find(|answer| answer["id"] == id)?;
-        Some(answer["result"].clone()).filter(|result| !result.is_null())
-    };
-    Codex {
-        installed: talk.ready,
-        account: result(1),
-        limits: result(2),
-        error: talk.error,
-    }
+    })
+}
+
+fn answer_to(talk: &Talk, id: u32) -> Option<Value> {
+    let answer = talk.answers.iter().find(|answer| answer["id"] == id)?;
+    Some(answer["result"].clone()).filter(|result| !result.is_null())
 }
 
 /// An interactive login shell, because the user's shell files set PATH and can override the space's
 /// environment. That is exactly the mistake the warnings have to catch.
 fn shell(dirs: &SpaceDirs, script: &str) -> Command {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    let (shell, args) = shell_args(script);
     let mut command = Command::new(shell);
     dirs.apply_env(&mut command);
+    command.args(args).current_dir(&dirs.root);
     command
-        .args(["-l", "-i", "-c", script])
-        .current_dir(&dirs.root);
-    command
+}
+
+pub(crate) fn shell_args(script: &str) -> (String, [&str; 4]) {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    (shell, ["-l", "-i", "-c", script])
+}
+
+/// What a program said last, without the question that stood before it on the same line.
+pub(crate) fn last_line(output: &str) -> String {
+    let line = output.lines().rev().find(|line| !line.trim().is_empty());
+    let line = line.unwrap_or_default();
+    line.rsplit(" > ").next().unwrap_or(line).trim().to_string()
 }
 
 #[derive(Debug, Default)]
@@ -311,6 +425,28 @@ mod tests {
         assert!(!talk.ready && talk.error.is_none());
         let talk = ask(sh(&format!("echo {READY}")), &[json!({})], |_| true);
         assert!(talk.ready && talk.error.is_some());
+    }
+
+    #[test]
+    fn antigravity_is_signed_in_only_by_its_exit_code() {
+        let state = |lines: &[&str]| {
+            let lines: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
+            antigravity_from(&lines)
+        };
+        let ok = format!("{ENV}0");
+        let signed_in = |account: Option<&str>| Antigravity::SignedIn {
+            account: account.map(str::to_string),
+        };
+        assert_eq!(state(&["motd"]), Antigravity::Missing);
+        assert_eq!(
+            state(&["Not signed in.", &format!("{ENV}1")]),
+            Antigravity::SignedOut
+        );
+        assert_eq!(
+            state(&["Signed in as a@example.com (Google OAuth).", &ok]),
+            signed_in(Some("a@example.com"))
+        );
+        assert_eq!(state(&["Something new", &ok]), signed_in(None));
     }
 
     #[test]

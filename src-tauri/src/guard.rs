@@ -47,6 +47,8 @@ pub struct Guard {
     /// not start it, whichever program asks.
     agy_refused: bool,
     agy: Option<PathBuf>,
+    /// Whether the program ends with the app. The terminals' server must not.
+    ends_with_app: bool,
 }
 
 impl Guard {
@@ -82,8 +84,17 @@ impl Guard {
             agy_refused: own.space == Space::Work,
             // The installed command may be a link to a file with another name.
             agy: find_program("agy", &home).and_then(|path| path.canonicalize().ok()),
+            ends_with_app: false,
             home,
         })
+    }
+
+    /// For the short commands that sign agents in and out. The profile gets a file of its own, as
+    /// in `for_sync`.
+    pub fn for_accounts(mut self) -> Self {
+        self.profile_path = self.profile_path.with_extension("accounts.sb");
+        self.ends_with_app = true;
+        self
     }
 
     /// Also lets the program write the space's git directory, which its terminals cannot. The profile
@@ -113,6 +124,10 @@ impl Guard {
         }
         if let Some(agy) = self.agy.as_ref().filter(|_| self.agy_refused) {
             command.args(["--ro-bind", "/dev/null"]).arg(agy);
+        }
+        // Unlike sandbox-exec, bwrap stays as the parent of the program.
+        if self.ends_with_app {
+            command.arg("--die-with-parent");
         }
         command.arg("--").arg(program);
         Ok(command)
@@ -189,6 +204,7 @@ mod tests {
             profile_path: "/unused".into(),
             agy_refused: true,
             agy: Some("/U/a.b/agy-1".into()),
+            ends_with_app: false,
         };
         assert_eq!(
             guard.seatbelt_profile(),

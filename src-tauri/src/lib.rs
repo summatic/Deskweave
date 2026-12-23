@@ -5,6 +5,7 @@ pub mod guard;
 pub mod herdr;
 pub mod layout;
 pub mod links;
+pub mod login;
 pub mod secrets;
 pub mod space;
 pub mod sync;
@@ -21,10 +22,11 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent, Wry,
 };
 
-use accounts::AccountStatus;
+use accounts::{AccountStatus, Connections};
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
 use layout::Layout;
+use login::{Agent, LoginEvent, Logins};
 use space::{Space, SpaceDirs};
 
 /// One terminal shown in one window. The ID belongs to the view and not to the terminal, so closing
@@ -225,6 +227,55 @@ fn account_status(window: WebviewWindow) -> Result<AccountStatus, String> {
     accounts::status(&dirs_of(&window)?)
 }
 
+#[tauri::command(async)]
+fn account_connections(window: WebviewWindow) -> Result<Connections, String> {
+    let own = dirs_of(&window)?;
+    let other = SpaceDirs::new(&home_of(&window)?, own.space.other());
+    accounts::connections(&own, &other)
+}
+
+#[tauri::command(async)]
+fn start_login(
+    window: WebviewWindow,
+    logins: State<'_, Logins>,
+    agent: Agent,
+    on_event: Channel<LoginEvent>,
+) -> Result<(), String> {
+    logins.start(
+        &home_of(&window)?,
+        space_of(&window)?,
+        agent,
+        move |event| {
+            let _ = on_event.send(event);
+        },
+    )
+}
+
+#[tauri::command(async)]
+fn send_login_code(
+    window: WebviewWindow,
+    logins: State<'_, Logins>,
+    agent: Agent,
+    code: String,
+) -> Result<(), String> {
+    logins.send_code(space_of(&window)?, agent, &code)
+}
+
+#[tauri::command(async)]
+fn cancel_login(
+    window: WebviewWindow,
+    logins: State<'_, Logins>,
+    agent: Agent,
+) -> Result<(), String> {
+    logins.cancel(space_of(&window)?, agent);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn logout(window: WebviewWindow, agent: Agent) -> Result<(), String> {
+    login::logout(&home_of(&window)?, space_of(&window)?, agent)
+}
+
 fn dirs_for(app: &AppHandle, label: &str) -> Result<SpaceDirs, String> {
     let space = Space::from_label(label).ok_or("알 수 없는 창입니다.")?;
     let home = app.path().home_dir().map_err(|err| err.to_string())?;
@@ -263,6 +314,7 @@ pub fn run() {
         .register_uri_scheme_protocol("brain", serve(Source::Brain))
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .manage(Views::default())
+        .manage(Logins::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
             load_layout,
@@ -274,6 +326,11 @@ pub fn run() {
             list_terminals,
             read_history,
             account_status,
+            account_connections,
+            start_login,
+            send_login_code,
+            cancel_login,
+            logout,
             list_documents,
             read_document,
             sync::sync_status,
@@ -314,6 +371,7 @@ pub fn run() {
                     .lock()
                     .unwrap()
                     .retain(|_, view| view.space != space);
+                window.state::<Logins>().cancel_all(space);
             }
         })
         .run(tauri::generate_context!())

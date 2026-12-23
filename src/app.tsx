@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { AddMenu } from "./add-menu.tsx";
-import { SidePanelIcon, Weave } from "./icons.tsx";
+import { SettingsIcon, SidePanelIcon, Weave } from "./icons.tsx";
 import { inputSettings } from "./input-settings.ts";
 import {
   defaultLayout,
@@ -15,9 +15,10 @@ import {
 } from "./layout.ts";
 import type { SpaceInfo } from "./pane.ts";
 import { PANES } from "./registry.ts";
-import { SettingsMenu } from "./settings-menu.tsx";
+import { Settings } from "./settings.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { StatusBar } from "./status-bar.tsx";
+import { useAccounts } from "./use-accounts.ts";
 import { type Workbench, WorkbenchView } from "./workbench.tsx";
 
 const SAVE_DELAY_MS = 200;
@@ -27,6 +28,8 @@ export function App() {
   const [layout, setLayout] = useState<Layout>();
   const [notice, setNotice] = useState("");
   const [tracing, setTracing] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const accounts = useAccounts();
   const workbench = useRef<Workbench>(null);
   const fail = (error: unknown) => setNotice(String(error));
 
@@ -49,6 +52,11 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.key === ",") {
+        event.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
       const profile = /^[1-9]$/.test(event.key) && layout?.profiles[Number(event.key) - 1];
       if (!profile) return;
       event.preventDefault();
@@ -111,14 +119,9 @@ export function App() {
           onOpen={(kind, params) => workbench.current?.open(kind, params)}
           notify={setNotice}
         />
-        <SettingsMenu
-          tracing={tracing}
-          onTrace={(on) => {
-            inputSettings.trace.clear();
-            inputSettings.trace.enabled = on;
-            setTracing(on);
-          }}
-        />
+        <button aria-label="환경설정" title="환경설정 (⌘,)" onClick={() => setSettingsOpen(true)}>
+          <SettingsIcon />
+        </button>
         <button
           aria-label="오른쪽 패널"
           title="오른쪽 패널"
@@ -156,7 +159,20 @@ export function App() {
           />
         </div>
       </main>
-      <StatusBar />
+      <StatusBar accounts={accounts} onOpenSettings={() => setSettingsOpen(true)} />
+      {settingsOpen && (
+        <Settings
+          space={space}
+          accounts={accounts}
+          tracing={tracing}
+          onTrace={(on) => {
+            inputSettings.trace.clear();
+            inputSettings.trace.enabled = on;
+            setTracing(on);
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
     </>
   );
 }
