@@ -1,0 +1,155 @@
+import { type ComponentType, useState } from "react";
+import { CloseIcon, DocumentIcon, WorkflowIcon } from "../icons.tsx";
+import { elapsed, type Item } from "../inbox/items.ts";
+import type { FeedbackAction, Task } from "../secretary/model.ts";
+import { giveFeedback } from "../secretary/store.ts";
+import "./feedback.css";
+
+/**
+ * To let the user answer without leaving the panel, add src/inbox/answers/<kind>.tsx, named after the
+ * pane that the item opens. Its default export is a component that gets the item.
+ */
+const answers = import.meta.glob<ComponentType<{ item: Item }>>("../inbox/answers/*.tsx", {
+  eager: true,
+  import: "default",
+});
+
+interface FeedbackPanelProps {
+  /** Agents that asked something. */
+  questions: Item[];
+  /** Results of leads that the user has to decide on. */
+  tasks: Task[];
+  onOpen(kind: string, params: object): void;
+  onClose(): void;
+}
+
+/** Everything that stands still until the user decides. */
+export function FeedbackPanel({ questions, tasks, onOpen, onClose }: FeedbackPanelProps) {
+  return (
+    <aside className="feedback" aria-label="피드백">
+      <header>
+        <h2>피드백 대기</h2>
+        <button aria-label="피드백 닫기" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </header>
+      {questions.length + tasks.length === 0 && (
+        <p className="empty">지금은 기다리는 일이 없습니다. 터미널에서 켠 에이전트도 답이 필요하면 여기에 나타납니다.</p>
+      )}
+      {tasks.map((task) => (
+        <TaskReview key={task.id} task={task} onOpen={onOpen} />
+      ))}
+      {questions.map((item) => (
+        <Question key={item.id} item={item} onOpen={() => onOpen(item.open.kind, item.open.params)} />
+      ))}
+    </aside>
+  );
+}
+
+function Question({ item, onOpen }: { item: Item; onOpen(): void }) {
+  const Answer = answers[`../inbox/answers/${item.open.kind}.tsx`];
+  return (
+    <article>
+      <h3>{item.title || item.agent}</h3>
+      <p className="feedback-meta">{[item.agent, elapsed(item.since, Date.now())].filter(Boolean).join(" · ")}</p>
+      {Answer ? <Answer item={item} /> : item.detail && <pre>{item.detail}</pre>}
+      <button onClick={onOpen}>{item.open.kind === "terminal" ? "터미널에서 답하기" : "작업 보기"}</button>
+    </article>
+  );
+}
+
+function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackPanelProps["onOpen"] }) {
+  const [comment, setComment] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const { conclusion, artifact, verification, feedback, limits } = task.result!;
+  const empty = comment.trim() === "";
+
+  const decide = async (action: FeedbackAction, text = comment) => {
+    setSending(true);
+    setError("");
+    try {
+      await giveFeedback(task.id, action, text.trim());
+      setComment("");
+    } catch (cause) {
+      setError(`전달하지 못했습니다. ${cause}`);
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <article>
+      <h3>{task.title}</h3>
+      <p>{conclusion}</p>
+      <div className="feedback-row">
+        {artifact && (
+          <button onClick={() => onOpen("artifacts", { path: artifact.path })}>
+            <DocumentIcon /> {artifact.title}
+          </button>
+        )}
+        {task.workflow && (
+          <button onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}>
+            <WorkflowIcon /> 워크플로우
+          </button>
+        )}
+      </div>
+      <Facts title="확인한 것" lines={verification.map(({ what, result }) => `${what}: ${result}`)} />
+      <Facts title="확인하지 못한 것" lines={limits} />
+      {feedback && (
+        <>
+          <p className="feedback-question">{feedback.question}</p>
+          {feedback.options.map(({ label, consequence }) => (
+            <button key={label} className="feedback-option" disabled={sending} onClick={() => decide("answer", label)}>
+              {label}
+              <small>{consequence}</small>
+            </button>
+          ))}
+        </>
+      )}
+      <textarea
+        aria-label="피드백"
+        placeholder={feedback ? "직접 답하거나 고칠 점을 적어 주세요" : "고칠 점이나 덧붙일 말"}
+        rows={2}
+        value={comment}
+        onChange={(event) => setComment(event.target.value)}
+      />
+      <div className="feedback-row">
+        {feedback && (
+          <button disabled={sending || empty} onClick={() => decide("answer")}>
+            답 보내기
+          </button>
+        )}
+        <button className="primary" disabled={sending} onClick={() => decide("approve")}>
+          승인
+        </button>
+        <button disabled={sending || empty} title="적은 내용대로 다시 합니다" onClick={() => decide("revise")}>
+          수정 지시
+        </button>
+        <button disabled={sending} title="여기서 멈춥니다. 다시 실행은 따로 누릅니다" onClick={() => decide("reject")}>
+          반려
+        </button>
+      </div>
+      {error && (
+        <p className="feedback-error" role="alert">
+          {error}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function Facts({ title, lines }: { title: string; lines: string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <details>
+      <summary>
+        {title} {lines.length}
+      </summary>
+      <ul>
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}

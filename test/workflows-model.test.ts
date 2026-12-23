@@ -75,11 +75,11 @@ test("a run is summed up, and a waiting node says what it waits for", () => {
   const nodes = [node("a"), node("b", ["a"])];
   const names = new Map([["a", "계획"]]);
   const running = run("running", null, [step("a", "running"), step("b", "pending")]);
-  assert.deepEqual(countPhases(running), [["doing", 1], ["waiting", 1]]);
+  assert.deepEqual(countPhases(running), [["waiting", 1], ["running", 1]]);
   assert.equal(waitReason(running.steps[1], running, nodes[1], names), "‘계획’의 결과를 기다립니다.");
   assert.equal(waitReason(running.steps[0], running, nodes[0], names), "");
   const asking = run("waiting_input", null, [step("a", "waiting_input"), step("b", "pending")]);
-  assert.deepEqual(countPhases(asking), [["waiting", 1], ["asking", 1]]);
+  assert.deepEqual(countPhases(asking), [["waiting", 1], ["feedback", 1]]);
   // A node that never started is not waiting any more after a cancel.
   assert.deepEqual(countPhases(run("canceled", 1, [step("a", "pending")])), [["failed", 1]]);
 });

@@ -298,4 +298,4 @@ const Rows = memo(function Rows({ patch, emptyText }: { patch: string; emptyText
   );
 });
 
-export default definePane<ChangesParams>({ title: "변경 내용", area: "main", component: ChangesPane });
+export default definePane<ChangesParams>({ title: "변경 내용", key: "folder", component: ChangesPane });

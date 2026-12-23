@@ -36,8 +36,8 @@ test("durations", () => {
 
 test("a requested cancel shows until the job has ended", () => {
   const canceling = { ...mission, status: "running", finished_at: null, cancel_requested_at: 1 };
-  assert.equal(statusName(canceling), "취소하는 중");
-  assert.equal(statusName({ ...canceling, status: "canceled", finished_at: 2 }), "취소됨");
+  assert.equal(statusName(canceling), "실행 · 취소하는 중");
+  assert.equal(statusName({ ...canceling, status: "canceled", finished_at: 2 }), "실패 · 취소함");
 });
 
 test("the fetch command is offered for finished changes only, with the folder quoted", () => {

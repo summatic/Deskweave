@@ -1,4 +1,4 @@
-//! What Evoroute's runs of a space are doing, for the 내 차례 view.
+//! What Evoroute's runs of a space are doing, for the 피드백 대기 list and the work list.
 
 use std::path::Path;
 

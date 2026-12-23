@@ -1,5 +1,7 @@
 /** Shapes of Evoroute's answers (only the fields shown here) and the text made from them. */
 
+import type { State } from "../states.ts";
+
 export type Mode = "ask" | "change";
 export type Agent = "auto" | "claude" | "codex" | "agy";
 
@@ -57,15 +59,28 @@ export const AGENT_NAMES: Record<string, string> = {
 };
 
 const STATUS_NAMES: Record<string, string> = {
-  queued: "대기 중",
-  running: "실행 중",
-  waiting_quota: "사용량 회복 대기",
-  waiting_input: "답변 대기",
+  queued: "대기",
+  running: "실행",
+  waiting_quota: "대기 · 사용량 회복",
+  waiting_input: "피드백 대기",
   succeeded: "완료",
   failed: "실패",
-  canceled: "취소됨",
-  aborted_limit: "제한에 걸려 중단",
+  canceled: "실패 · 취소함",
+  aborted_limit: "실패 · 제한 도달",
 };
+
+const MISSION_STATES: Record<string, State> = {
+  queued: "waiting",
+  waiting_quota: "waiting",
+  waiting_input: "feedback",
+  succeeded: "done",
+  failed: "failed",
+  canceled: "failed",
+  aborted_limit: "failed",
+};
+
+/** Anything else that Evoroute may answer is a step on the way. */
+export const missionState = (status: string): State => MISSION_STATES[status] ?? "running";
 
 const FAILURE_NAMES: Record<string, string> = {
   blocked: "로그인이 필요합니다",
@@ -83,7 +98,7 @@ const FAILURE_NAMES: Record<string, string> = {
 };
 
 export function statusName(mission: Mission): string {
-  if (mission.finished_at === null && mission.cancel_requested_at !== null) return "취소하는 중";
+  if (mission.finished_at === null && mission.cancel_requested_at !== null) return "실행 · 취소하는 중";
   return STATUS_NAMES[mission.status] ?? mission.status;
 }
 

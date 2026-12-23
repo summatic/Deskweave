@@ -24,7 +24,7 @@ const NEWS_FOR_MS: u64 = 60_000;
 /// Lists what one kind of agent work is doing in one space.
 type Source = fn(home: &Path, space: Space) -> Result<Vec<Item>, String>;
 
-/// Everything shown in the 내 차례 view. Another kind of agent work needs only its function here.
+/// Everything that the window knows to wait, run or be finished. Another kind of agent work needs only its function here.
 const SOURCES: &[Source] = &[terminals, runs];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]

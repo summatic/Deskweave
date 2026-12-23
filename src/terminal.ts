@@ -21,6 +21,9 @@ type TerminalCommand =
       row: number;
     };
 
+/** For how long after connecting Herdr still sends the screen as it was. */
+const REDRAW_MS = 2000;
+
 interface OpenedTerminal {
   view: number;
   terminal: string;
@@ -29,6 +32,8 @@ interface OpenedTerminal {
 export interface TerminalViewOptions {
   hangulFix(): boolean;
   onSend(text: string): void;
+  /** Something new was drawn. The screen as it was when the view connected does not count. */
+  onOutput(): void;
   onClosed(): void;
   onError(message: string): void;
 }
@@ -50,6 +55,7 @@ export class TerminalView {
   /** The core's ID for this view while it is connected. */
   private view: number | undefined;
   private disposed = false;
+  private connectedAt = Infinity;
   private queue: Promise<unknown> = Promise.resolve();
   private host: HTMLElement;
   private options: TerminalViewOptions;
@@ -95,6 +101,7 @@ export class TerminalView {
       onEvent: events,
     });
     this.view = opened.view;
+    this.connectedAt = Date.now();
     if (this.disposed) {
       this.leave();
     } else if (this.term.cols !== cols || this.term.rows !== rows) {
@@ -147,6 +154,7 @@ export class TerminalView {
       return;
     }
     this.term.write(Uint8Array.from(atob(event.bytes), (char) => char.charCodeAt(0)));
+    if (Date.now() - this.connectedAt > REDRAW_MS) this.options.onOutput();
   }
 
   private input(text: string): void {

@@ -10,8 +10,18 @@ function Icon({ path }: { path: string }) {
 export const PlusIcon = () => <Icon path="M8 3v10M3 8h10" />;
 export const SplitRightIcon = () => <Icon path="M2.5 3.5h11v9h-11zM8 3.5v9" />;
 export const SplitBelowIcon = () => <Icon path="M2.5 3.5h11v9h-11zM2.5 8h11" />;
-export const SidePanelIcon = () => <Icon path="M2.5 3.5h11v9h-11zM10 3.5v9" />;
-export const InboxIcon = () => <Icon path="M2.5 9.5 4.5 3.5h7l2 6v3h-11zM2.5 9.5h3l1 1.5h3l1-1.5h3" />;
+export const ExpandIcon = () => <Icon path="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5 7 9" />;
+export const ShrinkIcon = () => <Icon path="M9 3v4h4M9 7l4.5-4.5M7 13V9H3M7 9l-4.5 4.5" />;
+export const CloseIcon = () => <Icon path="M4 4l8 8M12 4l-8 8" />;
+export const ChevronIcon = () => <Icon path="M4 6l4 4 4-4" />;
+export const SendIcon = () => <Icon path="M8 13V3.5M4 7l4-3.5L12 7" />;
+
+/** The kinds of work. Workflow nodes and the work list use the same ones. */
+export const WorkflowIcon = () => <Icon path="M2.5 6.5h3v3h-3zM10.5 2.5h3v3h-3zM10.5 10.5h3v3h-3zM5.5 8H8M10.5 4H8v8h2.5" />;
+export const AgentIcon = () => <Icon path="M3 5.5h10v7H3zM8 5.5v-3M6 8.5v1M10 8.5v1M1.5 8v2M14.5 8v2" />;
+export const SessionIcon = () => <Icon path="M3 4l4 4-4 4M8.5 12H13" />;
+export const ChannelIcon = () => <Icon path="M2.5 3.5h11v7.5H7L4 13.5V11H2.5z" />;
+export const DocumentIcon = () => <Icon path="M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 8.5h4M6 11h4" />;
 export const SettingsIcon = () => (
   <Icon path="M2.5 5h6M12.5 5h1M10.5 3v4M2.5 11h1M7.5 11h6M5.5 9v4" />
 );

@@ -9,7 +9,7 @@ interface PopoverProps {
   children(close: () => void): ReactNode;
 }
 
-/** A button that opens a menu under itself. */
+/** A button that opens a menu next to itself. */
 export function Popover({ label, title, onOpen, children }: PopoverProps) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
