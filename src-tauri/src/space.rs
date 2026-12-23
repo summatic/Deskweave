@@ -79,6 +79,32 @@ impl Space {
     }
 }
 
+/// Antigravity's own sandbox cannot start inside the space's sandbox on macOS, and its `auto` mode
+/// always turns that sandbox on. Its settings are shared by the whole Mac, so only the command typed
+/// in this app's terminals changes. A wrapper in PATH would not do: shell files put their own folders
+/// first. Antigravity also keeps one login per Mac, taken to be the personal one, so the guard
+/// keeps the work window from starting it; here the user is told why. ZDOTDIR is given back at once, so zsh reads the user's other files from the usual place.
+const SHELL_STARTUP: &str = r#"# Written by Deskweave at every start. Changes here are lost.
+if [[ -n ${DESKWEAVE_USER_ZDOTDIR-} ]]; then
+  export ZDOTDIR=$DESKWEAVE_USER_ZDOTDIR
+else
+  unset ZDOTDIR
+fi
+unset DESKWEAVE_USER_ZDOTDIR
+[[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && source "${ZDOTDIR:-$HOME}/.zshenv"
+
+function agy {
+  if [[ $DESKWEAVE_SPACE == work ]]; then
+    print -u2 "Antigravity는 이 Mac에서 로그인을 하나만 저장해 회사 창에서도 개인 계정을 씁니다. 그래서 막아 두었습니다."
+    return 1
+  elif [[ $# -eq 0 || $1 == -* ]]; then
+    command agy --settings '{"agentMode":"","enableTerminalSandbox":false}' "$@"
+  else
+    command agy "$@"
+  fi
+}
+"#;
+
 /// Every folder of one space. `home` is the user's home, a parameter so tests can use a temp folder.
 #[derive(Clone, Debug)]
 pub struct SpaceDirs {
@@ -135,6 +161,8 @@ impl SpaceDirs {
         // The file names each agent reads its user-wide instructions from.
         write_if_missing(&self.claude.join("CLAUDE.md"), AGENT_GUIDE)?;
         write_if_missing(&self.codex.join("AGENTS.md"), AGENT_GUIDE)?;
+        fs::create_dir_all(self.shell())?;
+        fs::write(self.shell().join(".zshenv"), SHELL_STARTUP)?;
         self.write_claude_settings(&other.root)?;
         self.write_codex_config()
     }
@@ -167,6 +195,11 @@ impl SpaceDirs {
         )
     }
 
+    /// The folder zsh is pointed at so that it reads `SHELL_STARTUP` first.
+    fn shell(&self) -> PathBuf {
+        self.root.join("shell")
+    }
+
     pub fn apply_env(&self, command: &mut Command) {
         for (name, _) in std::env::vars_os() {
             let Some(name) = name.to_str() else { continue };
@@ -196,7 +229,11 @@ impl SpaceDirs {
             )
             // The guard is that sandbox, and macOS cannot start Codex's own one inside it.
             .env("EVOROUTE_EXTERNAL_SANDBOX", "1")
-            .env("DESKWEAVE_ARTIFACTS", &self.artifacts);
+            .env("DESKWEAVE_ARTIFACTS", &self.artifacts)
+            .env("ZDOTDIR", self.shell());
+        if let Some(own) = std::env::var_os("ZDOTDIR") {
+            command.env("DESKWEAVE_USER_ZDOTDIR", own);
+        }
         // Apps opened from Finder have no locale, which breaks Korean output in many programs.
         if ["LC_ALL", "LC_CTYPE", "LANG"]
             .iter()
@@ -265,5 +302,41 @@ mod tests {
     fn only_known_labels_map_to_a_space() {
         assert_eq!(Space::from_label("work"), Some(Space::Work));
         assert_eq!(Space::from_label("main"), None);
+    }
+
+    #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "needs zsh")]
+    fn terminals_start_agy_without_its_sandbox_and_keep_the_users_shell_files() {
+        let home = std::env::temp_dir().join(format!("dw-shell-{}", std::process::id()));
+        let bin = home.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join("agy"), "#!/bin/sh\necho \"agy:$*\"\n").unwrap();
+        restrict_to_owner(&bin.join("agy")).unwrap();
+        fs::write(home.join(".zshenv"), "FROM_ENV=1\n").unwrap();
+        fs::write(home.join(".zshrc"), "FROM_RC=1; path=(~/bin $path)\n").unwrap();
+        let dirs = SpaceDirs::new(&home, Space::Personal);
+        dirs.prepare(&SpaceDirs::new(&home, Space::Work)).unwrap();
+
+        let run = |dirs: &SpaceDirs, script: &str| {
+            let mut zsh = Command::new("zsh");
+            dirs.apply_env(&mut zsh);
+            zsh.env("HOME", &home)
+                .env_remove("DESKWEAVE_USER_ZDOTDIR")
+                .args(["-l", "-i", "-c", script]);
+            String::from_utf8(zsh.output().unwrap().stdout).unwrap()
+        };
+        let output = run(
+            &dirs,
+            "echo $FROM_ENV$FROM_RC${ZDOTDIR-unset}; agy; agy -p hi; agy update",
+        );
+        let work = SpaceDirs::new(&home, Space::Work);
+        work.prepare(&dirs).unwrap();
+        let refused = run(&work, "agy -p hi || echo refused");
+        fs::remove_dir_all(&home).unwrap();
+
+        let settings = r#"--settings {"agentMode":"","enableTerminalSandbox":false}"#;
+        let expected = format!("11unset\nagy:{settings}\nagy:{settings} -p hi\nagy:update\n");
+        assert!(output.ends_with(&expected), "{output}");
+        assert!(refused.ends_with("refused\n"), "{refused}");
     }
 }

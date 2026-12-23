@@ -14,7 +14,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::space::SpaceDirs;
+use crate::herdr::find_program;
+use crate::space::{Space, SpaceDirs};
 
 /// What ordinary tools have to change outside the space. Folders that hold programs or startup
 /// files (`~/.local/bin`, `~/.cargo/bin`, `~/.zshrc`, `~/Library/LaunchAgents`) are left out on
@@ -44,6 +45,10 @@ pub struct Guard {
     other_root: PathBuf,
     other_port: u16,
     profile_path: PathBuf,
+    /// Antigravity keeps one login per Mac, taken to be the personal one, so the work window must
+    /// not start it, whichever program asks.
+    agy_refused: bool,
+    agy: Option<PathBuf>,
 }
 
 impl Guard {
@@ -66,7 +71,6 @@ impl Guard {
         let mut writable = vec![own.root.canonicalize()?, herdr_dir.canonicalize()?];
         writable.extend(WRITABLE_IN_HOME.iter().map(|path| home.join(path)));
         Ok(Self {
-            home,
             writable,
             // The kernel compares real paths, so symlinks have to be resolved first.
             denied: vec![
@@ -79,6 +83,10 @@ impl Guard {
             other_root: other.root.canonicalize()?,
             other_port: other.space.evoroute_port(),
             profile_path: profiles.join(format!("{}.sb", own.space.id())),
+            agy_refused: own.space == Space::Work,
+            // The installed command may be a link to a file with another name.
+            agy: find_program("agy", &home).and_then(|path| path.canonicalize().ok()),
+            home,
         })
     }
 
@@ -106,6 +114,9 @@ impl Guard {
         }
         for path in &self.denied {
             command.arg("--tmpfs").arg(path);
+        }
+        if let Some(agy) = self.agy.as_ref().filter(|_| self.agy_refused) {
+            command.args(["--ro-bind", "/dev/null"]).arg(agy);
         }
         command.arg("--").arg(program);
         Ok(command)
@@ -143,6 +154,12 @@ impl Guard {
             quote(&self.other_root),
             port = self.other_port
         );
+        if self.agy_refused {
+            profile += "(deny process-exec* (regex #\"/agy$\"))\n";
+            if let Some(agy) = &self.agy {
+                profile += &format!("(deny process-exec* (literal {}))\n", quote(agy));
+            }
+        }
         profile
     }
 }
@@ -187,6 +204,8 @@ mod tests {
             other_root: "/U/work".into(),
             other_port: 7812,
             profile_path: "/unused".into(),
+            agy_refused: true,
+            agy: Some("/U/a.b/agy-1".into()),
         };
         assert_eq!(
             guard.seatbelt_profile(),
@@ -200,7 +219,9 @@ mod tests {
              (deny network-outbound (remote unix-socket (subpath \"/U/work\")))\n\
              (deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n\
              (deny network-outbound (remote tcp \"localhost:7812\"))\n\
-             (deny network-bind (local tcp \"*:7812\"))\n"
+             (deny network-bind (local tcp \"*:7812\"))\n\
+             (deny process-exec* (regex #\"/agy$\"))\n\
+             (deny process-exec* (literal \"/U/a.b/agy-1\"))\n"
         );
     }
 }
