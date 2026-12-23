@@ -1,5 +1,5 @@
 import { type ComponentType, useState } from "react";
-import { ChangesIcon, CloseIcon, DocumentIcon, WorkflowIcon } from "../icons.tsx";
+import { ChangesIcon, DocumentIcon, WorkflowIcon } from "../icons.tsx";
 import { elapsed, type Item } from "../inbox/items.ts";
 import type { FeedbackAction, Task } from "../secretary/model.ts";
 import { giveFeedback } from "../secretary/store.ts";
@@ -14,25 +14,18 @@ const answers = import.meta.glob<ComponentType<{ item: Item }>>("../inbox/answer
   import: "default",
 });
 
-interface FeedbackPanelProps {
+interface FeedbackListProps {
   /** Agents that asked something. */
   questions: Item[];
   /** Results of leads that the user has to decide on. */
   tasks: Task[];
   onOpen(kind: string, params: object): void;
-  onClose(): void;
 }
 
 /** Everything that stands still until the user decides. */
-export function FeedbackPanel({ questions, tasks, onOpen, onClose }: FeedbackPanelProps) {
+export function FeedbackList({ questions, tasks, onOpen }: FeedbackListProps) {
   return (
-    <aside className="feedback" aria-label="피드백">
-      <header>
-        <h2>피드백 대기</h2>
-        <button aria-label="피드백 닫기" onClick={onClose}>
-          <CloseIcon />
-        </button>
-      </header>
+    <div className="feedback">
       {questions.length + tasks.length === 0 && (
         <p className="empty">지금은 기다리는 일이 없습니다. 터미널에서 켠 에이전트도 답이 필요하면 여기에 나타납니다.</p>
       )}
@@ -42,7 +35,7 @@ export function FeedbackPanel({ questions, tasks, onOpen, onClose }: FeedbackPan
       {questions.map((item) => (
         <Question key={item.id} item={item} onOpen={() => onOpen(item.open.kind, item.open.params)} />
       ))}
-    </aside>
+    </div>
   );
 }
 
@@ -58,7 +51,7 @@ function Question({ item, onOpen }: { item: Item; onOpen(): void }) {
   );
 }
 
-function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackPanelProps["onOpen"] }) {
+function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["onOpen"] }) {
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
