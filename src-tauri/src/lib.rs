@@ -3,6 +3,7 @@ pub mod guard;
 pub mod herdr;
 pub mod links;
 pub mod secrets;
+pub mod slack;
 pub mod space;
 
 use std::collections::HashMap;
@@ -108,12 +109,21 @@ fn account_status(window: WebviewWindow) -> Result<AccountStatus, String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(Terminals::default())
+        .manage(slack::Connections::default())
         .invoke_handler(tauri::generate_handler![
             open_terminal,
             send_terminal,
             read_history,
             account_status,
-            links::open_link
+            links::open_link,
+            slack::slack_settings,
+            slack::slack_connect,
+            slack::slack_disconnect,
+            slack::slack_enable,
+            slack::slack_invited_channels,
+            slack::slack_set_channels,
+            slack::slack_messages,
+            slack::slack_replies
         ])
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
