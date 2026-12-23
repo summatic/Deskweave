@@ -38,6 +38,8 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent, Wry,
 };
 
+use tauri_plugin_window_state::StateFlags;
+
 use accounts::{AccountStatus, Connections};
 use desk::Desks;
 use documents::{Listing, Source};
@@ -442,6 +444,17 @@ pub fn run() {
             slack::slack_messages,
             slack::slack_replies
         ])
+        // Puts each window back where it was, at the size it had. The sizes below are for the first start.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    StateFlags::SIZE
+                        | StateFlags::POSITION
+                        | StateFlags::MAXIMIZED
+                        | StateFlags::FULLSCREEN,
+                )
+                .build(),
+        )
         .setup(|app| {
             // Before the windows, whose pages ask for the conversation at once.
             app.manage(Desks::open(app.handle())?);
