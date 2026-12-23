@@ -5,6 +5,7 @@ use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use deskweave_lib::apply::{Applied, Work};
 use deskweave_lib::changes::{Changes, Lines, Projects, Since};
 use deskweave_lib::space::{Space, SpaceDirs};
 
@@ -331,4 +332,121 @@ fn long_files_are_cut() {
     assert_eq!(patch("long.txt").text.lines().count(), 5000);
     assert!(patch("wide.txt").truncated);
     assert!(patch("wide.txt").text.len() < 10_000);
+}
+
+#[test]
+fn approved_work_goes_into_the_original_only_if_it_still_fits() {
+    let setup = Fixture::new("apply");
+    let git = |folder: &Path, args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@localhost"])
+            .args(args)
+            .current_dir(folder)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    let project = &setup.project;
+    std::os::unix::fs::symlink("/etc/hosts", project.join("out")).unwrap();
+    fs::write(project.join("euc-kr.txt"), b"\xb0\xa1\n").unwrap();
+    git(project, &["add", "."]);
+    git(project, &["commit", "-qm", "second"]);
+    let base = setup.projects.head(project).unwrap();
+    let copy = setup.own.root.join("evoroute/copy");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    let from = project.to_string_lossy();
+    git(
+        &setup.own.root,
+        &["clone", "-q", &from, &copy.to_string_lossy()],
+    );
+
+    // Evoroute takes such a link out of its copies.
+    fs::remove_file(copy.join("out")).unwrap();
+    fs::write(copy.join("kept.txt"), "changed\n").unwrap();
+    fs::remove_file(copy.join("gone.txt")).unwrap();
+    fs::rename(copy.join("old name.txt"), copy.join("새 이름.txt")).unwrap();
+    fs::write(copy.join("euc-kr.txt"), b"\xb0\xa2\n").unwrap();
+    fs::create_dir(copy.join("bin")).unwrap();
+    fs::write(copy.join("bin/run"), b"\x00\xff\x01").unwrap();
+    fs::set_permissions(copy.join("bin/run"), fs::Permissions::from_mode(0o755)).unwrap();
+    git(&copy, &["add", "-A"]);
+    git(&copy, &["commit", "-qm", "work"]);
+    let commit = setup.projects.head(&copy).unwrap();
+    let work = Work {
+        copy: &copy,
+        base: &base,
+        commit: &commit,
+    };
+    let shown = setup.projects.work_files(work).unwrap().files;
+    assert!(shown.iter().all(|file| file.path != "out"), "{shown:?}");
+    let patch = setup.projects.work_patch(work, "kept.txt", None).unwrap();
+    assert!(patch.text.contains("+changed"));
+
+    // The user changed one of the files meanwhile, or has one where a new one would go.
+    let before = fs::read(project.join("kept.txt")).unwrap();
+    fs::write(project.join("kept.txt"), "mine\n").unwrap();
+    fs::write(project.join("새 이름.txt"), "mine\n").unwrap();
+    let mut conflict = match setup.projects.apply(work, project).unwrap() {
+        Applied::Conflict(files) => files,
+        Applied::Done => panic!("applied over the user's files"),
+    };
+    conflict.sort();
+    assert_eq!(conflict, ["kept.txt", "새 이름.txt"]);
+    assert!(project.join("gone.txt").exists());
+
+    // Other changes of the user's do not matter, and stay.
+    fs::write(project.join("kept.txt"), before).unwrap();
+    fs::remove_file(project.join("새 이름.txt")).unwrap();
+    fs::write(project.join("own.txt"), "mine\n").unwrap();
+    // As if a crash had ended an earlier try halfway.
+    fs::remove_file(project.join("gone.txt")).unwrap();
+    for _ in 0..2 {
+        assert_eq!(setup.projects.apply(work, project).unwrap(), Applied::Done);
+    }
+    assert_eq!(fs::read(project.join("kept.txt")).unwrap(), b"changed\n");
+    assert_eq!(fs::read(project.join("euc-kr.txt")).unwrap(), b"\xb0\xa2\n");
+    assert_eq!(fs::read(project.join("bin/run")).unwrap(), b"\x00\xff\x01");
+    let mode = fs::metadata(project.join("bin/run")).unwrap().permissions();
+    assert!(mode.mode() & 0o100 != 0);
+    assert!(project.join("새 이름.txt").exists() && !project.join("old name.txt").exists());
+    assert!(project.join("own.txt").exists());
+    assert!(project.join("out").is_symlink());
+    // Not committed, so the user can still look at it and take it back.
+    assert_eq!(setup.projects.head(project).unwrap(), base);
+}
+
+#[test]
+fn approved_work_does_not_follow_a_link_out_of_the_project() {
+    let setup = Fixture::new("apply-link");
+    let git = |folder: &Path, args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@localhost"])
+            .args(args)
+            .current_dir(folder)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    let base = setup.projects.head(&setup.project).unwrap();
+    let copy = setup.own.root.join("copy");
+    let from = setup.project.to_string_lossy();
+    git(
+        &setup.own.root,
+        &["clone", "-q", &from, &copy.to_string_lossy()],
+    );
+    fs::create_dir(copy.join("d")).unwrap();
+    fs::write(copy.join("d/new"), "x").unwrap();
+    git(&copy, &["add", "-A"]);
+    git(&copy, &["commit", "-qm", "work"]);
+    let commit = setup.projects.head(&copy).unwrap();
+    let outside = setup.own.root.join("outside");
+    fs::create_dir(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, setup.project.join("d")).unwrap();
+    let work = Work {
+        copy: &copy,
+        base: &base,
+        commit: &commit,
+    };
+    assert!(setup.projects.apply(work, &setup.project).is_err());
+    assert!(!outside.join("new").exists());
 }

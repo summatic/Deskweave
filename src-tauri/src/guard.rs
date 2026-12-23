@@ -117,7 +117,12 @@ impl Guard {
 
     pub fn command(&self, program: impl AsRef<OsStr>) -> io::Result<Command> {
         if cfg!(target_os = "macos") {
-            fs::write(&self.profile_path, self.seatbelt_profile())?;
+            let profile = self.seatbelt_profile();
+            // Another program may be starting with this file right now, so it is not emptied first
+            // unless something changed.
+            if fs::read_to_string(&self.profile_path).ok().as_ref() != Some(&profile) {
+                fs::write(&self.profile_path, profile)?;
+            }
             let mut command = Command::new("/usr/bin/sandbox-exec");
             command.arg("-f").arg(&self.profile_path).arg(program);
             return Ok(command);

@@ -26,7 +26,7 @@ const MAX_PROJECT_DEPTH: usize = 4;
 const NOT_PROJECTS: &[&str] = &["accounts", "artifacts", "evoroute", "second-brain", "shell"];
 
 /// Without a user's own settings for how a diff looks, because the pane parses it.
-const DIFF: &[&str] = &[
+pub(crate) const DIFF: &[&str] = &[
     "diff",
     "--no-color",
     "--no-ext-diff",
@@ -85,6 +85,24 @@ pub struct Lines {
 pub struct Patch {
     pub text: String,
     pub truncated: bool,
+}
+
+/// The files that differ between two commits, or between a commit and the project.
+#[derive(Debug, Serialize)]
+pub struct Changed {
+    pub files: Vec<FileChange>,
+    /// Whether some were left out.
+    pub truncated: bool,
+}
+
+impl Changed {
+    /// Reads `git diff --raw --numstat -z`.
+    pub(crate) fn parse(output: &str) -> Self {
+        let mut files = parse_files(output);
+        let truncated = files.len() > MAX_FILES;
+        files.truncate(MAX_FILES);
+        Self { files, truncated }
+    }
 }
 
 pub struct Projects {
@@ -158,16 +176,14 @@ impl Projects {
         let snapshot = Snapshot::take(self, top)?;
         let mut args = DIFF.to_vec();
         args.extend(["--raw", "--numstat", "-z", &base, "--"]);
-        let mut files = parse_files(&snapshot.git(&args)?);
-        let truncated = snapshot.truncated || files.len() > MAX_FILES;
-        files.truncate(MAX_FILES);
+        let Changed { files, truncated } = Changed::parse(&snapshot.git(&args)?);
         Ok(Changes {
             folder: snapshot.top.clone(),
             branch,
             since,
             choices,
             files,
-            truncated,
+            truncated: truncated || snapshot.truncated,
         })
     }
 
@@ -186,7 +202,7 @@ impl Projects {
         args.extend(["--patch", "--unified=3", &base, "--"]);
         args.extend(old_path);
         args.push(path);
-        Ok(shorten(&snapshot.git(&args)?))
+        Ok(Patch::shortened(&snapshot.git(&args)?))
     }
 
     /// Finds the project around a folder. The search ends at the space's own folder, because the
@@ -278,8 +294,18 @@ impl Projects {
         Ok(commit.trim().to_string())
     }
 
-    fn git(&self, folder: &Path, args: &[&str]) -> Result<String, String> {
-        self.run(folder, None, b"", "git", args)
+    pub(crate) fn git(&self, folder: &Path, args: &[&str]) -> Result<String, String> {
+        self.git_with(folder, b"", args)
+    }
+
+    /// Sends all of `input` before it reads the answer, so a long answer has to come after it.
+    pub(crate) fn git_with(
+        &self,
+        folder: &Path,
+        input: &[u8],
+        args: &[&str],
+    ) -> Result<String, String> {
+        self.run(folder, None, input, "git", args)
     }
 
     fn run(
@@ -304,7 +330,7 @@ impl Projects {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()?;
-            // Only `git add` gets input, and it reads all of it before it writes anything.
+            // `git add` reads all of it before it writes anything. For others, see `git_with`.
             let sent = child.stdin.take().expect("stdin is piped").write_all(input);
             let output = child.wait_with_output()?;
             if output.status.success() {
@@ -403,10 +429,10 @@ impl<'a> Snapshot<'a> {
     }
 }
 
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(pub(crate) PathBuf);
 
 impl TempDir {
-    fn new() -> io::Result<Self> {
+    pub(crate) fn new() -> io::Result<Self> {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let count = COUNT.fetch_add(1, Ordering::Relaxed);
         let name = format!("deskweave-changes-{}-{count}", std::process::id());
@@ -474,26 +500,28 @@ fn parse_files(output: &str) -> Vec<FileChange> {
     files
 }
 
-fn shorten(patch: &str) -> Patch {
-    let mut truncated = false;
-    let mut text = String::new();
-    // Only at line feeds, as git counts lines.
-    for (at, line) in patch.split_terminator('\n').enumerate() {
-        if at == MAX_LINES {
-            truncated = true;
-            break;
-        }
-        match line.char_indices().nth(MAX_LINE_CHARS) {
-            Some((end, _)) => {
+impl Patch {
+    pub(crate) fn shortened(patch: &str) -> Self {
+        let mut truncated = false;
+        let mut text = String::new();
+        // Only at line feeds, as git counts lines.
+        for (at, line) in patch.split_terminator('\n').enumerate() {
+            if at == MAX_LINES {
                 truncated = true;
-                text.push_str(&line[..end]);
-                text.push('…');
+                break;
             }
-            None => text.push_str(line),
+            match line.char_indices().nth(MAX_LINE_CHARS) {
+                Some((end, _)) => {
+                    truncated = true;
+                    text.push_str(&line[..end]);
+                    text.push('…');
+                }
+                None => text.push_str(line),
+            }
+            text.push('\n');
         }
-        text.push('\n');
+        Self { text, truncated }
     }
-    Patch { text, truncated }
 }
 
 fn projects_of(window: &WebviewWindow) -> Result<Projects, String> {
