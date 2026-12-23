@@ -171,11 +171,17 @@
   min-width: 0;
 }
 
-.assistants-balance {
+.assistants .assistants-balance {
   display: flex;
   gap: 8px;
   align-items: flex-start;
   width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.assistants-balance input {
+  margin: 4px 0 0;
 }
 
 .assistants-balance small {
