@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PlusIcon } from "./icons.tsx";
 import type { Layout } from "./layout.ts";
 
 interface SidebarProps {
@@ -43,6 +44,7 @@ export function Sidebar({ layout, onSelect, onAdd, onRename, onRemove }: Sidebar
             >
               {name}
             </button>
+            {index < 9 && <kbd>⌘{index + 1}</kbd>}
             {layout.profiles.length > 1 && (
               <button
                 className="profile-remove"
@@ -56,7 +58,7 @@ export function Sidebar({ layout, onSelect, onAdd, onRename, onRemove }: Sidebar
         ),
       )}
       <button className="profile-add" onClick={onAdd}>
-        ＋ 프로필
+        <PlusIcon /> 프로필
       </button>
     </nav>
   );
