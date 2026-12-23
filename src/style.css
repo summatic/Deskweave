@@ -182,12 +182,12 @@ main {
   background: var(--raised);
 }
 
-/* The conversation, with the drawer under it and the feedback at its right. */
+/* The conversation, with the drawer under it. The feedback stays in full view beside what it is about. */
 .stage {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid: "chat feedback" minmax(0, 1fr) "drawer drawer" auto / minmax(0, 1fr) auto;
+  grid: "chat feedback" minmax(0, 1fr) "drawer feedback" auto / minmax(0, 1fr) auto;
 }
 
 .stage.large {

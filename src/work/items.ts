@@ -37,6 +37,9 @@ export interface Sources {
 }
 
 const DOCUMENTS = 10;
+/** How src-tauri/src/desk.rs names a lead's report. It is opened from its task, so it is not listed again. */
+const SHORT_ID = 7;
+const REPORT = / (t[0-9a-f]{6}) v\d+(?: \(\d+\))?\.md$/;
 const TURN_STATES: Record<Item["turn"], State> = {
   answer: "feedback",
   working: "running",
@@ -56,6 +59,7 @@ const lastChange = (mission: MissionSummary) => mission.finished_at ?? mission.s
 
 export function workItems({ tasks, workflows, missions, terminals, agents, documents }: Sources): WorkItem[] {
   const ofTask = new Set(tasks.flatMap((task) => task.workflows));
+  const reports = new Set(tasks.map(({ id }) => id.slice(0, SHORT_ID)));
   const sorted = [...missions].sort(newestFirst);
   // While one node asks, others may go on, and Evoroute then calls the whole run running.
   const asking = new Set(agents.filter(({ turn }) => turn === "answer").map(runOf));
@@ -111,7 +115,8 @@ export function workItems({ tasks, workflows, missions, terminals, agents, docum
         open: { kind: "terminal", params: { terminal } },
       };
     }),
-    ...[...documents]
+    ...documents
+      .filter(({ path }) => !reports.has(REPORT.exec(path)?.[1] ?? ""))
       .sort((a, b) => b.modified_ms - a.modified_ms)
       .slice(0, DOCUMENTS)
       .map(({ path, modified_ms }): WorkItem => ({

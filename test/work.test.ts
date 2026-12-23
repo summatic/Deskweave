@@ -75,6 +75,20 @@ test("the list is narrowed by state and by text in either Unicode form", () => {
   assert.equal(filterWork(items, "done", "오타").length, 0);
 });
 
+test("a lead's reports are opened from its task and not listed again", () => {
+  const task = { id: "t4a3070854b3925b1", title: "a", state: "done", updated: 1, workflow: "w", workflows: ["w"], run: null };
+  const documents = ["결과 t4a3070 v1.md", "결과 t4a3070 v2 (2).md", "결과 tffffff v1.md", "메모.md"];
+  const items = workItems({
+    ...none,
+    tasks: [task as Sources["tasks"][number]],
+    documents: documents.map((path) => ({ path, modified_ms: 1 })),
+  });
+  assert.deepEqual(
+    items.filter(({ kind }) => kind === "document").map(({ title }) => title),
+    ["결과 tffffff v1.md", "메모.md"],
+  );
+});
+
 test("only failed runs that were not looked at are pointed out", () => {
   const missions = [mission("m1", "dw-f1", "failed"), mission("m2", "dw-f1", "succeeded"), mission("m3", "x", "failed")];
   const items = [
