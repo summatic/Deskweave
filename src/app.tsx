@@ -17,22 +17,16 @@ import type { SpaceInfo } from "./pane.ts";
 import { PANES } from "./registry.ts";
 import { SettingsMenu } from "./settings-menu.tsx";
 import { Sidebar } from "./sidebar.tsx";
+import { StatusBar } from "./status-bar.tsx";
 import { type Workbench, WorkbenchView } from "./workbench.tsx";
 
 const SAVE_DELAY_MS = 200;
-
-interface AccountStatus {
-  claude: string;
-  codex: string;
-  warnings: string[];
-}
 
 export function App() {
   const [space, setSpace] = useState<SpaceInfo>();
   const [layout, setLayout] = useState<Layout>();
   const [notice, setNotice] = useState("");
   const [tracing, setTracing] = useState(false);
-  const [checking, setChecking] = useState(false);
   const workbench = useRef<Workbench>(null);
   const fail = (error: unknown) => setNotice(String(error));
 
@@ -93,24 +87,6 @@ export function App() {
     }
   }
 
-  async function checkAccounts() {
-    setChecking(true);
-    setNotice("계정을 확인하고 있습니다…");
-    try {
-      const status = await invoke<AccountStatus>("account_status");
-      setNotice(
-        [
-          `Claude Code: ${status.claude}`,
-          `Codex: ${status.codex}`,
-          ...status.warnings.map((warning) => `주의: ${warning}`),
-        ].join("\n"),
-      );
-    } catch (error) {
-      fail(error);
-    }
-    setChecking(false);
-  }
-
   return (
     <>
       <header className="titlebar" data-tauri-drag-region>
@@ -136,8 +112,6 @@ export function App() {
           notify={setNotice}
         />
         <SettingsMenu
-          checking={checking}
-          onCheckAccounts={checkAccounts}
           tracing={tracing}
           onTrace={(on) => {
             inputSettings.trace.clear();
@@ -182,6 +156,7 @@ export function App() {
           />
         </div>
       </main>
+      <StatusBar />
     </>
   );
 }
