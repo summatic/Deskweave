@@ -90,6 +90,7 @@ fn job(mode: Mode, agent: Agent, folder: &Path, prompt: &str) -> Job {
     Job {
         mode,
         agent,
+        model: String::new(),
         folder: folder.display().to_string(),
         prompt: prompt.to_string(),
     }
@@ -168,7 +169,12 @@ fn delegated_work_stays_in_its_space() {
         assert!(text.contains(&expected), "{text}");
     }
     let read = format!("cat {}", secret.display());
-    let (_, text) = run(theirs, &job(Mode::Ask, Agent::Claude, &work.brain, &read));
+    let with_model = Job {
+        model: "opus".to_string(),
+        ..job(Mode::Ask, Agent::Claude, &work.brain, &read)
+    };
+    let (detail, text) = run(theirs, &with_model);
+    assert_eq!(detail["steps"][0]["attempts"][0]["model"], "opus");
     assert!(text.contains(CANARY), "{text}");
 
     // A long job in the other space keeps its tmux server up while this space tries to use it.

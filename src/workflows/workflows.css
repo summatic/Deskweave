@@ -248,6 +248,19 @@
   white-space: pre-wrap;
 }
 
+.flow-unset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+}
+
+.flow-unset p {
+  margin: 0;
+}
+
 .flow-attempts {
   margin: 0;
   padding-left: 20px;

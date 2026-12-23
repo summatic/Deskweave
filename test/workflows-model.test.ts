@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addNode, canConnect, connect, countPhases, type FlowNode, removeNodes, type RunDetail, TEMPLATES, waitReason } from "../src/workflows/model.ts";
+import {
+  addNode,
+  canConnect,
+  connect,
+  countPhases,
+  fillLevels,
+  type FlowNode,
+  NO_LEVELS,
+  removeNodes,
+  type RunDetail,
+  SUGGESTED_LEVELS,
+  TEMPLATES,
+  waitReason,
+} from "../src/workflows/model.ts";
 
 const node = (id: string, after: string[] = []): FlowNode => ({
   id,
@@ -18,6 +31,11 @@ const step = (step_id: string, status: string) => ({ step_id, status, output_sum
 
 const run = (status: string, finished_at: number | null, steps: RunDetail["steps"]) =>
   ({ mission: { status, finished_at }, steps }) as unknown as RunDetail;
+
+test("filling in the suggested models keeps what the user chose", () => {
+  const high = { agent: "codex" as const, model: "gpt-6.2-sol", effort: "" };
+  assert.deepEqual(fillLevels({ ...NO_LEVELS, high }), { ...SUGGESTED_LEVELS, high });
+});
 
 test("a connection cannot make a loop or be drawn twice", () => {
   const nodes = [node("a"), node("b", ["a"]), node("c", ["b"])];

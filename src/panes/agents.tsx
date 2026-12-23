@@ -18,12 +18,14 @@ import {
   type Mode,
   statusName,
 } from "./agents-model.ts";
+import { ModelSelect } from "../workflows/ModelSelect.tsx";
 import "./agents.css";
 
 interface Params {
   selected: string;
   mode: Mode;
   agent: Agent;
+  model: string;
   folder: string;
   prompt: string;
 }
@@ -164,13 +166,14 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
   const agyAllowed = space.id === "personal";
   const refused = (params.agent === "codex" && !codexAllowed) || (params.agent === "agy" && !agyAllowed);
   const agent = refused ? "auto" : (params.agent ?? "auto");
+  const model = agent === "auto" ? "" : (params.model ?? "");
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSending(true);
     setError("");
     try {
-      const { id } = await invoke<{ id: string }>("evoroute_submit", { job: { mode, agent, folder: folder.trim(), prompt } });
+      const { id } = await invoke<{ id: string }>("evoroute_submit", { job: { mode, agent, model: model.trim(), folder: folder.trim(), prompt } });
       setPrompt("");
       onSubmitted(id);
     } catch (cause) {
@@ -202,12 +205,15 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
           <option value="ask">읽고 답하기</option>
           <option value="change">복제본에서 수정</option>
         </select>
-        <select aria-label="에이전트" value={agent} onChange={(event) => setParams({ agent: event.target.value as Agent })}>
+        <select aria-label="에이전트" value={agent} onChange={(event) => setParams({ agent: event.target.value as Agent, model: "" })}>
           <option value="auto">자동 선택</option>
           <option value="claude">Claude Code</option>
           {codexAllowed && <option value="codex">Codex</option>}
           {agyAllowed && <option value="agy">Antigravity</option>}
         </select>
+        {agent !== "auto" && (
+          <ModelSelect key={agent} label="모델" agent={agent} model={model} onChange={(next) => setParams({ model: next })} />
+        )}
         <button disabled={sending || prompt.trim() === "" || folder.trim() === ""}>맡기기</button>
       </div>
       {error && <p className="agents-error" role="alert">{error}</p>}

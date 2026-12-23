@@ -71,8 +71,8 @@
   gap: 6px;
 }
 
-.agents-row > select {
-  flex: 1;
+.agents-row > :is(select, input) {
+  flex: 1 1 130px;
   min-width: 0;
 }
 
