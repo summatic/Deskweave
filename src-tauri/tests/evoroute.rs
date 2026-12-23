@@ -136,6 +136,7 @@ fn delegated_work_stays_in_its_space() {
     fs::write(&secret, CANARY).unwrap();
 
     // This test gives one space more jobs than the default limit for an hour.
+    fs::create_dir_all(&personal.evoroute).unwrap();
     fs::write(
         personal.evoroute.join("config.json"),
         r#"{"limits":{"max_missions_per_hour":20}}"#,

@@ -26,7 +26,6 @@ const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(50);
-const MARK: &str = "__deskweave__";
 const WORKFLOWS: [(&str, &str); 2] = [
     (
         "deskweave-ask.yaml",
@@ -138,7 +137,7 @@ impl Evoroute {
         self.dirs
             .prepare(&self.other)
             .map_err(|err| format!("폴더 준비 실패: {err}"))?;
-        let path = login_path(&self.dirs)?;
+        let path = accounts::login_path(&self.dirs)?;
         let program = std::env::split_paths(&path)
             .map(|dir| dir.join("evoroute"))
             .find(|file| file.is_file())
@@ -433,25 +432,6 @@ fn read_remote(file: &Path, space: Space) -> Result<Option<Remote>, String> {
         ));
     }
     Ok(Some(remote))
-}
-
-/// Apps opened from Finder get a minimal PATH, but the agents need the one from the user's shell.
-fn login_path(dirs: &SpaceDirs) -> Result<String, String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-    let mut command = Command::new(shell);
-    dirs.apply_env(&mut command);
-    command.args([
-        "-l",
-        "-i",
-        "-c",
-        &format!("printf '{MARK}%s{MARK}' \"$PATH\""),
-    ]);
-    let output = accounts::run(command)?;
-    output
-        .split(MARK)
-        .nth(1)
-        .map(str::to_string)
-        .ok_or_else(|| "셸의 PATH를 읽지 못했습니다.".to_string())
 }
 
 fn is_supported(version: &str) -> bool {
