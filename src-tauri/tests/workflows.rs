@@ -6,9 +6,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
+use deskweave_lib::schedules::{Schedule, Timing};
 use deskweave_lib::space::{Space, SpaceDirs};
 use deskweave_lib::workflows::{Choice, Level, Levels, Node, Worker, Workflow, Workflows};
 use serde_json::Value;
@@ -294,6 +295,43 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     let read = cat.arg(dirs.workflows.join("flow1.json")).output().unwrap();
     assert!(!read.status.success() && read.stdout.is_empty());
 
+    // A schedule starts a workflow made here, and keeps it from being deleted.
+    let runs_at = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        + Duration::from_secs(2);
+    let saved = engine
+        .save_schedule(&Schedule {
+            id: None,
+            name: "예약".into(),
+            workflow: "dw-flow2".into(),
+            agent: Agent::Auto,
+            folder: repo.display().to_string(),
+            prompt: String::new(),
+            timing: Timing::RunAt(runs_at.as_millis() as i64),
+            enabled: true,
+        })
+        .unwrap();
+    assert_eq!(saved["workflows"].as_array().unwrap().len(), 5, "{saved:#}");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let run = loop {
+        let now = engine.schedules().unwrap();
+        if let Some(run) = now["schedules"][0]["recent_runs"][0]["mission_id"].as_str() {
+            break run.to_string();
+        }
+        assert!(Instant::now() < deadline, "{now:#}");
+        thread::sleep(Duration::from_millis(200));
+    };
+    let detail = wait(&engine, &run, finished);
+    assert_eq!(detail["mission"]["workflow_id"], "dw-flow2");
+    assert_eq!(step(&detail, "bad")["attempts"][0]["agent"], "claude");
+    assert!(flows.delete("flow2").unwrap_err().contains("예약"));
+    engine
+        .delete_schedule(saved["schedules"][0]["id"].as_str().unwrap())
+        .unwrap();
+
     flows.delete("flow2").unwrap();
+    let left = engine.schedules().unwrap();
+    assert_eq!(left["workflows"].as_array().unwrap().len(), 4, "{left:#}");
     assert_eq!(flows.library().unwrap().workflows.len(), 2);
 }

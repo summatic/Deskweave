@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changedClone, describeLog, duration, fetchCommand, type MissionDetail, statusName } from "../src/panes/agents-model.ts";
+import { changedClone, describeLog, duration, fetchCommand, type MissionDetail, missionStatus } from "../src/panes/agents-model.ts";
 
 const mission = {
   id: "m_20261223_0001",
@@ -36,8 +36,8 @@ test("durations", () => {
 
 test("a requested cancel shows until the job has ended", () => {
   const canceling = { ...mission, status: "running", finished_at: null, cancel_requested_at: 1 };
-  assert.equal(statusName(canceling), "취소하는 중");
-  assert.equal(statusName({ ...canceling, status: "canceled", finished_at: 2 }), "취소됨");
+  assert.equal(missionStatus(canceling), "취소하는 중");
+  assert.equal(missionStatus({ ...canceling, status: "canceled", finished_at: 2 }), "취소됨");
 });
 
 test("the fetch command is offered for finished changes only, with the folder quoted", () => {
