@@ -11,8 +11,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use deskweave_lib::desk::{Action, Desk, From, Records, Stage, Task, TaskState, Turn, TurnState};
+use deskweave_lib::evoroute::Evoroute;
 use deskweave_lib::lead::Status;
 use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::workflows::Workflows;
 
 const AGENT: &str = r###"#!/usr/bin/env node
 const { execSync } = require("node:child_process");
@@ -25,6 +27,11 @@ const role = args[args.indexOf("--system-prompt") + 1];
 if (!args.includes("--json-schema")) {
   const own = prompt.split("\n\n# ")[0];
   let text = "";
+  if (own === "ASK") {
+    const answered = prompt.split("사용자 입력 응답(JSON): ")[1];
+    if (answered) out({ result: answered });
+    out({ result: JSON.stringify({ request_input: { title: "색", text: "어느 색?", options: [{ id: "red", label: "빨강" }] } }) });
+  }
   for (const line of own.split("\n").filter((line) => line.startsWith("$ "))) {
     try { text += "ran: " + execSync(line.slice(2), { encoding: "utf8", stdio: "pipe" }); }
     catch (error) { out({ is_error: true, result: String(error.stderr) }); }
@@ -44,6 +51,7 @@ if (role.includes("비서입니다")) {
 const again = prompt.includes("# 앞선 1회차");
 const node = (id, mode, prompt, after = []) => ({ id, name: "노드 " + id, prompt, mode, level: "med", after, check: "" });
 if (role.includes("계획을 만듭니다")) {
+  if (prompt.includes("물어봐")) answer({ nodes: [node("ask", "ask", "ASK")] });
   if (prompt.includes("느리게")) answer({ nodes: [node("slow", "ask", "$ sleep 60")] });
   if (again) answer({ nodes: [node("look", "ask", "$ cat a.txt")] });
   if (!prompt.includes("# 돌려받은 답")) answer({ nodes: [node("edit", "change", "x", ["edit"])] });
@@ -267,6 +275,21 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert_eq!(last_task().passes[1].run, run);
     let view = desk.chat().unwrap().tasks.pop().unwrap();
     assert_eq!(view.workflows, [format!("{id}r1"), format!("{id}r2")]);
+
+    // A node's own question makes the task wait for the user, with no result yet.
+    desk.say("r6", "맡겨: 물어봐").unwrap();
+    let id = settled().last().unwrap().task.clone().unwrap();
+    let task = ended(&desk, &id);
+    assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
+    assert!(task.result.is_none() && desk.remark(&id, Action::Approve, "").is_err());
+    let flows = Workflows::new(Evoroute::new(&home.0, Space::Personal).unwrap());
+    let questions = flows.questions().unwrap();
+    let question = questions["interactions"][0]["id"].as_str().unwrap();
+    flows.answer(question, "red", "").unwrap();
+    until(|| last_task().passes[0].report.clone());
+    assert_eq!(ended(&desk, &id).state, TaskState::Feedback);
+    desk.remark(&id, Action::Reject, "").unwrap();
+    assert_eq!(ended(&desk, &id).state, TaskState::Failed);
 
     // Stopping ends the run and nothing starts by itself. Trying again is a new pass.
     desk.say("r5", "맡겨: 느리게").unwrap();
