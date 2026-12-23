@@ -136,6 +136,14 @@ fn delegated_work_stays_in_its_space() {
     let secret = work.brain.join("secret.md");
     fs::write(&secret, CANARY).unwrap();
 
+    // This test gives one space more jobs than the default limit for an hour.
+    fs::create_dir_all(&personal.evoroute).unwrap();
+    fs::write(
+        personal.evoroute.join("config.json"),
+        r#"{"limits":{"max_missions_per_hour":20}}"#,
+    )
+    .unwrap();
+
     let engines = Space::ALL.map(|space| Evoroute::new(&home.0, space).unwrap());
     for engine in &engines {
         assert!(matches!(
@@ -230,8 +238,7 @@ fn delegated_work_stays_in_its_space() {
     assert_eq!(git(&repo, &["show", "FETCH_HEAD:a.txt"]), "바꿈\n");
 
     // A schedule starts its job by itself, in its own space only, also when its time passed while
-    // Evoroute was off. Starting the app is enough to start Evoroute again. The other space has used up
-    // its jobs for this hour.
+    // Evoroute was off. Starting the app is enough to start Evoroute again.
     let runs_at = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
