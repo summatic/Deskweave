@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod documents;
+pub mod evoroute;
 pub mod github;
 pub mod guard;
 pub mod herdr;
@@ -283,6 +284,15 @@ pub fn run() {
             list_terminals,
             read_history,
             account_status,
+            evoroute::evoroute_start,
+            evoroute::evoroute_submit,
+            evoroute::evoroute_missions,
+            evoroute::evoroute_mission,
+            evoroute::evoroute_cancel,
+            evoroute::evoroute_attempt,
+            evoroute::evoroute_agents,
+            evoroute::evoroute_probe,
+            evoroute::evoroute_log,
             list_documents,
             read_document,
             sync::sync_status,

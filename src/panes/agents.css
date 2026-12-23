@@ -1,0 +1,171 @@
+.agents {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  height: 100%;
+  box-sizing: border-box;
+  gap: 12px;
+  padding: 12px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.agents-host {
+  height: 100%;
+  container-type: inline-size;
+}
+
+@container (max-width: 560px) {
+  .agents:not(.agents-offline) {
+    grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+}
+
+.agents-offline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+.agents-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.agents-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agents :is(textarea, input, select, button) {
+  font: inherit;
+  color: inherit;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.agents textarea {
+  resize: vertical;
+}
+
+.agents :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.agents button:disabled {
+  opacity: 0.5;
+}
+
+.agents-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.agents-row > select {
+  flex: 1;
+  min-width: 0;
+}
+
+.agents-blocked {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--raised);
+}
+
+.agents-blocked > span {
+  flex: 1;
+}
+
+.agents-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.agents-list button {
+  display: block;
+  width: 100%;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+
+.agents-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--chrome);
+}
+
+.agents-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-meta,
+.agents-empty {
+  color: var(--muted);
+}
+
+.agents-status {
+  margin-right: 6px;
+  color: var(--text);
+}
+
+.agents-status:is([data-status="running"], [data-status="succeeded"]) {
+  color: var(--accent);
+}
+
+.agents-status:is([data-status="failed"], [data-status="aborted_limit"]),
+.agents-error {
+  color: var(--error);
+}
+
+.agents-detail {
+  min-width: 0;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.agents-detail h3 {
+  margin: 12px 0 4px;
+  font-size: inherit;
+}
+
+.agents-prompt,
+.agents-error {
+  white-space: pre-wrap;
+}
+
+.agents-detail :is(.agents-prompt, .agents-meta) {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.agents-attempts {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+.agents-detail pre {
+  margin: 4px 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--chrome);
+  font: 12px/1.5 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

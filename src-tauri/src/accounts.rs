@@ -133,6 +133,20 @@ fn read_codex(dirs: &SpaceDirs) -> Codex {
     }
 }
 
+/// Apps opened from Finder get a minimal PATH, but the agents need the one from the user's shell.
+pub(crate) fn login_path(dirs: &SpaceDirs) -> Result<String, String> {
+    let talk = ask(
+        shell(dirs, &format!("printf '\\n{ENV}%s\\n' \"$PATH\"")),
+        &[],
+        |_| true,
+    );
+    let path = talk.before.iter().find_map(|line| line.strip_prefix(ENV));
+    path.map(str::to_string).ok_or_else(|| {
+        talk.error
+            .unwrap_or_else(|| "셸의 PATH를 읽지 못했습니다.".to_string())
+    })
+}
+
 /// An interactive login shell, because the user's shell files set PATH and can override the space's
 /// environment. That is exactly the mistake the warnings have to catch.
 fn shell(dirs: &SpaceDirs, script: &str) -> Command {
