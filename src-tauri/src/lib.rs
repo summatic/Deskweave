@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod attention;
+pub mod chain;
 pub mod changes;
 pub mod documents;
 pub mod evoroute;
@@ -400,7 +401,9 @@ pub fn run() {
             workflows::workflow_levels,
             workflows::workflow_run,
             workflows::workflow_runs,
-            workflows::workflow_drawn,
+            chain::workflow_run_detail,
+            chain::workflow_review,
+            chain::workflow_resume,
             workflows::workflow_questions,
             workflows::workflow_answer,
             list_documents,
