@@ -113,6 +113,24 @@ fn claude_identity(dirs: &SpaceDirs) -> Option<Value> {
     Some(json!([email, auth["orgId"]]))
 }
 
+/// Why Claude Code cannot be asked anything in this space. None if it can.
+pub(crate) fn claude_problem(dirs: &SpaceDirs) -> Option<String> {
+    let script = format!(
+        "command -v claude >/dev/null && printf '\\n{ENV}\\n'; \
+         claude auth status --json 2>/dev/null </dev/null"
+    );
+    let talk = ask(shell(dirs, &script), &[], |_| false);
+    if talk.error.is_some() {
+        return talk.error;
+    }
+    if !talk.before.iter().any(|line| line == ENV) {
+        return Some("Claude Code를 찾지 못했습니다. 먼저 설치해 주세요.".to_string());
+    }
+    let auth = last_object(&talk.before.join("\n"));
+    let signed_in = auth.is_some_and(|auth| auth["loggedIn"] == true);
+    (!signed_in).then(|| "환경설정에서 Claude Code를 연결해 주세요.".to_string())
+}
+
 fn codex_identity(dirs: &SpaceDirs) -> Option<Value> {
     let talk = ask_codex(dirs, &[ACCOUNT_READ]);
     let account = answer_to(&talk, 1)?["account"].clone();
