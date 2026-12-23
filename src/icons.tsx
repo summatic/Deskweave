@@ -15,12 +15,12 @@ export const SettingsIcon = () => (
   <Icon path="M2.5 5h6M12.5 5h1M10.5 3v4M2.5 11h1M7.5 11h6M5.5 9v4" />
 );
 
-/** Two threads over and under two others, as in the app icon. */
-export function Weave({ warp, weft }: { warp: string; weft: string }) {
+/** The letter D from the app icon: the bar stands for the personal window and the bowl for the work window. */
+export function Logo({ personal, work }: { personal: string; work: string }) {
   return (
-    <svg className="weave" viewBox="0 0 16 16" aria-hidden="true">
-      <path fill={warp} d="M2 0h4v9H2zM2 14h4v2H2zM8 0h6v1H8zM8 8h6v8H8z" />
-      <path fill={weft} d="M0 2h1v5H0zM7 2h9v5H7zM0 10h7v3H0zM15 10h1v3h-1z" />
+    <svg className="logo" viewBox="0 0 16 16" aria-hidden="true">
+      <rect fill={personal} x="0.5" width="4" height="16" rx="1" />
+      <path fill={work} d="M5.5 0h2a8 8 0 0 1 0 16h-2v-4h2a4 4 0 0 0 0-8h-2z" />
     </svg>
   );
 }
