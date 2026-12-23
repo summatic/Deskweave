@@ -57,7 +57,7 @@ if (role.includes("계획을 만듭니다")) {
   if (prompt.includes('"lost_changes":"')) answer({ nodes: [node("edit", "change", "$ grep -q newer a.txt && echo after > a.txt")] });
   if (again) answer({ nodes: [node("look", "ask", "$ cat a.txt")] });
   if (!prompt.includes("# 돌려받은 답")) answer({ nodes: [node("edit", "change", "x", ["edit"])] });
-  answer({ nodes: [node("edit", "change", "$ echo after > a.txt"), node("read", "ask", "$ cat a.txt", ["edit"])] });
+  answer({ nodes: [{ ...node("edit", "change", "$ echo after > a.txt"), check: "mkdir left && touch left/over && grep -q after a.txt" }, node("read", "ask", "$ cat a.txt", ["edit"])] });
 }
 const report = (status, feedback) => ({
   status, feedback, conclusion: "바꿨습니다", artifact: { title: "결과/../보고", body: prompt },

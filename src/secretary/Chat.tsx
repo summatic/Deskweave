@@ -47,15 +47,17 @@ export function Chat(props: ChatProps) {
             )}
           </div>
         )}
-        {turns.map((turn, index) => (
-          <div key={turn.id}>
-            {day.format(turn.at) !== (index > 0 && day.format(turns[index - 1].at)) && (
-              <div className="chat-day">{day.format(turn.at)}</div>
-            )}
-            <TurnView turn={turn} task={tasks.find(({ id }) => id === turn.task)} {...props} />
-          </div>
-        ))}
-        <div ref={end} />
+        <div className="chat-log">
+          {turns.map((turn, index) => (
+            <div key={turn.id}>
+              {day.format(turn.at) !== (index > 0 && day.format(turns[index - 1].at)) && (
+                <div className="chat-day">{day.format(turn.at)}</div>
+              )}
+              <TurnView turn={turn} task={tasks.find(({ id }) => id === turn.task)} {...props} />
+            </div>
+          ))}
+          <div ref={end} />
+        </div>
       </div>
       <Composer problem={secretary.ready ? "" : (secretary.problem ?? "비서가 준비되지 않았습니다.")} />
     </section>
