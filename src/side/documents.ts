@@ -27,7 +27,8 @@ export function artifactRows(tasks: Task[], files: DocumentFile[]): DocumentRow[
   const results = tasks.flatMap(({ title, updated, result }) =>
     result ? [{ path: result.artifact.path, title: result.artifact.title, detail: title, at: updated }] : [],
   );
-  const others = files.filter(({ path }) => !isReportOf(tasks, path)).map(documentRow);
+  const listed = new Set(results.map(({ path }) => path));
+  const others = files.filter(({ path }) => !listed.has(path) && !isReportOf(tasks, path)).map(documentRow);
   return [...results, ...others].sort(newestFirst);
 }
 
