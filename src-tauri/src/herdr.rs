@@ -40,6 +40,34 @@ pub enum ScrollDirection {
     Down,
 }
 
+/// An agent CLI that runs in a terminal, recognised by Herdr from its process and its screen.
+#[derive(Debug, PartialEq)]
+pub struct TerminalAgent {
+    pub pane: String,
+    /// Unlike the pane's ID, never used again after a restart.
+    pub terminal: String,
+    pub name: String,
+    pub title: Option<String>,
+    pub status: AgentStatus,
+    /// The agent stopped after working, and has not started again.
+    pub completed: bool,
+    /// Goes up whenever the status changes.
+    pub change: u64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentStatus {
+    Idle,
+    Working,
+    /// Shows a question or asks for permission.
+    Blocked,
+    /// Idle, in a terminal that was not focused in Herdr since. The app does not use that focus.
+    Done,
+    #[serde(other)]
+    Unknown,
+}
+
 pub struct Herdr {
     program: PathBuf,
     home: PathBuf,
@@ -150,6 +178,39 @@ impl Herdr {
         }
         let name = info["foreground_processes"][0]["name"].as_str();
         Ok(Some(name.unwrap_or("프로그램").to_string()))
+    }
+
+    /// The agents in the terminals. None if the server is not running, as nothing runs then.
+    pub fn agents(&self) -> Result<Vec<TerminalAgent>, String> {
+        let list = match self.call_json(&["agent", "list"]) {
+            Ok(list) => list,
+            Err(err) if err.contains("server_not_running") => return Ok(Vec::new()),
+            Err(err) => return Err(err),
+        };
+        let agents = list["result"]["agents"]
+            .as_array()
+            .ok_or("herdr 에이전트 목록을 읽지 못했습니다.")?;
+        let text = |value: &Value| value.as_str().map(str::to_string);
+        Ok(agents
+            .iter()
+            .filter_map(|agent| {
+                Some(TerminalAgent {
+                    pane: text(&agent["pane_id"])?,
+                    terminal: text(&agent["terminal_id"])?,
+                    name: text(&agent["agent"])?,
+                    title: text(&agent["terminal_title_stripped"]),
+                    status: AgentStatus::deserialize(&agent["agent_status"]).ok()?,
+                    completed: !agent["completion_seq"].is_null(),
+                    change: agent["state_change_seq"].as_u64().unwrap_or(0),
+                })
+            })
+            .collect())
+    }
+
+    /// The last lines of a terminal, wherever its viewer has scrolled to.
+    pub fn screen_end(&self, pane: &str) -> Result<String, String> {
+        String::from_utf8(self.call(&["pane", "read", pane, "--source", "detection"])?)
+            .map_err(|err| err.to_string())
     }
 
     /// The folder that the program in the terminal, or its shell, is working in.

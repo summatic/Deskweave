@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AddMenu } from "./add-menu.tsx";
 import { Logo, SettingsIcon, SidePanelIcon } from "./icons.tsx";
+import { InboxMenu } from "./inbox/InboxMenu.tsx";
+import { startInbox } from "./inbox/store.ts";
 import { inputSettings } from "./input-settings.ts";
 import {
   defaultLayout,
@@ -9,6 +11,7 @@ import {
   loadLayout,
   newProfile,
   panesOf,
+  profileShowing,
   type Profile,
   saveLayout,
   withoutProfile,
@@ -31,6 +34,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const accounts = useAccounts();
   const workbench = useRef<Workbench>(null);
+  /** What to show once the workbench of another profile is there. */
+  const pending = useRef<() => void>(null);
   const fail = (error: unknown) => setNotice(String(error));
 
   useEffect(() => {
@@ -65,6 +70,21 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [layout]);
+
+  // The latest layout, for calls that come from outside of a render.
+  const current = useRef(layout);
+  current.current = layout;
+  const reveal = useCallback((kind: string, params: object) => {
+    const layout = current.current;
+    if (!layout) return;
+    const show = () => workbench.current?.open(kind, params);
+    const target = profileShowing(layout, kind, params);
+    if (!target || target.id === layout.active) return show();
+    pending.current = show;
+    setLayout({ ...layout, active: target.id });
+  }, []);
+
+  useEffect(() => startInbox(({ open }) => reveal(open.kind, open.params)), []);
 
   if (!space || !layout) return <div className="notice">{notice}</div>;
   const active = layout.profiles.find((profile) => profile.id === layout.active)!;
@@ -114,6 +134,7 @@ export function App() {
             기록 복사
           </button>
         )}
+        <InboxMenu onOpen={({ open }) => reveal(open.kind, open.params)} />
         <AddMenu
           layout={layout}
           onOpen={(kind, params) => workbench.current?.open(kind, params)}
@@ -154,8 +175,13 @@ export function App() {
             space={space}
             profile={active}
             notify={setNotice}
+            reveal={reveal}
             onChange={(panes) => changeProfile(active.id, { panes })}
-            onReady={(ready) => (workbench.current = ready)}
+            onReady={(ready) => {
+              workbench.current = ready;
+              pending.current?.();
+              pending.current = null;
+            }}
           />
         </div>
       </main>

@@ -50,8 +50,13 @@ jobs:
         run: npm run tauri build
       - name: Start the app and measure memory
         run: |
-          open src-tauri/target/release/bundle/macos/Deskweave.app
+          app=src-tauri/target/release/bundle/macos/Deskweave.app
+          # macOS refuses notifications of an app whose signature does not cover the whole bundle.
+          codesign --verify --strict --verbose=2 "$app"
+          open --stderr "$PWD/app.log" "$app"
           sleep 15
+          cat app.log
+          defaults read com.apple.ncprefs apps | grep -B2 -A6 deskweave || echo "not registered for notifications"
           scripts/measure-memory.py "GitHub runner, app only"
           herdr --session deskweave-personal pane list
           herdr --session deskweave-work pane list

@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { elapsed, type Item, sectionsOf, seenAfter } from "../src/inbox/items.ts";
+
+const item = (id: string, turn: Item["turn"], since: number | null = 1): Item => ({
+  id,
+  turn,
+  agent: "Claude Code",
+  title: "",
+  detail: null,
+  since,
+  open: { kind: "terminal", params: { terminal: `w1:${id}` } },
+});
+
+test("what waits for the user comes first, the longest wait on top", () => {
+  const items = [item("a", "working"), item("b", "answer", 9), item("c", "done"), item("d", "answer", null), item("e", "answer", 5)];
+  const sections = sectionsOf(items, new Set());
+  assert.deepEqual(sections.map(({ turn, items }) => [turn, items.map(({ id }) => id).join("")]), [
+    ["answer", "deb"],
+    ["done", "c"],
+    ["working", "a"],
+  ]);
+});
+
+test("finished work disappears once seen, a question does not", () => {
+  const items = [item("a", "done"), item("b", "answer")];
+  const seen = seenAfter(new Set(), { items, errors: [] }, ["w1:a", "w1:b"]);
+  assert.deepEqual([...seen], ["a"]);
+  assert.deepEqual(sectionsOf(items, seen).map(({ turn }) => turn), ["answer"]);
+});
+
+test("seen work is forgotten when it is gone, but not when the list could not be read", () => {
+  const seen = new Set(["a"]);
+  assert.equal(seenAfter(seen, { items: [], errors: [] }, []).size, 0);
+  assert.equal(seenAfter(seen, { items: [], errors: ["x"] }, []).size, 1);
+});
+
+test("waiting time is short and unknown when it began before the app", () => {
+  const minutes = (count: number) => elapsed(0, count * 60_000);
+  assert.deepEqual([minutes(0), minutes(5), minutes(61), minutes(1500)], ["방금", "5분", "1시간", "1일"]);
+  assert.equal(elapsed(null, 5), "");
+});

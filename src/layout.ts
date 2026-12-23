@@ -36,6 +36,20 @@ export function panesOf(profile: Profile): PaneState[] {
   return Object.values(profile.panes?.panels ?? {}).map((panel) => panel.params as PaneState);
 }
 
+/** Whether a pane shows what `params` asks for. A pane may carry more than that. */
+export function shows(pane: PaneState, kind: string, params: object): boolean {
+  const own = pane.params as Record<string, unknown>;
+  return pane.kind === kind && Object.entries(params).every(([name, value]) => own[name] === value);
+}
+
+/** The profile that has such a pane, the active one if it does. */
+export function profileShowing(layout: Layout, kind: string, params: object): Profile | undefined {
+  const active = layout.profiles.filter((profile) => profile.id === layout.active);
+  return [...active, ...layout.profiles].find((profile) =>
+    panesOf(profile).some((pane) => shows(pane, kind, params)),
+  );
+}
+
 export function withoutProfile(layout: Layout, id: string): Layout {
   const index = layout.profiles.findIndex((profile) => profile.id === id);
   const profiles = layout.profiles.filter((profile) => profile.id !== id);
