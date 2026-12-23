@@ -41,6 +41,8 @@ pub struct Guard {
     denied: Vec<PathBuf>,
     herdr_dir: PathBuf,
     own_session: PathBuf,
+    other_root: PathBuf,
+    other_port: u16,
     profile_path: PathBuf,
 }
 
@@ -64,6 +66,8 @@ impl Guard {
             denied: vec![other.root.canonicalize()?, other_session.canonicalize()?],
             herdr_dir: herdr_dir.canonicalize()?,
             own_session: own_session.canonicalize()?,
+            other_root: other.root.canonicalize()?,
+            other_port: other.space.evoroute_port(),
             profile_path: profiles.join(format!("{}.sb", own.space.id())),
         })
     }
@@ -90,6 +94,9 @@ impl Guard {
 
     /// Later rules win. Besides the folder limits, this blocks foreign Herdr servers:
     /// a server outside this profile would run commands on an agent's behalf without the limits.
+    /// The same goes for tmux servers (the other space's, and the user's own in /tmp) and for the
+    /// other space's Evoroute. Its port cannot be opened from here either, or a program could wait
+    /// there for the app to send that space's token.
     fn seatbelt_profile(&self) -> String {
         let mut profile = String::from("(version 1)\n(allow default)\n");
         profile += &format!("(deny file-write* (subpath {}))\n", quote(&self.home));
@@ -108,6 +115,14 @@ impl Guard {
              (allow network-outbound (remote unix-socket (subpath {})))\n",
             quote(&self.herdr_dir),
             quote(&self.own_session)
+        );
+        profile += &format!(
+            "(deny network-outbound (remote unix-socket (subpath {})))\n\
+             (deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n\
+             (deny network-outbound (remote tcp \"localhost:{port}\"))\n\
+             (deny network-bind (local tcp \"*:{port}\"))\n",
+            quote(&self.other_root),
+            port = self.other_port
         );
         profile
     }
@@ -150,6 +165,8 @@ mod tests {
             denied: vec!["/U/a \"b\"/work".into()],
             herdr_dir: "/U/.config/herdr".into(),
             own_session: "/U/.config/herdr/sessions/p".into(),
+            other_root: "/U/work".into(),
+            other_port: 7812,
             profile_path: "/unused".into(),
         };
         assert_eq!(
@@ -160,7 +177,11 @@ mod tests {
              (allow file-write* (regex #\"^/U/a\\.b/\\.(zsh_history|zsh_sessions|zcompdump|bash_history)\"))\n\
              (deny file-read* file-write* (subpath \"/U/a \\\"b\\\"/work\"))\n\
              (deny network-outbound (remote unix-socket (subpath \"/U/.config/herdr\")))\n\
-             (allow network-outbound (remote unix-socket (subpath \"/U/.config/herdr/sessions/p\")))\n"
+             (allow network-outbound (remote unix-socket (subpath \"/U/.config/herdr/sessions/p\")))\n\
+             (deny network-outbound (remote unix-socket (subpath \"/U/work\")))\n\
+             (deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n\
+             (deny network-outbound (remote tcp \"localhost:7812\"))\n\
+             (deny network-bind (local tcp \"*:7812\"))\n"
         );
     }
 }

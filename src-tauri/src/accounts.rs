@@ -67,7 +67,7 @@ fn parse(output: &str, dirs: &SpaceDirs) -> Option<AccountStatus> {
     })
 }
 
-fn run(mut command: Command) -> Result<String, String> {
+pub(crate) fn run(mut command: Command) -> Result<String, String> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

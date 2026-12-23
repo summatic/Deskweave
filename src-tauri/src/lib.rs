@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod evoroute;
 pub mod guard;
 pub mod herdr;
 pub mod space;
@@ -110,7 +111,14 @@ pub fn run() {
             open_terminal,
             send_terminal,
             read_history,
-            account_status
+            account_status,
+            evoroute::evoroute_start,
+            evoroute::evoroute_submit,
+            evoroute::evoroute_missions,
+            evoroute::evoroute_mission,
+            evoroute::evoroute_cancel,
+            evoroute::evoroute_attempt,
+            evoroute::evoroute_log
         ])
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
