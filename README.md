@@ -123,7 +123,7 @@ herdr session stop deskweave-work
 - macOS는 샌드박스 안에서 샌드박스를 또 켜지 못합니다. 그래서 이 앱 안에서는 Codex 자체 샌드박스를 끄고 창 전체의 차단에 맡깁니다. Codex 샌드박스가 기본으로 막던 네트워크 접속은 막지 않습니다. Claude Code의 `/sandbox`와 Antigravity의 `--sandbox`, `--mode auto`도 켜지 마세요.
 - 같은 이유로 앱 터미널(zsh)에서 입력한 `agy`는 자체 샌드박스와 `auto` 모드를 끄고 시작합니다. 명령과 수정은 Antigravity가 먼저 물어봅니다. 다른 셸이나 스크립트에서 실행한 `agy`에는 적용되지 않아 셸 명령이 실패할 수 있습니다.
 - Antigravity에는 Artifacts 폴더를 자동으로 안내하지 않습니다. 설정이 두 창에 공통이기 때문입니다. `$DESKWEAVE_ARTIFACTS`에 저장하라고 직접 말해 주세요.
-- Antigravity는 로그인과 설정을 Mac 한 대에 하나만 저장하므로 두 창이 같은 계정을 씁니다.
+- Antigravity는 로그인과 설정을 Mac 한 대에 하나만 저장하므로 두 창이 같은 계정을 씁니다. 회사 자료가 개인 계정으로 가지 않도록 회사 창의 터미널(zsh)에 입력한 `agy`는 막아 두었습니다. 그래도 쓰려면 `command agy`로 실행하세요.
 - 세분화된 GitHub 토큰 하나로는 계정 하나나 조직 하나의 비공개 저장소만 볼 수 있습니다. 창마다 토큰을 하나만 저장합니다.
 - 터미널 안의 프로그램에 마우스 클릭은 전달하지 않습니다.
 

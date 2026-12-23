@@ -74,7 +74,8 @@ impl Space {
 /// Antigravity's own sandbox cannot start inside the space's sandbox on macOS, and its `auto` mode
 /// always turns that sandbox on. Its settings are shared by the whole Mac, so only the command typed
 /// in this app's terminals changes. A wrapper in PATH would not do: shell files put their own folders
-/// first. ZDOTDIR is given back at once, so zsh reads the user's other files from the usual place.
+/// first. Antigravity also keeps one login per Mac, taken to be the personal one, so typing `agy` in the
+/// work window is refused. ZDOTDIR is given back at once, so zsh reads the user's other files from the usual place.
 const SHELL_STARTUP: &str = r#"# Written by Deskweave at every start. Changes here are lost.
 if [[ -n ${DESKWEAVE_USER_ZDOTDIR-} ]]; then
   export ZDOTDIR=$DESKWEAVE_USER_ZDOTDIR
@@ -85,7 +86,10 @@ unset DESKWEAVE_USER_ZDOTDIR
 [[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && source "${ZDOTDIR:-$HOME}/.zshenv"
 
 function agy {
-  if [[ $# -eq 0 || $1 == -* ]]; then
+  if [[ $DESKWEAVE_SPACE == work ]]; then
+    print -u2 "Antigravity는 이 Mac에서 로그인을 하나만 저장해 회사 창에서도 개인 계정을 씁니다. 그래서 막아 두었습니다. 그래도 쓰려면: command agy"
+    return 1
+  elif [[ $# -eq 0 || $1 == -* ]]; then
     command agy --settings '{"agentMode":"","enableTerminalSandbox":false}' "$@"
   else
     command agy "$@"
@@ -285,17 +289,26 @@ mod tests {
         let dirs = SpaceDirs::new(&home, Space::Personal);
         dirs.prepare(&SpaceDirs::new(&home, Space::Work)).unwrap();
 
-        let mut zsh = Command::new("zsh");
-        dirs.apply_env(&mut zsh);
-        let script = "echo $FROM_ENV$FROM_RC${ZDOTDIR-unset}; agy; agy -p hi; agy update";
-        zsh.env("HOME", &home)
-            .env_remove("DESKWEAVE_USER_ZDOTDIR")
-            .args(["-l", "-i", "-c", script]);
-        let output = String::from_utf8(zsh.output().unwrap().stdout).unwrap();
+        let run = |dirs: &SpaceDirs, script: &str| {
+            let mut zsh = Command::new("zsh");
+            dirs.apply_env(&mut zsh);
+            zsh.env("HOME", &home)
+                .env_remove("DESKWEAVE_USER_ZDOTDIR")
+                .args(["-l", "-i", "-c", script]);
+            String::from_utf8(zsh.output().unwrap().stdout).unwrap()
+        };
+        let output = run(
+            &dirs,
+            "echo $FROM_ENV$FROM_RC${ZDOTDIR-unset}; agy; agy -p hi; agy update",
+        );
+        let work = SpaceDirs::new(&home, Space::Work);
+        work.prepare(&dirs).unwrap();
+        let refused = run(&work, "agy -p hi || echo refused; command agy -p hi");
         fs::remove_dir_all(&home).unwrap();
 
         let settings = r#"--settings {"agentMode":"","enableTerminalSandbox":false}"#;
         let expected = format!("11unset\nagy:{settings}\nagy:{settings} -p hi\nagy:update\n");
         assert!(output.ends_with(&expected), "{output}");
+        assert!(refused.ends_with("refused\nagy:-p hi\n"), "{refused}");
     }
 }
