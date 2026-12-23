@@ -166,7 +166,19 @@
   width: 40px;
 }
 
-.assistants :is(select, input) {
+.assistants > div :is(select, input) {
   flex: 1;
   min-width: 0;
+}
+
+.assistants-balance {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.assistants-balance small {
+  display: block;
+  color: var(--muted);
 }
