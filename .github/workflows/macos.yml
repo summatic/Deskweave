@@ -14,12 +14,8 @@ permissions:
 
 jobs:
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        # The app targets Apple Silicon. Intel runners are a fallback when arm64 ones are scarce.
-        runner: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
+    # The app targets Apple Silicon, but those runners were not available. macOS itself is the same.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -30,13 +26,18 @@ jobs:
       - name: Install Herdr and the agent CLIs
         run: |
           # Homebrew compiles Herdr from source on Intel, which takes longer than the whole job.
-          arch=$(uname -m | sed s/arm64/aarch64/)
           sudo mkdir -p /usr/local/bin
           sudo curl -fsSL -o /usr/local/bin/herdr \
-            "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-$arch"
+            "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-x86_64"
           sudo chmod +x /usr/local/bin/herdr
           herdr --version
           npm install --global @anthropic-ai/claude-code @openai/codex
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -58,7 +59,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: evidence-${{ matrix.runner }}
+          name: macos-evidence
           path: |
             screen.png
             memory-results.jsonl

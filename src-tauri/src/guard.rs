@@ -1,8 +1,12 @@
-//! Wraps a space's whole process tree so that it cannot open the other space's folders.
+//! Wraps a space's whole process tree so that it cannot open the other space's folders, and can
+//! change files in the home folder only inside its own space.
 //!
 //! Each agent's own settings cover only part of what the agent runs (for example, Claude Code's
 //! Bash sandbox skips its Read tool, hooks and MCP servers). Wrapping the terminal server covers
 //! every program started in the space's terminals.
+//!
+//! macOS cannot start a sandbox inside another one, so agents run with their own sandbox off and
+//! this one has to limit writes as well.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -12,7 +16,28 @@ use std::process::Command;
 
 use crate::space::SpaceDirs;
 
+/// What ordinary tools have to change outside the space. Folders that hold programs or startup
+/// files (`~/.local/bin`, `~/.cargo/bin`, `~/.zshrc`, `~/Library/LaunchAgents`) are left out on
+/// purpose: a file planted there would later run without these limits.
+const WRITABLE_IN_HOME: &[&str] = &[
+    ".cache",
+    ".cargo/git",
+    ".cargo/registry",
+    ".config/herdr",
+    ".gemini",
+    ".local/share",
+    ".local/state",
+    ".npm",
+    "Library/Application Support",
+    "Library/Caches",
+    "Library/Keychains",
+    "Library/Logs",
+    "Library/Preferences",
+];
+
 pub struct Guard {
+    home: PathBuf,
+    writable: Vec<PathBuf>,
     denied: Vec<PathBuf>,
     herdr_dir: PathBuf,
     own_session: PathBuf,
@@ -24,12 +49,17 @@ impl Guard {
         let herdr_dir = herdr_config_dir(home);
         let own_session = herdr_dir.join("sessions").join(own.space.session());
         let other_session = herdr_dir.join("sessions").join(other.space.session());
-        for dir in [&own_session, &other_session, &other.root] {
+        for dir in [&own.root, &own_session, &other_session, &other.root] {
             fs::create_dir_all(dir)?;
         }
         let profiles = home.join("Deskweave").join("profiles");
         fs::create_dir_all(&profiles)?;
+        let home = home.canonicalize()?;
+        let mut writable = vec![own.root.canonicalize()?, herdr_dir.canonicalize()?];
+        writable.extend(WRITABLE_IN_HOME.iter().map(|path| home.join(path)));
         Ok(Self {
+            home,
+            writable,
             // The kernel compares real paths, so symlinks have to be resolved first.
             denied: vec![other.root.canonicalize()?, other_session.canonicalize()?],
             herdr_dir: herdr_dir.canonicalize()?,
@@ -46,7 +76,11 @@ impl Guard {
             return Ok(command);
         }
         let mut command = Command::new("bwrap");
-        command.args(["--dev-bind", "/", "/"]);
+        command.args(["--dev-bind", "/", "/", "--ro-bind"]);
+        command.arg(&self.home).arg(&self.home);
+        for path in &self.writable {
+            command.arg("--bind-try").arg(path).arg(path);
+        }
         for path in &self.denied {
             command.arg("--tmpfs").arg(path);
         }
@@ -54,10 +88,18 @@ impl Guard {
         Ok(command)
     }
 
-    /// Later rules win. Everything stays allowed except the other space and foreign Herdr servers:
+    /// Later rules win. Besides the folder limits, this blocks foreign Herdr servers:
     /// a server outside this profile would run commands on an agent's behalf without the limits.
     fn seatbelt_profile(&self) -> String {
         let mut profile = String::from("(version 1)\n(allow default)\n");
+        profile += &format!("(deny file-write* (subpath {}))\n", quote(&self.home));
+        for path in &self.writable {
+            profile += &format!("(allow file-write* (subpath {}))\n", quote(path));
+        }
+        profile += &format!(
+            "(allow file-write* (regex #\"^{}/\\.(zsh_history|zsh_sessions|zcompdump|bash_history)\"))\n",
+            escape_regex(&self.home)
+        );
         for path in &self.denied {
             profile += &format!("(deny file-read* file-write* (subpath {}))\n", quote(path));
         }
@@ -79,6 +121,16 @@ fn quote(path: &Path) -> String {
     format!("\"{escaped}\"")
 }
 
+fn escape_regex(path: &Path) -> String {
+    path.to_string_lossy()
+        .chars()
+        .flat_map(|c| {
+            let escape = !c.is_alphanumeric() && !"/-_ ".contains(c);
+            escape.then_some('\\').into_iter().chain([c])
+        })
+        .collect()
+}
+
 fn herdr_config_dir(home: &Path) -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -93,6 +145,8 @@ mod tests {
     #[test]
     fn profile_denies_the_other_space_and_reallows_its_own_socket_last() {
         let guard = Guard {
+            home: "/U/a.b".into(),
+            writable: vec!["/U/a.b/p".into()],
             denied: vec!["/U/a \"b\"/work".into()],
             herdr_dir: "/U/.config/herdr".into(),
             own_session: "/U/.config/herdr/sessions/p".into(),
@@ -101,6 +155,9 @@ mod tests {
         assert_eq!(
             guard.seatbelt_profile(),
             "(version 1)\n(allow default)\n\
+             (deny file-write* (subpath \"/U/a.b\"))\n\
+             (allow file-write* (subpath \"/U/a.b/p\"))\n\
+             (allow file-write* (regex #\"^/U/a\\.b/\\.(zsh_history|zsh_sessions|zcompdump|bash_history)\"))\n\
              (deny file-read* file-write* (subpath \"/U/a \\\"b\\\"/work\"))\n\
              (deny network-outbound (remote unix-socket (subpath \"/U/.config/herdr\")))\n\
              (allow network-outbound (remote unix-socket (subpath \"/U/.config/herdr/sessions/p\")))\n"

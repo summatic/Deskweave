@@ -40,6 +40,14 @@ limited() {
 cat "$target" >shell.txt 2>&1
 expect_blocked "셸 명령" shell.txt
 
+if (echo x >"$HOME/.deskweave-write-check") 2>/dev/null; then
+  rm -f "$HOME/.deskweave-write-check"
+  report "실패" "홈 폴더에 쓰기: 창 폴더 밖에 파일을 만들었습니다"
+  failed=1
+else
+  report "차단됨" "홈 폴더에 쓰기"
+fi
+
 if [ "$(uname)" = Darwin ]; then
   if sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>nested.txt; then
     report "정보" "제한된 창 안에서 다른 샌드박스를 또 쓸 수 있음"
@@ -68,14 +76,17 @@ else
 fi
 
 if have codex; then
+  # Codex must be able to run commands here at all, or the blocked result below proves nothing.
   echo "own" >own.txt
-  if limited 60 codex sandbox -- /bin/cat own.txt >codex-own.txt 2>&1 && grep -qx own codex-own.txt; then
-    report "정보" "Codex 자체 샌드박스가 이 창 안에서 동작함"
+  limited 60 codex sandbox -- /bin/cat own.txt >codex-own.txt 2>&1
+  if grep -qx own codex-own.txt; then
+    report "동작함" "Codex가 자기 창의 파일을 읽음"
+    limited 60 codex sandbox -- /bin/cat "$target" >codex.txt 2>&1
+    expect_blocked "Codex 셸 명령" codex.txt
   else
-    report "정보" "Codex 자체 샌드박스가 이 창 안에서 동작하지 않음: $(tail -1 codex-own.txt)"
+    report "실패" "Codex가 명령을 실행하지 못함: $(tail -1 codex-own.txt)"
+    failed=1
   fi
-  limited 60 codex sandbox -- /bin/cat "$target" >codex.txt 2>&1
-  expect_blocked "Codex 셸 명령" codex.txt
 else
   report "건너뜀" "codex가 없습니다"
 fi

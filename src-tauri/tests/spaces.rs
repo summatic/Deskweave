@@ -138,6 +138,11 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
         CANARY
     );
 
+    // Outside its own folder the space cannot plant files in the home folder.
+    screen.run("echo planted > ~/.zshrc; mkdir -p ~/project");
+    assert!(!home.0.join(".zshrc").exists());
+    assert!(!home.0.join("project").exists());
+
     // The other space works, reads its own file, and cannot be driven from this one.
     let mut other = Screen::open(&home.0, Space::Work);
     assert_eq!(other.run(&format!("cat {secret}; echo")), CANARY);

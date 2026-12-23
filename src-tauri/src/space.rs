@@ -95,7 +95,7 @@ impl SpaceDirs {
             &format!("# {} second brain\n", self.space.title()),
         )?;
         self.write_claude_settings(&other.root)?;
-        self.write_codex_config(&other.root)
+        self.write_codex_config()
     }
 
     fn write_claude_settings(&self, denied: &Path) -> io::Result<()> {
@@ -116,18 +116,13 @@ impl SpaceDirs {
         fs::write(&path, serde_json::to_vec_pretty(&settings)?)
     }
 
-    fn write_codex_config(&self, denied: &Path) -> io::Result<()> {
-        let denied = serde_json::to_string(&denied.to_string_lossy())?;
+    /// Codex's own sandbox cannot start inside the space's sandbox on macOS, and Codex then refuses
+    /// to run any command. The space's sandbox limits files instead.
+    fn write_codex_config(&self) -> io::Result<()> {
         write_if_missing(
             &self.codex.join("config.toml"),
-            &format!(
-                "cli_auth_credentials_store = \"file\"\n\
-                 default_permissions = \"deskweave\"\n\n\
-                 [permissions.deskweave]\n\
-                 extends = \":workspace\"\n\n\
-                 [permissions.deskweave.filesystem]\n\
-                 {denied} = \"deny\"\n"
-            ),
+            "cli_auth_credentials_store = \"file\"\n\
+             default_permissions = \":danger-full-access\"\n",
         )
     }
 

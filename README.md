@@ -7,9 +7,9 @@
 - 창 두 개(개인, 회사)와 각 창의 터미널. 터미널은 [Herdr](https://github.com/herdrdev/herdr)가 실행하므로 앱을 꺼도 계속됩니다.
 - WebKit에서 한글이 자모로 깨지는 [xterm.js 문제](https://github.com/xtermjs/xterm.js/issues/6284)의 보정.
 - 창마다 다른 Claude Code·Codex 계정과 second brain 폴더.
-- 한 창에서 실행한 프로그램이 다른 창의 폴더를 열지 못하게 하는 차단(macOS `sandbox-exec`).
+- 한 창에서 실행한 프로그램이 다른 창의 폴더를 열지 못하게 하는 차단(macOS `sandbox-exec`). 홈 폴더에서는 자기 창의 폴더와 캐시 같은 일부 폴더만 바꿀 수 있습니다.
 
-각 창의 파일은 `~/Deskweave/personal`과 `~/Deskweave/work`에 있습니다. 기존 `~/.claude`와 `~/.codex` 로그인은 쓰거나 바꾸지 않습니다.
+각 창의 파일은 `~/Deskweave/personal`과 `~/Deskweave/work`에 있습니다. 기존 `~/.claude`와 `~/.codex` 로그인은 쓰거나 바꾸지 않습니다. 작업할 프로젝트도 각 창의 폴더 안에 두어야 수정할 수 있습니다.
 
 ## 준비
 
@@ -54,7 +54,7 @@ open src-tauri/target/release/bundle/macos/Deskweave.app
 <저장소 폴더>/scripts/check-agents.sh --with-login
 ```
 
-모두 `차단됨`이어야 합니다.
+모두 `차단됨`이나 `동작함`이어야 합니다.
 
 ### 5. 메모리
 
@@ -78,7 +78,8 @@ herdr session stop deskweave-work
 ## 알려진 한계
 
 - 차단은 실수를 막는 장치입니다. 두 창은 같은 macOS 사용자로 실행되므로, 일부러 우회하려는 프로그램까지 막지는 못합니다.
-- 차단 대상은 다른 창의 `~/Deskweave` 폴더뿐입니다. 홈 폴더의 나머지는 두 창에서 모두 보입니다.
+- 읽기를 막는 대상은 다른 창의 `~/Deskweave` 폴더뿐입니다. 홈 폴더의 나머지는 두 창에서 모두 읽을 수 있습니다.
+- macOS는 샌드박스 안에서 샌드박스를 또 켜지 못합니다. 그래서 이 앱 안에서는 Codex 자체 샌드박스를 끄고 창 전체의 차단에 맡깁니다. Codex 샌드박스가 기본으로 막던 네트워크 접속은 막지 않습니다. Claude Code의 `/sandbox`와 Antigravity의 `--sandbox`도 켜지 마세요.
 - Antigravity는 로그인과 설정을 Mac 한 대에 하나만 저장하므로 두 창이 같은 계정을 씁니다.
 - 터미널 안의 프로그램에 마우스 클릭은 전달하지 않습니다.
 
