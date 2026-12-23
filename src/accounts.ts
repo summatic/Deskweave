@@ -1,0 +1,188 @@
+/** Picks what the status bar shows out of the agents' own answers. No DOM here, for the tests. */
+
+/** Mirrors src-tauri/src/accounts.rs. The answers belong to the agents, so any field can be missing. */
+export interface AccountStatus {
+  claude: { installed: boolean; auth: ClaudeAuth | null; usage: ClaudeUsage | null; error: string | null };
+  codex: {
+    installed: boolean;
+    account: { account?: CodexAccount | null } | null;
+    limits: CodexLimits | null;
+    error: string | null;
+  };
+  warnings: string[];
+}
+
+interface ClaudeAuth {
+  loggedIn: boolean;
+  email?: string | null;
+  orgName?: string | null;
+  subscriptionType?: string | null;
+}
+
+interface ClaudeWindow {
+  utilization?: number | null;
+  resets_at?: string | null;
+}
+
+interface ClaudeUsage {
+  rate_limits?: {
+    five_hour?: ClaudeWindow | null;
+    seven_day?: ClaudeWindow | null;
+    model_scoped?: (ClaudeWindow & { display_name: string })[] | null;
+    extra_usage?: { is_enabled: boolean; utilization?: number | null } | null;
+  } | null;
+}
+
+interface CodexAccount {
+  type: string;
+  email?: string | null;
+  planType?: string | null;
+  workspaceName?: string | null;
+}
+
+interface CodexWindow {
+  usedPercent: number;
+  windowDurationMins?: number | null;
+  resetsAt?: number | null;
+}
+
+interface CodexBucket {
+  limitId?: string | null;
+  limitName?: string | null;
+  primary?: CodexWindow | null;
+  secondary?: CodexWindow | null;
+}
+
+interface CodexLimits {
+  rateLimits?: CodexBucket | null;
+  rateLimitsByLimitId?: Record<string, CodexBucket> | null;
+}
+
+export interface Limit {
+  label: string;
+  /** 0 to 100 */
+  used: number;
+  resetsAt?: Date;
+  /** Applies to all use and not to one model, so the bar has room for it. */
+  main: boolean;
+}
+
+export interface Agent {
+  name: string;
+  signedIn: boolean;
+  account?: string;
+  organization?: string;
+  plan?: string;
+  limits: Limit[];
+  problem?: string;
+}
+
+const HIGH_USE = 80;
+
+export const isHigh = (limit: Limit) => limit.used >= HIGH_USE;
+
+/** Agents that are not installed are left out. */
+export function agentsOf({ claude, codex }: AccountStatus): Agent[] {
+  const agents = [];
+  if (claude.installed) agents.push(claudeAgent(claude));
+  if (codex.installed) agents.push(codexAgent(codex));
+  return agents;
+}
+
+function claudeAgent({ auth, usage, error }: AccountStatus["claude"]): Agent {
+  const signedIn = auth?.loggedIn === true;
+  const limits = signedIn ? claudeLimits(usage) : [];
+  return {
+    name: "Claude Code",
+    signedIn,
+    account: signedIn ? auth.email || "API 키" : undefined,
+    organization: auth?.orgName || undefined,
+    plan: planName(auth?.subscriptionType),
+    limits,
+    problem: problemOf(auth !== null, signedIn, limits, error),
+  };
+}
+
+function codexAgent({ account: answer, limits: usage, error }: AccountStatus["codex"]): Agent {
+  const account = answer?.account;
+  const limits = account ? codexLimits(usage) : [];
+  return {
+    name: "Codex",
+    signedIn: Boolean(account),
+    account: account ? account.email || "API 키" : undefined,
+    organization: account?.workspaceName || undefined,
+    plan: planName(account?.planType),
+    limits,
+    problem: problemOf(answer !== null, Boolean(account), limits, error),
+  };
+}
+
+function problemOf(answered: boolean, signedIn: boolean, limits: Limit[], error: string | null) {
+  if (!answered) return `계정을 읽지 못했습니다. ${error ?? ""}`.trim();
+  if (signedIn && limits.length === 0) return `사용량을 읽지 못했습니다. ${error ?? ""}`.trim();
+}
+
+function claudeLimits(usage: ClaudeUsage | null): Limit[] {
+  const limits = usage?.rate_limits;
+  if (!limits) return [];
+  const rows: [string, ClaudeWindow | null | undefined, boolean][] = [
+    ["5시간", limits.five_hour, true],
+    ["주간", limits.seven_day, true],
+    ...(limits.model_scoped ?? []).map(
+      (window) => [`주간 ${window.display_name}`, window, false] as [string, ClaudeWindow, boolean],
+    ),
+    ["추가 사용", limits.extra_usage?.is_enabled ? limits.extra_usage : null, false],
+  ];
+  return rows.flatMap(([label, window, main]) =>
+    typeof window?.utilization === "number"
+      ? [{ label, used: window.utilization, resetsAt: dateOf(window.resets_at), main }]
+      : [],
+  );
+}
+
+function codexLimits(usage: CodexLimits | null): Limit[] {
+  const main = usage?.rateLimits;
+  if (!main) return [];
+  const others = Object.entries(usage.rateLimitsByLimitId ?? {})
+    .filter(([id]) => id !== main.limitId)
+    .map(([, bucket]) => bucket);
+  return [main, ...others].flatMap((bucket) =>
+    [bucket.primary, bucket.secondary].flatMap((window) => {
+      if (!window) return [];
+      const isMain = bucket === main;
+      const length = windowName(window.windowDurationMins);
+      return [
+        {
+          label: isMain ? length : `${length} ${bucket.limitName ?? bucket.limitId ?? ""}`.trim(),
+          used: window.usedPercent,
+          resetsAt: window.resetsAt ? new Date(window.resetsAt * 1000) : undefined,
+          main: isMain,
+        },
+      ];
+    }),
+  );
+}
+
+function windowName(minutes: number | null | undefined): string {
+  if (!minutes) return "한도";
+  if (minutes === 7 * 24 * 60) return "주간";
+  if (minutes >= 24 * 60) return `${Math.round(minutes / (24 * 60))}일`;
+  return minutes >= 60 ? `${Math.round(minutes / 60)}시간` : `${minutes}분`;
+}
+
+function planName(plan: string | null | undefined): string | undefined {
+  if (!plan || plan === "unknown") return undefined;
+  return plan[0].toUpperCase() + plan.slice(1).replaceAll("_", " ");
+}
+
+function dateOf(text: string | null | undefined): Date | undefined {
+  const date = new Date(text ?? "");
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+/** "오후 3:20" today, "12월 25일 (목) 오후 3:20" on another day. */
+export function whenText(date: Date, now = new Date()): string {
+  const time = { hour: "numeric", minute: "2-digit" } as const;
+  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString("ko-KR", time);
+  return date.toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", ...time });
+}

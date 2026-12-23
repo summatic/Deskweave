@@ -1,0 +1,93 @@
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* A narrow window cuts off the account names, and never the usage. */
+.status-bar .popover {
+  min-width: 0;
+}
+
+.status-bar button {
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 0;
+  background: none;
+}
+
+.status-bar button:hover:not(:disabled),
+.status-bar button[aria-expanded="true"] {
+  background: var(--raised);
+}
+
+.status-bar button > * {
+  flex: none;
+}
+
+.status-bar button > .account {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-bar strong {
+  font-weight: 600;
+}
+
+.status-bar :is(strong, .use, .menu) {
+  color: var(--text);
+}
+
+.status-bar .high {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.status-bar .menu {
+  bottom: 100%;
+  left: 0;
+  right: auto;
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  font-size: 12px;
+  user-select: text;
+}
+
+.status-bar .muted {
+  color: var(--muted);
+}
+
+.status-bar p {
+  margin: 6px 0 0;
+}
+
+.agent-details table {
+  margin-top: 8px;
+  border-spacing: 0;
+}
+
+.agent-details th {
+  font-weight: 400;
+  text-align: left;
+}
+
+.agent-details :is(th, td) {
+  padding: 2px 16px 2px 0;
+}
+
+.agent-details td {
+  font-variant-numeric: tabular-nums;
+}
