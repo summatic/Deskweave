@@ -16,22 +16,9 @@ export interface Snapshot {
   errors: string[];
 }
 
-export const SECTIONS = [
-  ["answer", "내 답을 기다려요"],
-  ["done", "끝났어요 · 아직 안 봄"],
-  ["working", "진행 중"],
-  ["waiting", "대기"],
-] as const;
-
-/** The one that waits longest comes first. */
-export function sectionsOf(items: Item[], seen: ReadonlySet<string>) {
-  return SECTIONS.map(([turn, title]) => ({
-    turn,
-    title,
-    items: items
-      .filter((item) => item.turn === turn && !(turn === "done" && seen.has(item.id)))
-      .sort((a, b) => (a.since ?? 0) - (b.since ?? 0)),
-  })).filter((section) => section.items.length > 0);
+/** What stands still until the user answers. The one that waits longest comes first. */
+export function questionsOf(items: Item[]): Item[] {
+  return items.filter(({ turn }) => turn === "answer").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
 }
 
 /** Runs are not listed while Evoroute is stopped, so what was seen of them is kept for a while. */

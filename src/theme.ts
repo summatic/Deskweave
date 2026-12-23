@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useSyncExternalStore } from "react";
-import { terminalColors, themeFor } from "./themes.ts";
+import { stateColors, terminalColors, themeFor } from "./themes.ts";
 
 export const SYSTEM = "system";
 
@@ -17,6 +17,7 @@ function apply(): void {
   const { style } = document.documentElement;
   style.colorScheme = theme.type;
   for (const [name, color] of Object.entries(theme.colors)) style.setProperty(`--${name}`, color);
+  for (const [name, color] of Object.entries(stateColors(theme))) style.setProperty(`--state-${name}`, color);
   const [, red, green] = theme.ansi.split(" ");
   style.setProperty("--added", green);
   style.setProperty("--removed", red);

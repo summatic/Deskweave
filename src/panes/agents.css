@@ -120,16 +120,10 @@
   color: var(--muted);
 }
 
-.agents-status {
+.agents .state {
   margin-right: 6px;
-  color: var(--text);
 }
 
-.agents-status:is([data-status="running"], [data-status="succeeded"]) {
-  color: var(--accent);
-}
-
-.agents-status:is([data-status="failed"], [data-status="aborted_limit"]),
 .agents-error {
   color: var(--error);
 }

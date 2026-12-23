@@ -4,10 +4,12 @@ import { useShown } from "../inbox/store.ts";
 import { duration, fetchFrom, type MissionSummary, missionStatus } from "../panes/agents-model.ts";
 import { withoutScheduleTag } from "../panes/schedules-model.ts";
 import { usePolling } from "../polling.ts";
+import { STATE_NAMES } from "../states.ts";
 import { Graph } from "./Graph.tsx";
-import { countPhases, type FlowNode, phaseOf, PHASE_NAMES, type Question, type RunDetail, type Workflow } from "./model.ts";
+import { countPhases, type FlowNode, phaseOf, type Question, type RunDetail, type Workflow } from "./model.ts";
 import { NodeResult } from "./NodeResult.tsx";
 import { QuestionForm } from "./QuestionForm.tsx";
+import "../state.css";
 
 interface RunViewProps {
   workflow: Workflow;
@@ -34,6 +36,8 @@ export function RunView(props: RunViewProps) {
   const [prompt, setPrompt] = useState(props.prompt);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
+  /** Whether the form for a new run is open. Before the first run it always is. */
+  const [starts, setStarts] = useState(false);
 
   usePolling(visible, `${workflow.id} ${run}`, async (isCurrent) => {
     try {
@@ -54,6 +58,7 @@ export function RunView(props: RunViewProps) {
       if (!(await props.onBeforeRun())) return;
       const { id } = await invoke<{ id: string }>("workflow_run", { id: workflow.id, folder: folder.trim(), prompt });
       onChange({ run: id });
+      setStarts(false);
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -61,40 +66,48 @@ export function RunView(props: RunViewProps) {
     }
   };
 
+  const form = (
+    <form className="flow-start" onSubmit={start}>
+      <textarea
+        aria-label="전체 요청"
+        placeholder="전체 요청 (선택). 모든 노드에 전달됩니다"
+        rows={2}
+        value={prompt}
+        onChange={(event) => setPrompt(event.target.value)}
+        onBlur={() => onChange({ prompt })}
+      />
+      <div className="flow-row">
+        <input
+          aria-label="작업할 폴더"
+          value={folder}
+          spellCheck={false}
+          autoCapitalize="off"
+          onChange={(event) => setFolder(event.target.value)}
+          onBlur={() => onChange({ folder })}
+        />
+        <button disabled={starting || folder.trim() === ""}>{starting ? "시작하는 중…" : "실행"}</button>
+      </div>
+      {error && <p className="flow-error" role="alert">{error}</p>}
+    </form>
+  );
   return (
     <div className="flow-run">
-      <form className="flow-start" onSubmit={start}>
-        <textarea
-          aria-label="전체 요청"
-          placeholder="전체 요청 (선택). 모든 노드에 전달됩니다"
-          rows={2}
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
-          onBlur={() => onChange({ prompt })}
-        />
-        <div className="flow-row">
-          <input
-            aria-label="작업할 폴더"
-            value={folder}
-            spellCheck={false}
-            autoCapitalize="off"
-            onChange={(event) => setFolder(event.target.value)}
-            onBlur={() => onChange({ folder })}
-          />
-          <button disabled={starting || folder.trim() === ""}>{starting ? "시작하는 중…" : "실행"}</button>
-        </div>
-        {error && <p className="flow-error" role="alert">{error}</p>}
-      </form>
       {runs.length > 0 && (
-        <select aria-label="지난 실행" value={run} onChange={(event) => onChange({ run: event.target.value })}>
-          {!runs.some((other) => other.id === run) && <option value={run}>방금 시작한 실행</option>}
-          {runs.map((other) => (
-            <option key={other.id} value={other.id}>
-              {missionStatus(other)} · {new Date(other.created_at).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })} · {withoutScheduleTag(other.title ?? "")}
-            </option>
-          ))}
-        </select>
+        <div className="flow-row">
+          <select aria-label="지난 실행" value={run} onChange={(event) => onChange({ run: event.target.value })}>
+            {!runs.some((other) => other.id === run) && <option value={run}>방금 시작한 실행</option>}
+            {runs.map((other) => (
+              <option key={other.id} value={other.id}>
+                {missionStatus(other)} · {new Date(other.created_at).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })} · {withoutScheduleTag(other.title ?? "")}
+              </option>
+            ))}
+          </select>
+          <button aria-pressed={starts} onClick={() => setStarts(!starts)}>
+            새로 실행
+          </button>
+        </div>
       )}
+      {(starts || runs.length === 0) && form}
       {run ? (
         <Run
           key={run}
@@ -145,7 +158,7 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
   const phase = (node: FlowNode) => phaseOf(steps.find((step) => step.step_id === node.id) ?? { status: "pending" }, mission);
   // Until the user picks one: what needs them, what stopped, what runs, or else the last result.
   const main =
-    ["asking", "failed", "doing"].map((wanted) => graph.nodes.find((node) => phase(node) === wanted)).find(Boolean) ??
+    ["feedback", "failed", "running"].map((wanted) => graph.nodes.find((node) => phase(node) === wanted)).find(Boolean) ??
     graph.nodes.find((node) => node.id === steps.at(-1)?.step_id);
   const selected = graph.nodes.find((node) => node.id === (picked ?? main?.id));
   const names = new Map(graph.nodes.map((node) => [node.id, node.name]));
@@ -167,8 +180,8 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
         <strong>{missionStatus(mission)}</strong>
         <span>{duration(mission.started_at, mission.finished_at, Date.now())}</span>
         {countPhases(detail).map(([name, count]) => (
-          <span key={name} className="flow-phase" data-phase={name}>
-            {PHASE_NAMES[name]} {count}
+          <span key={name} className="state" data-state={name}>
+            {STATE_NAMES[name]} {count}
           </span>
         ))}
         {!finished && (
@@ -179,12 +192,12 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
         {finished && mission.workspace && <button onClick={copyCommand}>변경 가져오는 명령 복사</button>}
       </div>
       {error && <p className="flow-error" role="alert">{error}</p>}
-      {questions.map((question) => (
-        <QuestionForm key={question.id} question={question} from={names.get(question.payload.meta?.stepId ?? "")} onAnswered={onAnswered} />
-      ))}
       <div className="flow-canvas">
         <Graph nodes={graph.nodes} selected={selected?.id ?? ""} who={who} phase={phase} onSelect={(node) => setPicked(node || null)} />
         <aside>
+          {questions.map((question) => (
+            <QuestionForm key={question.id} question={question} from={names.get(question.payload.meta?.stepId ?? "")} onAnswered={onAnswered} />
+          ))}
           {selected && (
             <NodeResult
               key={selected.id}

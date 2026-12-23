@@ -4,7 +4,6 @@ import { definePane } from "../pane.ts";
 
 export default definePane<DocumentParams>({
   title: "Second brain",
-  area: "side",
   component: (props) => (
     <DocumentPane
       {...props}

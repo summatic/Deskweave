@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccountSettings } from "./account-settings.tsx";
 import { Logo } from "./icons.tsx";
 import { inputSettings } from "./input-settings.ts";
+import { AssistantSettings } from "./secretary/AssistantSettings.tsx";
 import type { SpaceInfo } from "./pane.ts";
 import { chooseTheme, SYSTEM, useThemeChoice } from "./theme.ts";
 import { type Theme, THEMES } from "./themes.ts";
@@ -31,6 +32,7 @@ export function Settings({ space, accounts, tracing, onTrace, onClose }: Setting
         </button>
       </header>
       <AccountSettings space={space} accounts={accounts} />
+      <AssistantSettings />
       <section>
         <h3>테마 · 두 창에 함께 적용됩니다</h3>
         <ThemePicker />

@@ -1,30 +1,29 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AddMenu } from "./add-menu.tsx";
-import { Logo, SettingsIcon, SidePanelIcon } from "./icons.tsx";
-import { InboxMenu } from "./inbox/InboxMenu.tsx";
-import { startInbox } from "./inbox/store.ts";
+import { useCallback, useEffect, useState } from "react";
+import { CloseDialog } from "./close-dialog.tsx";
+import { FeedbackPanel } from "./feedback/FeedbackPanel.tsx";
+import { ChevronIcon, CloseIcon, ExpandIcon, Logo, SettingsIcon, SessionIcon, ShrinkIcon } from "./icons.tsx";
+import { questionsOf } from "./inbox/items.ts";
+import { startInbox, useInbox } from "./inbox/store.ts";
 import { inputSettings } from "./input-settings.ts";
-import {
-  defaultLayout,
-  type Layout,
-  loadLayout,
-  newProfile,
-  panesOf,
-  profileShowing,
-  type Profile,
-  saveLayout,
-  withoutProfile,
-} from "./layout.ts";
-import type { SpaceInfo } from "./pane.ts";
-import { PANES } from "./registry.ts";
+import { defaultLayout, type Layout, loadLayout, opened, panesOf, saveLayout, type Zone, type ZoneName } from "./layout.ts";
+import type { CloseQuestion, SpaceInfo } from "./pane.ts";
+import { Resizer } from "./resizer.tsx";
+import { Chat } from "./secretary/Chat.tsx";
+import { tasksToReview } from "./secretary/model.ts";
+import { startChat, useChat } from "./secretary/store.ts";
 import { Settings } from "./settings.tsx";
-import { Sidebar } from "./sidebar.tsx";
+import { StateMark } from "./state.tsx";
 import { StatusBar } from "./status-bar.tsx";
+import { useUnreadTerminals } from "./terminal-output.ts";
 import { useAccounts } from "./use-accounts.ts";
-import { type Workbench, WorkbenchView } from "./workbench.tsx";
+import { failedRuns, workItems } from "./work/items.ts";
+import { useWork } from "./work/use-work.ts";
+import { WorkMenu } from "./work/WorkMenu.tsx";
+import { WorkbenchView } from "./workbench.tsx";
 
 const SAVE_DELAY_MS = 200;
+const LEAST_SIZE = 140;
 
 export function App() {
   const [space, setSpace] = useState<SpaceInfo>();
@@ -32,10 +31,14 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [tracing, setTracing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Whether the work area takes the place of the conversation. */
+  const [large, setLarge] = useState(false);
+  const [closing, setClosing] = useState<{ question: CloseQuestion; answer(close: boolean): void }>();
   const accounts = useAccounts();
-  const workbench = useRef<Workbench>(null);
-  /** What to show once the workbench of another profile is there. */
-  const pending = useRef<() => void>(null);
+  const work = useWork();
+  const inbox = useInbox();
+  const chat = useChat();
+  const unread = useUnreadTerminals();
   const fail = (error: unknown) => setNotice(String(error));
 
   useEffect(() => {
@@ -43,9 +46,10 @@ export function App() {
       document.documentElement.dataset.space = info.id;
       setSpace(info);
     }, fail);
-    loadLayout()
-      .catch(fail)
-      .then((saved) => setLayout(saved || defaultLayout()));
+    loadLayout().then(setLayout, (error) => {
+      fail(error);
+      setLayout(defaultLayout());
+    });
   }, []);
 
   useEffect(() => {
@@ -54,66 +58,61 @@ export function App() {
     return () => clearTimeout(timer);
   }, [layout]);
 
+  const change = useCallback((next: (layout: Layout) => Layout) => setLayout((layout) => layout && next(layout)), []);
+  const changeZone = (name: ZoneName, next: (zone: Zone) => Partial<Zone>) =>
+    change((layout) => ({ ...layout, [name]: { ...layout[name], ...next(layout[name]) } }));
+  const open = useCallback((kind: string, params?: object) => change((layout) => opened(layout, kind, params)), [change]);
+  const ask = useCallback(
+    (question: CloseQuestion) => new Promise<boolean>((answer) => setClosing({ question, answer })),
+    [],
+  );
+  const toggleTerminal = useCallback(
+    () =>
+      change((layout) => {
+        const { terminal } = layout;
+        // Opening an empty panel would show nothing to type in.
+        if (!terminal.open && panesOf(terminal).length === 0) return opened(layout, "terminal");
+        return { ...layout, terminal: { ...terminal, open: !terminal.open } };
+      }),
+    [change],
+  );
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (event.key === ",") {
-        event.preventDefault();
-        setSettingsOpen(true);
-        return;
-      }
-      const profile = /^[1-9]$/.test(event.key) && layout?.profiles[Number(event.key) - 1];
-      if (!profile) return;
+      if (event.key === ",") setSettingsOpen(true);
+      else if (event.code === "KeyJ") toggleTerminal();
+      else return;
       event.preventDefault();
-      setLayout({ ...layout, active: profile.id });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [layout]);
+  }, [toggleTerminal]);
 
-  // The latest layout, for calls that come from outside of a render.
-  const current = useRef(layout);
-  current.current = layout;
-  const reveal = useCallback((kind: string, params: object) => {
-    const layout = current.current;
-    if (!layout) return;
-    const show = () => workbench.current?.open(kind, params);
-    const target = profileShowing(layout, kind, params);
-    if (!target || target.id === layout.active) return show();
-    pending.current = show;
-    setLayout({ ...layout, active: target.id });
-  }, []);
-
-  useEffect(() => startInbox(({ open }) => reveal(open.kind, open.params)), []);
+  useEffect(() => startInbox((item) => open(item.open.kind, item.open.params)), [open]);
+  useEffect(startChat, []);
 
   if (!space || !layout) return <div className="notice">{notice}</div>;
-  const active = layout.profiles.find((profile) => profile.id === layout.active)!;
 
-  function changeProfile(id: string, change: Partial<Profile>) {
-    setLayout((layout) => ({
-      ...layout!,
-      profiles: layout!.profiles.map((profile) =>
-        profile.id === id ? { ...profile, ...change } : profile,
-      ),
-    }));
-  }
-
-  function addProfile() {
-    const profile = newProfile(`프로필 ${layout!.profiles.length + 1}`);
-    setLayout({ active: profile.id, profiles: [...layout!.profiles, profile] });
-  }
-
-  async function removeProfile(profile: Profile) {
-    setLayout(withoutProfile(layout!, profile.id));
-    try {
-      const messages = await Promise.all(
-        panesOf(profile).map(({ kind, params }) => PANES.get(kind)?.onClose?.(params)),
-      );
-      setNotice(messages.filter(Boolean).join("\n"));
-    } catch (error) {
-      fail(error);
-    }
-  }
+  const questions = questionsOf(inbox.items);
+  const reviews = tasksToReview(chat.tasks);
+  const waiting = questions.length + reviews.length;
+  const setFeedback = (feedback: boolean) => change((layout) => ({ ...layout, feedback }));
+  const resize = (name: ZoneName) => (size: number) => {
+    const most = Math.round(window.innerHeight * 0.7);
+    changeZone(name, () => ({ size: Math.min(most, Math.max(LEAST_SIZE, size)) }));
+  };
+  const zoneProps = (name: ZoneName) => ({
+    zone: layout[name],
+    space,
+    shown: layout[name].open,
+    notify: setNotice,
+    open,
+    ask,
+    onChange: (panes: Zone["panes"]) => changeZone(name, () => ({ panes })),
+    onOpened: (done: Zone["queue"]) => changeZone(name, ({ queue }) => ({ queue: queue.filter((pane) => !done.includes(pane)) })),
+    onEmpty: () => changeZone(name, () => ({ open: false })),
+  });
 
   return (
     <>
@@ -134,21 +133,14 @@ export function App() {
             기록 복사
           </button>
         )}
-        <InboxMenu onOpen={({ open }) => reveal(open.kind, open.params)} />
-        <AddMenu
-          layout={layout}
-          onOpen={(kind, params) => workbench.current?.open(kind, params)}
-          notify={setNotice}
-        />
+        <button aria-pressed={layout.work.open} onClick={() => changeZone("work", ({ open }) => ({ open: !open }))}>
+          작업면
+        </button>
+        <button aria-pressed={layout.feedback} onClick={() => setFeedback(!layout.feedback)}>
+          피드백 {waiting > 0 && <span className="count">{waiting}</span>}
+        </button>
         <button aria-label="환경설정" title="환경설정 (⌘,)" onClick={() => setSettingsOpen(true)}>
           <SettingsIcon />
-        </button>
-        <button
-          aria-label="오른쪽 패널"
-          title="오른쪽 패널"
-          onClick={() => workbench.current?.toggleSide()}
-        >
-          <SidePanelIcon />
         </button>
       </header>
       {notice && (
@@ -160,32 +152,71 @@ export function App() {
         </div>
       )}
       <main>
-        <Sidebar
-          layout={layout}
-          onSelect={(id) => setLayout({ ...layout, active: id })}
-          onAdd={addProfile}
-          onRename={(id, name) => changeProfile(id, { name })}
-          onRemove={(id) =>
-            removeProfile(layout.profiles.find((profile) => profile.id === id)!)
-          }
+        <WorkMenu
+          secretary={chat.secretary}
+          work={work}
+          items={workItems({ ...work, tasks: chat.tasks, agents: inbox.items })}
+          onOpen={open}
+          onSecretary={() => {
+            setLarge(false);
+            document.querySelector<HTMLElement>(".composer textarea")?.focus();
+          }}
+          notify={setNotice}
         />
-        <div className="workbench">
-          <WorkbenchView
-            key={active.id}
-            space={space}
-            profile={active}
+        <div className={layout.work.open && large ? "stage large" : "stage"}>
+          <Chat
+            waiting={waiting}
+            failed={failedRuns(inbox.items, inbox.seen, work.missions)}
+            onOpen={open}
+            onFeedback={() => setFeedback(true)}
             notify={setNotice}
-            reveal={reveal}
-            onChange={(panes) => changeProfile(active.id, { panes })}
-            onReady={(ready) => {
-              workbench.current = ready;
-              pending.current?.();
-              pending.current = null;
-            }}
           />
+          {layout.feedback && (
+            <FeedbackPanel questions={questions} tasks={reviews} onOpen={open} onClose={() => setFeedback(false)} />
+          )}
+          {layout.work.open && (
+            <section className="drawer" aria-label="작업면" style={{ height: layout.work.size }}>
+              {!large && <Resizer label="작업면 높이" size={layout.work.size} onResize={resize("work")} />}
+              <div className="zone-bar">
+                <strong>작업면</strong>
+                <span className="spacer" />
+                <button title={large ? "원래 크기로" : "크게 보기"} aria-label={large ? "원래 크기로" : "크게 보기"} onClick={() => setLarge(!large)}>
+                  {large ? <ShrinkIcon /> : <ExpandIcon />}
+                </button>
+                <button title="작업면 닫기" aria-label="작업면 닫기" onClick={() => changeZone("work", () => ({ open: false }))}>
+                  <CloseIcon />
+                </button>
+              </div>
+              <div className="workbench">
+                {panesOf(layout.work).length === 0 && (
+                  <p className="empty">왼쪽 작업 목록에서 작업을 고르거나, + 단추로 새로 여세요.</p>
+                )}
+                <WorkbenchView {...zoneProps("work")} splits={false} />
+              </div>
+            </section>
+          )}
         </div>
       </main>
-      <StatusBar accounts={accounts} onOpenSettings={() => setSettingsOpen(true)} />
+      <TerminalPanel
+        open={layout.terminal.open}
+        size={layout.terminal.size}
+        waiting={questions.filter((item) => item.open.kind === "terminal").length}
+        unread={unread.size > 0}
+        onToggle={toggleTerminal}
+        onResize={resize("terminal")}
+      >
+        {(layout.terminal.open || panesOf(layout.terminal).length > 0) && (
+          <WorkbenchView {...zoneProps("terminal")} splits />
+        )}
+      </TerminalPanel>
+      <StatusBar
+        space={space}
+        secretary={chat.secretary}
+        waiting={waiting}
+        accounts={accounts}
+        onFeedback={() => setFeedback(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
       {settingsOpen && (
         <Settings
           space={space}
@@ -199,6 +230,53 @@ export function App() {
           onClose={() => setSettingsOpen(false)}
         />
       )}
+      {closing && (
+        <CloseDialog
+          question={closing.question}
+          notify={setNotice}
+          onAnswer={(close) => {
+            setClosing(undefined);
+            closing.answer(close);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+interface TerminalPanelProps {
+  open: boolean;
+  size: number;
+  /** How many agents in terminals wait for an answer. */
+  waiting: number;
+  unread: boolean;
+  onToggle(): void;
+  onResize(size: number): void;
+  children: React.ReactNode;
+}
+
+/** Stays folded until the user opens it. Its terminals keep their size then, so nothing in them is redrawn. */
+function TerminalPanel({ open, size, waiting, unread, onToggle, onResize, children }: TerminalPanelProps) {
+  return (
+    <section className="terminal-panel" aria-label="터미널">
+      {open && <Resizer label="터미널 높이" size={size} onResize={onResize} />}
+      <button className="zone-bar" aria-expanded={open} title="터미널 열고 접기 (⌘J)" onClick={onToggle}>
+        <SessionIcon />
+        <strong>터미널</strong>
+        {waiting > 0 && (
+          <span className="state" data-state="feedback">
+            <StateMark state="feedback" /> 피드백 대기 {waiting}
+          </span>
+        )}
+        {!open && unread && <span>새 출력</span>}
+        <span className="spacer" />
+        <ChevronIcon />
+      </button>
+      <div className="terminal-fold" data-open={open} inert={!open}>
+        <div className="workbench" style={{ height: `min(${size}px, 60vh)` }}>
+          {children}
+        </div>
+      </div>
+    </section>
   );
 }

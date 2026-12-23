@@ -347,4 +347,4 @@ function formatTime(ts: string): string {
   });
 }
 
-export default definePane<Params>({ title: "Slack", area: "side", component: SlackPane });
+export default definePane<Params>({ title: "Slack", component: SlackPane });

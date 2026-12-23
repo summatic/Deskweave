@@ -1,30 +1,15 @@
-//! The profiles of a space and the pane layout of each, saved as `layout.json` in its folder.
+//! What a space's window shows, saved as `layout.json` in its folder. Only src/layout.ts knows the shape.
 
 use std::fs;
 use std::io;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const FILE: &str = "layout.json";
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
-pub struct Layout {
-    pub active: String,
-    pub profiles: Vec<Profile>,
-}
-
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
-pub struct Profile {
-    pub id: String,
-    pub name: String,
-    /// dockview's own format. `null` until the profile is first shown.
-    pub panes: Value,
-}
-
 /// Returns `None` before the first save. A file that cannot be read is renamed, not overwritten.
-pub fn load(root: &Path) -> Result<Option<Layout>, String> {
+pub fn load(root: &Path) -> Result<Option<Value>, String> {
     let path = root.join(FILE);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
@@ -45,7 +30,7 @@ pub fn load(root: &Path) -> Result<Option<Layout>, String> {
 }
 
 /// Writes a new file and renames it, so that a crash cannot leave half a layout.
-pub fn save(root: &Path, layout: &Layout) -> Result<(), String> {
+pub fn save(root: &Path, layout: &Value) -> Result<(), String> {
     let write = || {
         fs::create_dir_all(root)?;
         let next = root.join("layout.next.json");
@@ -64,14 +49,7 @@ mod tests {
     fn a_layout_comes_back_and_a_broken_one_is_kept_aside() {
         let root = std::env::temp_dir().join(format!("dw-layout-{}", std::process::id()));
         assert_eq!(load(&root).unwrap(), None);
-        let layout = Layout {
-            active: "a".into(),
-            profiles: vec![Profile {
-                id: "a".into(),
-                name: "앱".into(),
-                panes: json!({"grid": {}}),
-            }],
-        };
+        let layout = json!({"version": 2, "work": {"panes": {"grid": {}}}});
         save(&root, &layout).unwrap();
         assert_eq!(load(&root).unwrap(), Some(layout));
 
