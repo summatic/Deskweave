@@ -183,6 +183,8 @@ pub struct TaskView {
     pub id: String,
     pub title: String,
     pub instruction: String,
+    /// The original project.
+    pub folder: Option<String>,
     pub state: TaskState,
     pub stage: Option<Stage>,
     pub error: Option<String>,
@@ -245,6 +247,7 @@ impl Task {
             id: self.id.clone(),
             title: self.order.title.clone(),
             instruction: self.order.instruction.clone(),
+            folder: self.order.folder.clone(),
             state: self.state,
             stage: self.stage,
             error: self.error.clone(),

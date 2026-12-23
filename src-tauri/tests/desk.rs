@@ -243,6 +243,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let task = ended(&desk, &id);
     assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
     assert_eq!(task.instruction, "맡겨: 원문 그대로");
+    assert_eq!(task.folder.as_deref(), repo.to_str());
     let result = task.result.unwrap();
     assert_eq!(result.status, Status::NeedsFeedback);
     assert_eq!(result.verification[0].result, "after\n");
