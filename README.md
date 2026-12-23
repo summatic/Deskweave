@@ -7,6 +7,7 @@
 - 창 두 개(개인, 회사)와 각 창의 터미널. 터미널은 [Herdr](https://github.com/herdrdev/herdr)가 실행하므로 앱을 꺼도 계속됩니다.
 - WebKit에서 한글이 자모로 깨지는 [xterm.js 문제](https://github.com/xtermjs/xterm.js/issues/6284)의 보정.
 - 창마다 다른 Claude Code·Codex 계정과 second brain 폴더.
+- 자기 창의 second brain을 원문과 렌더링한 모습으로 보는 창, 에이전트가 만든 HTML과 Markdown을 보는 Artifacts 창.
 - 한 창에서 실행한 프로그램이 다른 창의 폴더를 열지 못하게 하는 차단(macOS `sandbox-exec`). 홈 폴더에서는 자기 창의 폴더와 캐시 같은 일부 폴더만 바꿀 수 있습니다.
 
 각 창의 파일은 `~/Deskweave/personal`과 `~/Deskweave/work`에 있습니다. 기존 `~/.claude`와 `~/.codex` 로그인은 쓰거나 바꾸지 않습니다. 작업할 프로젝트도 각 창의 폴더 안에 두어야 수정할 수 있습니다.
@@ -21,6 +22,19 @@ npm install
 npm run tauri build
 open src-tauri/target/release/bundle/macos/Deskweave.app
 ```
+
+## 문서 창
+
+| 창 | 보여 주는 폴더 | 파일 |
+|---|---|---|
+| Second brain | `~/Deskweave/<personal 또는 work>/second-brain` | Markdown |
+| Artifacts | `~/Deskweave/<personal 또는 work>/artifacts` | HTML, Markdown |
+
+폴더가 바뀌면 몇 초 안에 화면도 바뀝니다. 이름이 `.`으로 시작하는 파일과 폴더, `node_modules`, 심볼릭 링크는 보여 주지 않습니다. 다른 창의 폴더를 가리키는 링크로 차단을 우회하지 못하게 하기 위해서입니다.
+
+앱은 Claude Code와 Codex가 결과물을 Artifacts 폴더에 저장하도록 창마다 안내 파일(`accounts/claude/CLAUDE.md`, `accounts/codex/AGENTS.md`)을 만듭니다. 이미 있는 파일은 바꾸지 않습니다. 이 버전을 쓰기 전부터 켜져 있던 터미널에는 새 폴더 주소가 없으므로 [정리](#정리)의 명령으로 끝내고 다시 여세요.
+
+에이전트가 만든 HTML은 스크립트를 실행할 수 있지만, 앱의 명령, second brain, 인터넷에는 접근하지 못합니다. 그래서 CDN이나 웹 글꼴을 쓰는 HTML은 제대로 보이지 않습니다.
 
 ## Mac에서 확인할 것
 
@@ -80,6 +94,7 @@ herdr session stop deskweave-work
 - 차단은 실수를 막는 장치입니다. 두 창은 같은 macOS 사용자로 실행되므로, 일부러 우회하려는 프로그램까지 막지는 못합니다.
 - 읽기를 막는 대상은 다른 창의 `~/Deskweave` 폴더뿐입니다. 홈 폴더의 나머지는 두 창에서 모두 읽을 수 있습니다.
 - macOS는 샌드박스 안에서 샌드박스를 또 켜지 못합니다. 그래서 이 앱 안에서는 Codex 자체 샌드박스를 끄고 창 전체의 차단에 맡깁니다. Codex 샌드박스가 기본으로 막던 네트워크 접속은 막지 않습니다. Claude Code의 `/sandbox`와 Antigravity의 `--sandbox`도 켜지 마세요.
+- Antigravity에는 Artifacts 폴더를 자동으로 안내하지 않습니다. 설정이 두 창에 공통이기 때문입니다. `$DESKWEAVE_ARTIFACTS`에 저장하라고 직접 말해 주세요.
 - Antigravity는 로그인과 설정을 Mac 한 대에 하나만 저장하므로 두 창이 같은 계정을 씁니다.
 - 터미널 안의 프로그램에 마우스 클릭은 전달하지 않습니다.
 
@@ -88,7 +103,8 @@ herdr session stop deskweave-work
 ```sh
 npm test
 cd src-tauri && cargo test
+cargo run --features tauri/custom-protocol --example artifact_isolation
 npm run tauri dev
 ```
 
-`cargo test`에는 `herdr`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.
+`artifact_isolation`은 `npm run build` 다음에 실행합니다. 악의적인 HTML을 실제 웹뷰에서 열어 앱의 명령이나 네트워크에 닿는지 확인합니다. `cargo test`에는 `herdr`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.
