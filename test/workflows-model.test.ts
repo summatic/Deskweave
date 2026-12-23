@@ -37,9 +37,9 @@ test("a new node follows the chosen one and does not cover another", () => {
   const second = addNode([first], first);
   const third = addNode([first, second], first);
   assert.deepEqual(second.after, ["a"]);
-  assert.ok(second.x > first.x);
-  assert.equal(third.x, second.x);
-  assert.ok(third.y > second.y);
+  assert.ok(second.y > first.y);
+  assert.equal(third.y, second.y);
+  assert.ok(third.x > second.x);
 });
 
 test("templates connect to earlier nodes only", () => {

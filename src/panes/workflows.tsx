@@ -260,7 +260,7 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
                     {draft ? "저장" : "저장됨"}
                   </button>
                   <button onClick={remove}>워크플로우 삭제</button>
-                  <span className="flow-hint">노드의 오른쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
+                  <span className="flow-hint">노드의 아래쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
                 </div>
                 <div className="flow-canvas">
                   <Graph

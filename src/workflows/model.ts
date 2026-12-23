@@ -130,10 +130,10 @@ export function removeNodes(nodes: FlowNode[], ids: string[]): FlowNode[] {
     .map((node) => ({ ...node, after: node.after.filter((id) => !ids.includes(id)) }));
 }
 
-/** To the right of the node it follows, below what is already there. */
+/** Below the node it follows, to the right of what is already there. */
 export function addNode(nodes: FlowNode[], after: FlowNode | undefined): FlowNode {
-  const x = after ? after.x + COLUMN : 0;
-  const below = nodes.filter((node) => Math.abs(node.x - x) < COLUMN / 2).map((node) => node.y + ROW);
+  const y = after ? after.y + ROW : 0;
+  const beside = nodes.filter((node) => Math.abs(node.y - y) < ROW / 2).map((node) => node.x + COLUMN);
   return {
     id: newId(),
     name: `노드 ${nodes.length + 1}`,
@@ -142,12 +142,12 @@ export function addNode(nodes: FlowNode[], after: FlowNode | undefined): FlowNod
     worker: { by: "level", level: "med" },
     after: after ? [after.id] : [],
     check: "",
-    x,
-    y: Math.max(after?.y ?? 0, ...below),
+    x: Math.max(after?.x ?? 0, ...beside),
+    y,
   };
 }
 
-const COLUMN = 250;
+const COLUMN = 210;
 const ROW = 120;
 
 export type Phase = "doing" | "waiting" | "asking" | "done" | "failed";
@@ -233,8 +233,8 @@ export const TEMPLATES: { name: string; about: string; make(): Workflow }[] = [
           mode: "ask",
           level: "high",
           after: [],
-          x: 0,
-          y: ROW / 2,
+          x: COLUMN / 2,
+          y: 0,
           prompt:
             "당신은 리드입니다. 전체 요청과 폴더를 살펴보고 일을 작업자 1과 작업자 2의 몫으로 나누세요. 두 몫은 서로 다른 파일을 다루게 하고, 몫마다 할 일, 건드릴 파일, 끝났다고 볼 기준을 적으세요. 직접 고치지는 마세요.",
         },
@@ -244,8 +244,8 @@ export const TEMPLATES: { name: string; about: string; make(): Workflow }[] = [
             mode: "change",
             level: "med",
             after: [0],
-            x: COLUMN,
-            y: (number - 1) * ROW,
+            x: (number - 1) * COLUMN,
+            y: ROW,
             prompt: `당신은 작업자 ${number}입니다. 리드가 나눈 일에서 작업자 ${number}의 몫만 하세요. 다른 작업자의 파일은 건드리지 마세요. 끝나면 바꾼 것과 끝났다고 보는 근거를 짧게 보고하세요.`,
           }),
         ),
@@ -254,8 +254,8 @@ export const TEMPLATES: { name: string; about: string; make(): Workflow }[] = [
           mode: "ask",
           level: "high",
           after: [0, 1, 2],
-          x: COLUMN * 2,
-          y: ROW / 2,
+          x: COLUMN / 2,
+          y: ROW * 2,
           prompt:
             "당신은 리드입니다. 작업자들의 보고를 그대로 믿지 말고 바뀐 파일을 직접 읽어, 나눌 때 정한 기준을 모두 채웠는지 확인하세요. 채운 것, 빠진 것, 다음에 할 일을 정리하세요.",
         },
@@ -267,8 +267,8 @@ export const TEMPLATES: { name: string; about: string; make(): Workflow }[] = [
     make: () =>
       template("만들고 검토", [
         { name: "계획", mode: "ask", level: "high", after: [], x: 0, y: 0, prompt: "전체 요청을 이루려면 무엇을 어떻게 바꿔야 하는지 코드를 읽고 계획을 세우세요. 바꿀 파일과 확인 방법을 적으세요." },
-        { name: "구현", mode: "change", level: "med", after: [0], x: COLUMN, y: 0, prompt: "계획대로 구현하고, 할 수 있는 확인을 직접 해 보세요. 바꾼 것과 확인한 결과를 보고하세요." },
-        { name: "검토", mode: "ask", level: "high", after: [0, 1], x: COLUMN * 2, y: 0, prompt: "바뀐 코드를 직접 읽고 계획과 맞는지, 버그나 빠진 경우가 없는지 검토하세요. 문제는 심각한 순서로 파일과 줄을 짚어 적으세요." },
+        { name: "구현", mode: "change", level: "med", after: [0], x: COLUMN / 2, y: ROW, prompt: "계획대로 구현하고, 할 수 있는 확인을 직접 해 보세요. 바꾼 것과 확인한 결과를 보고하세요." },
+        { name: "검토", mode: "ask", level: "high", after: [0, 1], x: 0, y: ROW * 2, prompt: "바뀐 코드를 직접 읽고 계획과 맞는지, 버그나 빠진 경우가 없는지 검토하세요. 문제는 심각한 순서로 파일과 줄을 짚어 적으세요." },
       ]),
   },
   {
@@ -276,11 +276,11 @@ export const TEMPLATES: { name: string; about: string; make(): Workflow }[] = [
     about: "두 갈래로 조사한 뒤 하나로 정리합니다",
     make: () =>
       template("나눠서 조사", [
-        { name: "질문 나누기", mode: "ask", level: "med", after: [], x: 0, y: ROW / 2, prompt: "전체 요청에 답하려면 알아야 할 것을 겹치지 않는 두 갈래, A와 B로 나누고 갈래마다 확인할 질문을 적으세요." },
+        { name: "질문 나누기", mode: "ask", level: "med", after: [], x: COLUMN / 2, y: 0, prompt: "전체 요청에 답하려면 알아야 할 것을 겹치지 않는 두 갈래, A와 B로 나누고 갈래마다 확인할 질문을 적으세요." },
         ...["A", "B"].map(
-          (branch, index): Draft => ({ name: `조사 ${branch}`, mode: "ask", level: "easy", after: [0], x: COLUMN, y: index * ROW, prompt: `갈래 ${branch}의 질문만 폴더의 파일을 읽고 조사하세요. 답마다 근거가 되는 파일을 적고, 확인하지 못한 것은 못 했다고 적으세요.` }),
+          (branch, index): Draft => ({ name: `조사 ${branch}`, mode: "ask", level: "easy", after: [0], x: index * COLUMN, y: ROW, prompt: `갈래 ${branch}의 질문만 폴더의 파일을 읽고 조사하세요. 답마다 근거가 되는 파일을 적고, 확인하지 못한 것은 못 했다고 적으세요.` }),
         ),
-        { name: "정리", mode: "ask", level: "high", after: [1, 2], x: COLUMN * 2, y: ROW / 2, prompt: "두 조사 결과를 맞춰 보고 전체 요청에 대한 답을 하나로 정리하세요. 서로 어긋나는 내용은 직접 확인하세요." },
+        { name: "정리", mode: "ask", level: "high", after: [1, 2], x: COLUMN / 2, y: ROW * 2, prompt: "두 조사 결과를 맞춰 보고 전체 요청에 대한 답을 하나로 정리하세요. 서로 어긋나는 내용은 직접 확인하세요." },
       ]),
   },
 ];

@@ -37,11 +37,11 @@ interface GraphProps {
 function CardNode({ data, isConnectable }: NodeProps<Card>) {
   return (
     <div className="flow-node" data-phase={data.phase}>
-      <Handle type="target" position={Position.Left} isConnectable={isConnectable} />
+      <Handle type="target" position={Position.Top} isConnectable={isConnectable} />
       <strong>{data.name}</strong>
       <span>{data.who}</span>
       {data.phase && <span className="flow-phase">{PHASE_NAMES[data.phase]}</span>}
-      <Handle type="source" position={Position.Right} isConnectable={isConnectable} />
+      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} />
     </div>
   );
 }
