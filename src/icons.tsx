@@ -11,6 +11,7 @@ export const PlusIcon = () => <Icon path="M8 3v10M3 8h10" />;
 export const SplitRightIcon = () => <Icon path="M2.5 3.5h11v9h-11zM8 3.5v9" />;
 export const SplitBelowIcon = () => <Icon path="M2.5 3.5h11v9h-11zM2.5 8h11" />;
 export const SidePanelIcon = () => <Icon path="M2.5 3.5h11v9h-11zM10 3.5v9" />;
+export const InboxIcon = () => <Icon path="M2.5 9.5 4.5 3.5h7l2 6v3h-11zM2.5 9.5h3l1 1.5h3l1-1.5h3" />;
 export const SettingsIcon = () => (
   <Icon path="M2.5 5h6M12.5 5h1M10.5 3v4M2.5 11h1M7.5 11h6M5.5 9v4" />
 );

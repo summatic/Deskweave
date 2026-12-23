@@ -1,10 +1,12 @@
 pub mod accounts;
+pub mod attention;
 pub mod documents;
 pub mod github;
 pub mod guard;
 pub mod herdr;
 pub mod layout;
 pub mod links;
+mod notify;
 pub mod secrets;
 pub mod slack;
 pub mod space;
@@ -265,6 +267,7 @@ pub fn run() {
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .manage(Views::default())
         .manage(slack::Connections::default())
+        .manage(attention::Attention::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
             load_layout,
@@ -276,6 +279,7 @@ pub fn run() {
             list_terminals,
             read_history,
             account_status,
+            attention::attention,
             list_documents,
             read_document,
             sync::sync_status,
@@ -312,6 +316,7 @@ pub fn run() {
                     .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
                 window.build()?;
             }
+            attention::start(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {

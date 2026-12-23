@@ -10,7 +10,7 @@ import {
 } from "dockview-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { PlusIcon, SplitBelowIcon, SplitRightIcon } from "./icons.tsx";
-import { newId, type PaneState, type Profile } from "./layout.ts";
+import { newId, type PaneState, type Profile, shows } from "./layout.ts";
 import type { SpaceInfo } from "./pane.ts";
 import { PANES } from "./registry.ts";
 
@@ -19,6 +19,8 @@ const SIDE_WIDTH = 380;
 
 export interface Workbench {
   open(kind: string, params?: object): void;
+  /** Goes to the pane that already shows this, or opens one. */
+  reveal(kind: string, params: object): void;
   toggleSide(): void;
 }
 
@@ -26,11 +28,13 @@ interface WorkbenchProps {
   space: SpaceInfo;
   profile: Profile;
   notify(message: string): void;
+  /** Like the workbench's own, but in any profile. */
+  reveal(kind: string, params: object): void;
   onChange(panes: SerializedDockview): void;
   onReady(workbench: Workbench): void;
 }
 
-const Services = createContext<Pick<WorkbenchProps, "space" | "notify"> | null>(null);
+const Services = createContext<Pick<WorkbenchProps, "space" | "notify" | "reveal"> | null>(null);
 
 function isSide(group: DockviewGroupPanel): boolean {
   return group.api.location.type === "edge";
@@ -52,6 +56,13 @@ function openPane(api: DockviewApi, kind: string, params: object = {}, group?: D
   if (target === SIDE) api.getEdgeGroup("right")?.expand();
 }
 
+function revealPane(api: DockviewApi, kind: string, params: object) {
+  const panel = api.panels.find((panel) => shows(panel.params as PaneState, kind, params));
+  if (!panel) return openPane(api, kind, params);
+  if (isSide(panel.group)) panel.group.api.expand();
+  panel.api.setActive();
+}
+
 function addSide(api: DockviewApi) {
   if (api.getEdgeGroup("right")) return;
   api.addEdgeGroup("right", { id: SIDE, initialSize: SIDE_WIDTH, minimumSize: 200 });
@@ -70,7 +81,7 @@ function isShown({ api, group }: IDockviewPanel): boolean {
 }
 
 function PaneHost({ api, containerApi, params: state }: IDockviewPanelProps<PaneState>) {
-  const { space, notify } = useContext(Services)!;
+  const { space, notify, reveal } = useContext(Services)!;
   const [params, setParams] = useState(state.params);
   const [visible, setVisible] = useState(true);
   const [active, setActive] = useState(api.isActive);
@@ -113,6 +124,7 @@ function PaneHost({ api, containerApi, params: state }: IDockviewPanelProps<Pane
       active={active}
       params={params}
       notify={notify}
+      reveal={reveal}
       {...actions}
     />
   );
@@ -146,7 +158,7 @@ const components = { pane: PaneHost };
 const Empty = () => <p className="empty">위쪽 '창 추가'에서 터미널이나 다른 창을 여세요.</p>;
 
 /** The panes of one profile. Mount it with the profile's ID as its key. */
-export function WorkbenchView({ space, profile, notify, onChange, onReady }: WorkbenchProps) {
+export function WorkbenchView({ space, profile, notify, reveal, onChange, onReady }: WorkbenchProps) {
   const [api, setApi] = useState<DockviewApi>();
 
   // An effect and not dockview's onReady, so that listeners are gone before dockview is taken down.
@@ -179,6 +191,7 @@ export function WorkbenchView({ space, profile, notify, onChange, onReady }: Wor
     ];
     onReady({
       open: (kind, params) => openPane(api, kind, params),
+      reveal: (kind, params) => revealPane(api, kind, params),
       toggleSide: () => {
         const side = api.getEdgeGroup("right");
         if (side?.isCollapsed()) side.expand();
@@ -189,7 +202,7 @@ export function WorkbenchView({ space, profile, notify, onChange, onReady }: Wor
   }, [api]);
 
   return (
-    <Services value={{ space, notify }}>
+    <Services value={{ space, notify, reveal }}>
       <DockviewReact
         theme={themeDark}
         components={components}
