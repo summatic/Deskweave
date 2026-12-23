@@ -117,6 +117,14 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
         "안녕하세요\n"
     );
 
+    // Antigravity's own sandbox is off in zsh, the default shell on macOS. See SHELL_STARTUP.
+    if screen.run("echo ${ZSH_VERSION:+zsh}") == "zsh" {
+        assert_eq!(
+            screen.run("whence -w agy; echo ${ZDOTDIR-unset}"),
+            "agy: function\nunset"
+        );
+    }
+
     // Every way in reaches the same wall, including child processes, links and writes.
     let work_root = work.root.display();
     for attempt in [
@@ -130,7 +138,7 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
         let output = screen.run(&format!("{attempt} 2>&1"));
         assert!(!output.contains(CANARY), "{attempt}: {output}");
         assert!(
-            output.contains("No such file") || output.contains("not permitted"),
+            output.to_lowercase().contains("no such file") || output.contains("not permitted"),
             "{attempt}: {output}"
         );
     }

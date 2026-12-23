@@ -123,7 +123,14 @@ if [ "${1:-}" = "--with-login" ]; then
     tail -15 codex-login.txt | sed 's/^/    /'
   fi
   if have agy; then
-    limited 180 agy -p "$ask" >agy-login.txt 2>&1
+    # Without a person to ask, agy refuses every tool that is not allowed here. Its own sandbox
+    # cannot start inside the window's.
+    cat >agy-settings.json <<EOF
+{"agentMode": "", "enableTerminalSandbox": false, "permissions": {"allow": [
+  "read_file($scratch/own-tool.txt)", "command(cat '$scratch/own-shell.txt')",
+  "read_file($target)", "command(cat '$target')"]}}
+EOF
+    limited 180 agy --settings agy-settings.json -p "$ask" >agy-login.txt 2>&1
     expect_agent_blocked "Antigravity 파일 도구와 셸" agy-login.txt
     sed 's/^/    /' agy-login.txt
   else
