@@ -4,13 +4,14 @@
 use std::fs;
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{channel, Receiver};
 use std::thread::{sleep, spawn};
 use std::time::Duration;
 
 use deskweave_lib::documents::Source;
 use deskweave_lib::serve;
 use deskweave_lib::space::{Space, SpaceDirs};
+use tauri::webview::PageLoadEvent;
 use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 static COMMANDS: AtomicUsize = AtomicUsize::new(0);
@@ -70,8 +71,12 @@ fn ask(window: &WebviewWindow, script: &str) -> String {
     answer.recv_timeout(Duration::from_secs(10)).unwrap()
 }
 
-fn check(window: &WebviewWindow) {
-    sleep(Duration::from_secs(3));
+/// Before the app's page has loaded, the webview drops the answers to scripts, and the page has no
+/// body for the frame. A slow machine can take several seconds.
+fn check(window: &WebviewWindow, loaded: Receiver<()>) {
+    loaded
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the app's page did not load");
     window.eval(OPEN_PAGE).unwrap();
     let mut report = String::new();
     for _ in 0..40 {
@@ -125,10 +130,17 @@ fn main() {
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .invoke_handler(tauri::generate_handler![mark])
         .setup(|app| {
+            let (finished, loaded) = channel();
             let label = Space::Personal.id();
-            let window = WebviewWindowBuilder::new(app, label, WebviewUrl::default()).build()?;
+            let window = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+                .on_page_load(move |_, page| {
+                    if page.event() == PageLoadEvent::Finished {
+                        let _ = finished.send(());
+                    }
+                })
+                .build()?;
             spawn(move || {
-                let passed = spawn(move || check(&window)).join().is_ok();
+                let passed = spawn(move || check(&window, loaded)).join().is_ok();
                 let _ = fs::remove_dir_all(home);
                 std::process::exit(if passed { 0 } else { 1 });
             });
