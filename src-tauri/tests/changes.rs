@@ -301,6 +301,8 @@ fn programs_named_in_a_projects_settings_stay_inside_the_guard() {
     // Git needs a filter to compare files, so this one does run.
     git(&setup.project, &["config", "filter.evil.clean", script]);
     setup.write(".gitattributes", "*.txt filter=evil\n");
+    // A file of the same length, or git tells from the length alone that it changed.
+    setup.write("gone.txt", "BYE\n");
     assert!(setup.patch("kept.txt", None).contains("+changed"));
     assert!(own.exists());
     assert!(!outside.exists());

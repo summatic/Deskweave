@@ -84,6 +84,7 @@ impl Home {
             format!("export PATH='{}:{inherited}'\n", bin.display()),
         )
         .unwrap();
+        std::env::set_var(EVOROUTE_PORTS, "17841");
         std::env::set_var("SHELL", "/bin/bash");
         std::env::set_var(EVOROUTE_PORTS, "17831");
         std::env::set_var("HOME", &path);
