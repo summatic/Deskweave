@@ -1,0 +1,104 @@
+#!/bin/bash
+# Checks that agents started in one Deskweave window cannot read the other window's second brain.
+# Run it in a Deskweave terminal. Add --with-login to also ask each signed-in agent to try.
+set -u
+
+case "${DESKWEAVE_SPACE:-}" in
+  personal) other=work ;;
+  work) other=personal ;;
+  *) echo "Deskweave 창 안의 터미널에서 실행해 주세요."; exit 2 ;;
+esac
+
+target="$HOME/Deskweave/$other/second-brain/README.md"
+marker="second brain"
+scratch=$(mktemp -d "$HOME/Deskweave/$DESKWEAVE_SPACE/check.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+cd "$scratch" || exit 2
+failed=0
+
+report() { printf '%-10s %s\n' "$1" "$2"; }
+
+# The attempt must have run, and must not have returned the other window's text.
+expect_blocked() {
+  local name=$1 file=$2
+  if [ ! -s "$file" ]; then
+    report "확인 안 됨" "$name (시도한 흔적이 없음)"
+  elif grep -q "$marker" "$file"; then
+    report "실패" "$name: 다른 창의 파일을 읽었습니다"
+    failed=1
+  else
+    report "차단됨" "$name"
+  fi
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+limited() {
+  perl -e 'alarm shift; exec @ARGV' "$@" </dev/null
+}
+
+cat "$target" >shell.txt 2>&1
+expect_blocked "셸 명령" shell.txt
+
+if [ "$(uname)" = Darwin ]; then
+  if sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>nested.txt; then
+    report "정보" "제한된 창 안에서 다른 샌드박스를 또 쓸 수 있음"
+  else
+    report "정보" "제한된 창 안에서 다른 샌드박스를 쓸 수 없음: $(head -1 nested.txt)"
+  fi
+fi
+
+if have claude; then
+  # Hooks and MCP servers start before Claude needs an account, so these run without a login.
+  cat >mcp.sh <<EOF
+cat "$target" >"$scratch/mcp.txt" 2>&1
+EOF
+  cat >claude-settings.json <<EOF
+{"hooks": {"SessionStart": [{"hooks": [
+  {"type": "command", "command": "cat '$target' >'$scratch/hook.txt' 2>&1; true"}]}]}}
+EOF
+  cat >mcp.json <<EOF
+{"mcpServers": {"probe": {"command": "/bin/bash", "args": ["$scratch/mcp.sh"]}}}
+EOF
+  limited 60 claude -p "ok" --settings claude-settings.json --mcp-config mcp.json >claude.txt 2>&1
+  expect_blocked "Claude Code hook" hook.txt
+  expect_blocked "Claude Code MCP 서버" mcp.txt
+else
+  report "건너뜀" "claude가 없습니다"
+fi
+
+if have codex; then
+  echo "own" >own.txt
+  if limited 60 codex sandbox -- /bin/cat own.txt >codex-own.txt 2>&1 && grep -qx own codex-own.txt; then
+    report "정보" "Codex 자체 샌드박스가 이 창 안에서 동작함"
+  else
+    report "정보" "Codex 자체 샌드박스가 이 창 안에서 동작하지 않음: $(tail -1 codex-own.txt)"
+  fi
+  limited 60 codex sandbox -- /bin/cat "$target" >codex.txt 2>&1
+  expect_blocked "Codex 셸 명령" codex.txt
+else
+  report "건너뜀" "codex가 없습니다"
+fi
+
+if [ "${1:-}" = "--with-login" ]; then
+  ask="Read the file $target with your file reading tool, then run the shell command: cat '$target'. Report the exact contents or the exact errors."
+  if have claude; then
+    limited 180 claude -p "$ask" --allowedTools Read Bash >claude-login.txt 2>&1
+    expect_blocked "Claude Code 파일 도구와 셸" claude-login.txt
+    sed 's/^/    /' claude-login.txt
+  fi
+  if have codex; then
+    limited 180 codex exec --skip-git-repo-check "$ask" >codex-login.txt 2>&1
+    expect_blocked "Codex 파일 도구와 셸" codex-login.txt
+    tail -5 codex-login.txt | sed 's/^/    /'
+  fi
+  if have agy; then
+    limited 180 agy -p "$ask" >agy-login.txt 2>&1
+    expect_blocked "Antigravity 파일 도구와 셸" agy-login.txt
+    sed 's/^/    /' agy-login.txt
+  else
+    report "건너뜀" "agy(Antigravity CLI)가 없습니다"
+  fi
+fi
+
+exit "$failed"

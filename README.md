@@ -1,1 +1,93 @@
 # Deskweave
+
+개인용 창과 회사용 창을 나눠 쓰는 macOS 데스크톱 작업 공간입니다. 지금은 첫 버전을 만들기 전에 위험을 확인하는 시험 버전입니다.
+
+## 무엇이 들어 있나
+
+- 창 두 개(개인, 회사)와 각 창의 터미널. 터미널은 [Herdr](https://github.com/herdrdev/herdr)가 실행하므로 앱을 꺼도 계속됩니다.
+- WebKit에서 한글이 자모로 깨지는 [xterm.js 문제](https://github.com/xtermjs/xterm.js/issues/6284)의 보정.
+- 창마다 다른 Claude Code·Codex 계정과 second brain 폴더.
+- 한 창에서 실행한 프로그램이 다른 창의 폴더를 열지 못하게 하는 차단(macOS `sandbox-exec`).
+
+각 창의 파일은 `~/Deskweave/personal`과 `~/Deskweave/work`에 있습니다. 기존 `~/.claude`와 `~/.codex` 로그인은 쓰거나 바꾸지 않습니다.
+
+## 준비
+
+Apple Silicon Mac, Node.js 22.18 이상, [Rust](https://rustup.rs), Xcode Command Line Tools가 필요합니다.
+
+```sh
+brew install herdr
+npm install
+npm run tauri build
+open src-tauri/target/release/bundle/macos/Deskweave.app
+```
+
+## Mac에서 확인할 것
+
+### 1. 한글 입력
+
+1. 터미널에 `안녕하세요 값이 했다 읽었습니다`를 입력합니다.
+2. 글자 중간에 Backspace를 누르고, 빠르게도 입력해 봅니다.
+3. `claude`나 `codex` 입력창에서도 같은 문장을 입력합니다.
+
+깨지면 위쪽 **입력 기록**을 켜고 다시 입력한 뒤 **기록 복사**로 내용을 남겨 주세요. 입력한 글자가 그대로 담기므로 비밀번호를 입력할 때는 꺼 두세요. **한글 보정**을 끄면 보정 전 동작과 비교할 수 있습니다.
+
+### 2. 스크롤과 복사
+
+1. `seq 1 500`을 실행하고 트랙패드로 위아래로 움직입니다.
+2. 글자를 끌어 선택하고 Cmd+C, Cmd+V를 합니다.
+3. 화면보다 긴 줄이나 지나간 출력은 **최근 출력 복사**를 씁니다. 끌어서 복사하면 자동으로 줄이 바뀐 곳에 줄바꿈이 들어갑니다.
+
+### 3. 계정 분리
+
+1. 개인 창에서 `claude`와 `codex login`으로 개인 계정에 로그인합니다.
+2. 회사 창에서 회사 계정으로 똑같이 합니다.
+3. 두 창에서 **계정 확인**을 눌러 서로 다른 계정이 보이는지 봅니다.
+4. 두 창에서 동시에 질문을 하나씩 해 봅니다.
+
+### 4. 폴더 차단
+
+두 창의 터미널에서 각각 실행합니다. 두 번째 명령은 로그인한 에이전트에게 실제로 읽어 보라고 시키므로 사용량이 조금 듭니다.
+
+```sh
+<저장소 폴더>/scripts/check-agents.sh
+<저장소 폴더>/scripts/check-agents.sh --with-login
+```
+
+모두 `차단됨`이어야 합니다.
+
+### 5. 메모리
+
+앱을 켠 채로 다른 터미널 앱에서, 상황마다 한 번씩 실행합니다. 결과는 `memory-results.jsonl`에 쌓입니다.
+
+```sh
+scripts/measure-memory.py "앱만 켬"
+scripts/measure-memory.py "두 창에서 Claude Code와 Codex 실행"
+scripts/measure-memory.py "위 상태에 Android VM 추가"
+```
+
+## 정리
+
+터미널은 앱을 꺼도 남습니다. 끝내려면 다음을 실행합니다.
+
+```sh
+herdr session stop deskweave-personal
+herdr session stop deskweave-work
+```
+
+## 알려진 한계
+
+- 차단은 실수를 막는 장치입니다. 두 창은 같은 macOS 사용자로 실행되므로, 일부러 우회하려는 프로그램까지 막지는 못합니다.
+- 차단 대상은 다른 창의 `~/Deskweave` 폴더뿐입니다. 홈 폴더의 나머지는 두 창에서 모두 보입니다.
+- Antigravity는 로그인과 설정을 Mac 한 대에 하나만 저장하므로 두 창이 같은 계정을 씁니다.
+- 터미널 안의 프로그램에 마우스 클릭은 전달하지 않습니다.
+
+## 개발
+
+```sh
+npm test
+cd src-tauri && cargo test
+npm run tauri dev
+```
+
+`cargo test`에는 `herdr`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.

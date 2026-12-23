@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Deskweave</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <strong id="space"></strong>
+      <span id="root"></span>
+      <span class="spacer"></span>
+      <button id="history" title="줄바꿈으로 잘린 긴 줄을 이어서 복사합니다">최근 출력 복사</button>
+      <button id="accounts">계정 확인</button>
+      <label><input type="checkbox" id="hangul-fix" checked /> 한글 보정</label>
+      <label title="입력한 글자가 그대로 기록됩니다"><input type="checkbox" id="trace" /> 입력 기록</label>
+      <button id="copy-trace" hidden>기록 복사</button>
+    </header>
+    <div id="notice" role="status" hidden></div>
+    <main id="terminal"></main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

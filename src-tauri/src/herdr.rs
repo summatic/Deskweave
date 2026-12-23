@@ -1,0 +1,243 @@
+//! Talks to Herdr, which owns the terminals. The app only shows them, so closing it stops nothing.
+
+use std::fs::{File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::guard::Guard;
+use crate::space::{Space, SpaceDirs};
+
+const SERVER_START_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What a window may ask its terminal to do. Mirrors Herdr's control protocol.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all_fields = "snake_case")]
+pub enum TerminalCommand {
+    #[serde(rename = "terminal.input")]
+    Input { text: String },
+    #[serde(rename = "terminal.resize")]
+    Resize { cols: u16, rows: u16 },
+    #[serde(rename = "terminal.scroll")]
+    Scroll {
+        direction: ScrollDirection,
+        lines: u16,
+        column: u16,
+        row: u16,
+    },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScrollDirection {
+    Up,
+    Down,
+}
+
+pub struct Herdr {
+    program: PathBuf,
+    home: PathBuf,
+    dirs: SpaceDirs,
+    other: SpaceDirs,
+}
+
+impl Herdr {
+    pub fn new(home: &Path, space: Space) -> Result<Self, String> {
+        let program = find_program("herdr", home)
+            .ok_or("herdr를 찾지 못했습니다. `brew install herdr`로 설치해 주세요.")?;
+        Ok(Self {
+            program,
+            home: home.to_path_buf(),
+            dirs: SpaceDirs::new(home, space),
+            other: SpaceDirs::new(home, space.other()),
+        })
+    }
+
+    fn cli(&self) -> Command {
+        let mut command = Command::new(&self.program);
+        self.dirs.apply_env(&mut command);
+        command.args(["--session", &self.dirs.space.session()]);
+        command
+    }
+
+    fn call(&self, args: &[&str]) -> Result<Vec<u8>, String> {
+        let output = self
+            .cli()
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|err| format!("herdr 실행 실패: {err}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "herdr {}: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        Ok(output.stdout)
+    }
+
+    fn call_json(&self, args: &[&str]) -> Result<Value, String> {
+        serde_json::from_slice(&self.call(args)?)
+            .map_err(|err| format!("herdr {} 응답을 읽지 못했습니다: {err}", args.join(" ")))
+    }
+
+    /// Returns the space's terminal, starting the server and the first pane if needed.
+    pub fn ensure_pane(&self) -> Result<String, String> {
+        self.dirs
+            .prepare(&self.other)
+            .map_err(|err| format!("폴더 준비 실패: {err}"))?;
+        if self.call(&["pane", "list"]).is_err() {
+            self.start_server()?;
+        }
+        let panes = self.call_json(&["pane", "list"])?;
+        if let Some(pane) = panes["result"]["panes"][0]["pane_id"].as_str() {
+            return Ok(pane.to_string());
+        }
+        let root = self.dirs.root.to_string_lossy();
+        let created = self.call_json(&[
+            "workspace",
+            "create",
+            "--cwd",
+            &root,
+            "--label",
+            self.dirs.space.id(),
+        ])?;
+        created["result"]["root_pane"]["pane_id"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| "herdr가 새 터미널 ID를 돌려주지 않았습니다.".to_string())
+    }
+
+    fn start_server(&self) -> Result<(), String> {
+        let log = self
+            .home
+            .join("Deskweave")
+            .join(format!("{}-server.log", self.dirs.space.id()));
+        let mut server = self
+            .spawn_server(&log)
+            .map_err(|err| format!("herdr 서버 시작 실패: {err}"))?;
+        let deadline = Instant::now() + SERVER_START_TIMEOUT;
+        while Instant::now() < deadline {
+            if self.call(&["pane", "list"]).is_ok() {
+                // Reap the server if it ever exits while the app is running.
+                thread::spawn(move || server.wait());
+                return Ok(());
+            }
+            if let Ok(Some(status)) = server.try_wait() {
+                return Err(format!(
+                    "herdr 서버가 종료됐습니다({status}). 기록: {}",
+                    log.display()
+                ));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        Err(format!(
+            "herdr 서버가 응답하지 않습니다. 기록: {}",
+            log.display()
+        ))
+    }
+
+    fn spawn_server(&self, log: &Path) -> io::Result<Child> {
+        let log: File = OpenOptions::new().create(true).append(true).open(log)?;
+        let mut command =
+            Guard::new(&self.home, &self.dirs, &self.other)?.command(&self.program)?;
+        self.dirs.apply_env(&mut command);
+        command
+            .args(["--session", &self.dirs.space.session(), "server"])
+            .current_dir(&self.dirs.root)
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log)
+            // Own process group: signals meant for the app must not stop the terminals.
+            .process_group(0)
+            .spawn()
+    }
+
+    pub fn control(
+        &self,
+        pane: &str,
+        cols: u16,
+        rows: u16,
+        mut on_line: impl FnMut(String) + Send + 'static,
+    ) -> Result<Controller, String> {
+        let mut child = self
+            .cli()
+            .args(["terminal", "session", "control", pane, "--takeover"])
+            .args(["--cols", &cols.to_string(), "--rows", &rows.to_string()])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|err| format!("터미널 연결 실패: {err}"))?;
+        let stdin = child.stdin.take().expect("stdin is piped");
+        let stdout = child.stdout.take().expect("stdout is piped");
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                on_line(line);
+            }
+            on_line(r#"{"type":"terminal.closed","reason":"stream ended"}"#.to_string());
+        });
+        Ok(Controller { child, stdin })
+    }
+
+    /// Text with soft-wrapped lines joined, which a copy from the visible grid cannot recover.
+    pub fn history(&self, pane: &str, lines: u32) -> Result<String, String> {
+        let lines = lines.to_string();
+        let args = [
+            "pane",
+            "read",
+            pane,
+            "--source",
+            "recent-unwrapped",
+            "--lines",
+            &lines,
+        ];
+        String::from_utf8(self.call(&args)?).map_err(|err| err.to_string())
+    }
+
+    pub fn dirs(&self) -> &SpaceDirs {
+        &self.dirs
+    }
+}
+
+pub struct Controller {
+    child: Child,
+    stdin: ChildStdin,
+}
+
+impl Controller {
+    pub fn send(&mut self, command: &TerminalCommand) -> io::Result<()> {
+        let mut line = serde_json::to_vec(command)?;
+        line.push(b'\n');
+        self.stdin.write_all(&line)
+    }
+}
+
+impl Drop for Controller {
+    fn drop(&mut self) {
+        // This ends only the viewer process. The terminal itself lives in the Herdr server.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Apps opened from Finder get a minimal PATH, so the usual install folders are searched too.
+fn find_program(name: &str, home: &Path) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .chain([
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            home.join(".local/bin"),
+            home.join(".local/share/mise/shims"),
+        ])
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file())
+}

@@ -1,0 +1,50 @@
+name: macOS
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Herdr and the agent CLIs
+        run: |
+          brew install herdr
+          npm install --global @anthropic-ai/claude-code @openai/codex
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Test spaces against the real Herdr
+        working-directory: src-tauri
+        run: cargo test
+      - name: Check that agents cannot read the other space
+        run: cargo run --quiet --manifest-path src-tauri/Cargo.toml --example in_space -- personal scripts/check-agents.sh
+      - name: Build the app
+        run: npm run tauri build
+      - name: Start the app and measure memory
+        run: |
+          open src-tauri/target/release/bundle/macos/Deskweave.app
+          sleep 15
+          scripts/measure-memory.py "GitHub runner, app only"
+          herdr --session deskweave-personal pane list
+          herdr --session deskweave-work pane list
+          screencapture -x screen.png || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-evidence
+          path: |
+            screen.png
+            memory-results.jsonl
+          if-no-files-found: ignore

@@ -1,0 +1,67 @@
+@import "@xterm/xterm/css/xterm.css";
+
+:root {
+  color-scheme: dark;
+  --accent: #7dd3c0;
+  font: 12px/1.5 -apple-system, "Apple SD Gothic Neo", sans-serif;
+}
+
+:root[data-space="work"] {
+  --accent: #f2b866;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #14181f;
+  color: #d7dce4;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-top: 3px solid var(--accent);
+  background: #1c222c;
+  white-space: nowrap;
+}
+
+#space {
+  color: var(--accent);
+}
+
+#root {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #8b95a5;
+}
+
+.spacer {
+  flex: 1;
+}
+
+#notice {
+  padding: 6px 12px;
+  background: #2a3240;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+#terminal {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 8px;
+}
+
+.hangul-preview {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  background: #14181f;
+  color: #ffffff;
+  text-decoration: underline;
+}
