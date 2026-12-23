@@ -283,7 +283,7 @@ impl Drop for Controller {
 }
 
 /// Apps opened from Finder get a minimal PATH, so the usual install folders are searched too.
-fn find_program(name: &str, home: &Path) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str, home: &Path) -> Option<PathBuf> {
     find_programs(name, home).into_iter().next()
 }
 

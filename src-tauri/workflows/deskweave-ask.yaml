@@ -1,0 +1,18 @@
+id: deskweave-ask
+version: 1
+description: 폴더를 바꾸지 않고 읽어서 답한다
+inputs:
+  folder: { type: path, required: true }
+  prompt: { type: string, required: true }
+defaults:
+  timeout_minutes: 60
+  retry: { max_attempts: 2, same_agent_retries: 1 }
+steps:
+  - id: ask
+    kind: research
+    workspace: shared_readonly
+    permission_profile: read-only
+    route: { capability: [read_code] }
+    prompt: "{{inputs.prompt}}"
+    verify:
+      - type: output_nonempty

@@ -192,7 +192,7 @@ impl Projects {
     /// Finds the project around a folder. The search ends at the space's own folder, because the
     /// user may keep the whole home folder in Git.
     fn top_of(&self, folder: &Path) -> Result<PathBuf, String> {
-        let real = |path: &Path| path.canonicalize().map_err(|_| "폴더가 없습니다.");
+        let real = |path: &Path| path.canonicalize().map_err(|_| "이 Mac에 없는 폴더입니다.");
         let root = real(&self.own.root)?;
         let folder = real(folder)?;
         if !folder.starts_with(&root) {

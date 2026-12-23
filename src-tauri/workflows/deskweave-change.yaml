@@ -1,0 +1,18 @@
+id: deskweave-change
+version: 1
+description: 저장소를 복제한 폴더에서 수정하고 결과를 브랜치에 커밋한다
+inputs:
+  folder: { type: path, required: true }
+  prompt: { type: string, required: true }
+defaults:
+  timeout_minutes: 60
+  retry: { max_attempts: 2, same_agent_retries: 1 }
+steps:
+  - id: change
+    kind: change
+    workspace: clone
+    permission_profile: workspace-write
+    route: { capability: [read_code, edit_code, run_tests] }
+    prompt: "{{inputs.prompt}}"
+    verify:
+      - type: output_nonempty

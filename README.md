@@ -9,6 +9,8 @@
 - WebKit에서 한글이 자모로 깨지는 [xterm.js 문제](https://github.com/xtermjs/xterm.js/issues/6284)의 보정.
 - 테마 10개와 시스템 설정 따라가기. 오른쪽 위 설정에서 고르면 두 창과 터미널 색이 함께 바뀝니다.
 - 창마다 다른 Claude Code·Codex 계정과 second brain 폴더.
+- 에이전트에게 일을 맡기고 진행 상황과 결과를 보는 **에이전트 작업** 창. 창마다 따로 실행되는 [Evoroute](https://github.com/summatic/Evoroute)가 일을 맡으므로 앱을 꺼도 계속됩니다.
+- 창 아래 상태표시줄에 그 창에서 로그인한 계정, 요금제, 5시간·주간 사용량. 누르면 초기화 시각과 모델별 사용량이 나옵니다. 화면에 보이는 동안 5분마다 새로 읽습니다.
 - 자기 창의 second brain을 원문과 렌더링한 모습으로 보는 창, 에이전트가 만든 HTML과 Markdown을 보는 Artifacts 창.
 - 에이전트가 고친 코드를 파일별로 보는 변경 내용 창.
 - 한 창에서 실행한 프로그램이 다른 창의 폴더를 열지 못하게 하는 차단(macOS `sandbox-exec`). 홈 폴더에서는 자기 창의 폴더와 캐시 같은 일부 폴더만 바꿀 수 있습니다.
@@ -20,7 +22,9 @@
 Apple Silicon Mac, Node.js 22.18 이상, [Rust](https://rustup.rs), Xcode Command Line Tools가 필요합니다.
 
 ```sh
-brew install herdr
+brew install herdr tmux
+git clone https://github.com/summatic/Evoroute.git
+(cd Evoroute && npm ci && npm run build && npm link)
 npm install
 npm run tauri build
 open src-tauri/target/release/bundle/macos/Deskweave.app
@@ -86,7 +90,8 @@ open src-tauri/target/release/bundle/macos/Deskweave.app
 
 1. 개인 창에서 `claude`와 `codex login`으로 개인 계정에 로그인합니다.
 2. 회사 창에서 회사 계정으로 똑같이 합니다.
-3. 두 창에서 설정의 **계정 확인**을 눌러 서로 다른 계정이 보이는지 봅니다.
+3. 두 창의 아래 상태표시줄에 서로 다른 계정이 보이는지 봅니다. 로그인 직후에는 오른쪽 아래 시각을 눌러 다시 확인합니다.
+   사용량은 `claude`의 `/usage`, `codex`의 `/status`와 비교합니다.
 4. 두 창에서 동시에 질문을 하나씩 해 봅니다.
 
 ### 5. 폴더 차단
@@ -123,6 +128,29 @@ scripts/measure-memory.py "위 상태에 Android VM 추가"
 1. 터미널에서 Git 프로젝트로 이동해 에이전트에게 파일을 고치게 합니다.
 2. **변경 보기**를 눌러 고친 줄이 맞게 보이는지, 고치는 동안 화면이 따라 바뀌는지 봅니다.
 
+## 에이전트에게 일 맡기기
+
+**창 추가**에서 **에이전트 작업**을 엽니다. 처음 열 때 그 창의 Evoroute(0.2.0 이상)가 폴더 차단 안에서 시작됩니다.
+
+| 작업 방식 | 하는 일 | 자동 선택 순서 |
+| --- | --- | --- |
+| 읽고 답하기 | 폴더를 읽고 답합니다. 폴더를 바꾸지 말라는 모드로 실행합니다 | 개인: Claude Code, Antigravity / 회사: Claude Code |
+| 복제본에서 수정 | 저장소의 마지막 커밋을 복제해 고치고 브랜치에 커밋합니다. 원래 저장소는 그대로입니다. 바뀐 코드는 **변경 보기**로 보고, 결과 화면의 명령으로 가져옵니다 | 개인: Claude Code, Codex, Antigravity / 회사: Claude Code |
+
+- 창마다 한 번에 하나씩 실행하고 나머지는 대기합니다. 두 창을 합쳐 최대 두 개입니다.
+- 한 시간에 6개까지 맡길 수 있습니다. `~/Deskweave/<창>/evoroute/config.json`의 `limits`로 바꿉니다([설명](https://github.com/summatic/Evoroute#운영-설정-파일-evoroute_homeconfigjson)).
+- 창 안의 터미널에서 `evoroute list`를 실행하면 그 창의 작업이 보입니다.
+- Codex는 자체 샌드박스를 끄고 실행하므로 읽기 전용을 보장하지 못합니다. 그래서 수정 작업에만 쓰고, 개인 창에서만 고를 수 있습니다.
+- Antigravity는 Mac에 로그인이 하나뿐이라 회사 창에서도 개인 계정으로 실행됩니다. 그래서 개인 창에서만 고를 수 있습니다. 맡긴 작업에서는 셸 명령을 거부하고 실패로 끝나므로 개인 창에서도 마지막 순서입니다.
+
+### 다른 컴퓨터의 Evoroute 쓰기
+
+SSH로 포트를 연결하고(양쪽 포트 번호가 같아야 합니다) `~/Deskweave/engines.json`에 주소와 토큰 파일을 적습니다. 이때 앱은 Evoroute를 직접 시작하지 않습니다. 그 컴퓨터에 `src-tauri/workflows`의 두 파일을 `evoroute workflow add`로 등록해 두고, 폴더는 그 컴퓨터의 경로로 적습니다.
+
+```json
+{ "work": { "address": "http://127.0.0.1:7912", "token_file": "/절대/경로/token" } }
+```
+
 ## Slack 연결 (선택)
 
 Muse, Pickle 같은 외부 봇이 올린 글을 보는 창입니다. 직접 고른 채널을 읽기만 하며, 켜지 않으면 Slack에 접속하지 않습니다. 개인 창과 회사 창은 따로 연결합니다.
@@ -145,6 +173,12 @@ herdr session stop deskweave-personal
 herdr session stop deskweave-work
 ```
 
+맡긴 작업도 앱을 꺼도 계속됩니다. Evoroute를 끝내려면 그 창의 터미널에서 `evoroute cancel <작업 ID>`로 남은 작업을 취소한 뒤 다음을 실행합니다.
+
+```sh
+kill "$(lsof -tiTCP:$EVOROUTE_PORT -sTCP:LISTEN)"
+```
+
 ## 알려진 한계
 
 - 차단은 실수를 막는 장치입니다. 두 창은 같은 macOS 사용자로 실행되므로, 일부러 우회하려는 프로그램까지 막지는 못합니다.
@@ -153,6 +187,7 @@ herdr session stop deskweave-work
 - 같은 이유로 앱 터미널(zsh)에서 입력한 `agy`는 자체 샌드박스와 `auto` 모드를 끄고 시작합니다. 명령과 수정은 Antigravity가 먼저 물어봅니다. 다른 셸이나 스크립트에서 실행한 `agy`에는 적용되지 않아 셸 명령이 실패할 수 있습니다.
 - Antigravity에는 Artifacts 폴더를 자동으로 안내하지 않습니다. 설정이 두 창에 공통이기 때문입니다. `$DESKWEAVE_ARTIFACTS`에 저장하라고 직접 말해 주세요.
 - Antigravity는 로그인과 설정을 Mac 한 대에 하나만 저장하므로 두 창이 같은 계정을 씁니다. 회사 자료가 개인 계정으로 가지 않도록 회사 창에서는 `agy`를 실행할 수 없게 막아 두었습니다. 스크립트나 다른 에이전트가 실행해도 막힙니다.
+- 사용량은 Claude Code와 Codex에 직접 물어봅니다. Claude Code의 사용량 응답은 아직 실험적 기능이라, 업데이트로 바뀌면 `사용량 모름`으로 나올 수 있습니다. Antigravity의 계정과 사용량은 보여 주지 않습니다.
 - 세분화된 GitHub 토큰 하나로는 계정 하나나 조직 하나의 비공개 저장소만 볼 수 있습니다. 창마다 토큰을 하나만 저장합니다.
 - 터미널 안의 프로그램에 마우스 클릭은 전달하지 않습니다.
 
@@ -169,4 +204,4 @@ cargo run --features tauri/custom-protocol --example artifact_isolation
 npm run tauri dev
 ```
 
-`artifact_isolation`은 `npm run build` 다음에 실행합니다. 악의적인 HTML을 실제 웹뷰에서 열어 앱의 명령이나 네트워크에 닿는지 확인합니다. `cargo test`에는 `herdr`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.
+`artifact_isolation`은 `npm run build` 다음에 실행합니다. 악의적인 HTML을 실제 웹뷰에서 열어 앱의 명령이나 네트워크에 닿는지 확인합니다. `cargo test`에는 `herdr`, `tmux`, `evoroute`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.
