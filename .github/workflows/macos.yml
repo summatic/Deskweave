@@ -29,7 +29,13 @@ jobs:
           cache: npm
       - name: Install Herdr and the agent CLIs
         run: |
-          brew install herdr
+          # Homebrew compiles Herdr from source on Intel, which takes longer than the whole job.
+          arch=$(uname -m | sed s/arm64/aarch64/)
+          sudo mkdir -p /usr/local/bin
+          sudo curl -fsSL -o /usr/local/bin/herdr \
+            "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-$arch"
+          sudo chmod +x /usr/local/bin/herdr
+          herdr --version
           npm install --global @anthropic-ai/claude-code @openai/codex
       - run: npm ci
       - run: npm test
