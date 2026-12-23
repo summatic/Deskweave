@@ -1,0 +1,32 @@
+name: Set up
+description: Installs Node, Herdr and the npm packages, and restores the Rust build cache.
+
+inputs:
+  cache:
+    description: Separate cache name for each job, because debug and release builds differ.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          src-tauri/target
+        key: cargo-${{ inputs.cache }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+    - name: Install Herdr
+      shell: bash
+      # Homebrew compiles Herdr from source on Intel, which takes longer than the whole job.
+      run: |
+        sudo mkdir -p /usr/local/bin
+        sudo curl -fsSL -o /usr/local/bin/herdr \
+          "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-x86_64"
+        sudo chmod +x /usr/local/bin/herdr
+        herdr --version
+    - run: npm ci
+      shell: bash
