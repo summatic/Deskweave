@@ -6,10 +6,13 @@ export interface SpaceInfo {
   root: string;
 }
 
-/** What a pane gets from the app. `Params` has to be JSON, because it is saved with the layout. */
+/**
+ * What a pane gets from the app. `Params` has to be JSON, because it is saved with the layout.
+ * The functions stay the same on every render.
+ */
 export interface PaneProps<Params extends object = object> {
   space: SpaceInfo;
-  /** False while the pane is behind another tab. Pause polling then. */
+  /** False behind another tab or in a folded right panel. Pause polling then. */
   visible: boolean;
   /** True for the one pane that the user is working in. */
   active: boolean;

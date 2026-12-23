@@ -3,11 +3,12 @@ import {
   type DockviewGroupPanel,
   DockviewReact,
   type IDockviewHeaderActionsProps,
+  type IDockviewPanel,
   type IDockviewPanelProps,
   type SerializedDockview,
   themeDark,
 } from "dockview-react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { newId, type PaneState, type Profile } from "./layout.ts";
 import type { SpaceInfo } from "./pane.ts";
 import { PANES } from "./registry.ts";
@@ -63,19 +64,44 @@ function openDefaults(api: DockviewApi) {
   openPane(api, "terminal");
 }
 
+function isShown({ api, group }: IDockviewPanel): boolean {
+  return api.isVisible && !(isSide(group) && group.api.isCollapsed());
+}
+
 function PaneHost({ api, containerApi, params: state }: IDockviewPanelProps<PaneState>) {
   const { space, notify } = useContext(Services)!;
   const [params, setParams] = useState(state.params);
-  const latest = useRef(params);
-  const [visible, setVisible] = useState(api.isVisible);
+  const [visible, setVisible] = useState(true);
   const [active, setActive] = useState(api.isActive);
+
   useEffect(() => {
+    const update = () => {
+      const panel = containerApi.getPanel(api.id);
+      if (panel) setVisible(isShown(panel));
+    };
+    update();
     const listeners = [
-      api.onDidVisibilityChange((event) => setVisible(event.isVisible)),
+      api.onDidVisibilityChange(update),
+      api.onDidGroupChange(update),
+      containerApi.getEdgeGroup("right")?.onDidCollapsedChange(update),
       api.onDidActiveChange((event) => setActive(event.isActive)),
     ];
-    return () => listeners.forEach((listener) => listener.dispose());
-  }, [api]);
+    return () => listeners.forEach((listener) => listener?.dispose());
+  }, [api, containerApi]);
+
+  // The same functions on every render, so that panes can list them as effect dependencies.
+  const actions = useMemo(() => {
+    let latest = state.params;
+    return {
+      setParams(change: object) {
+        latest = { ...latest, ...change };
+        setParams(latest);
+        api.updateParameters({ params: latest });
+      },
+      setTitle: (title: string) => api.setTitle(title),
+      open: (kind: string, params?: object) => openPane(containerApi, kind, params),
+    };
+  }, [api, containerApi]);
 
   const pane = PANES.get(state.kind);
   if (!pane) return <p className="empty">이 버전에 없는 창입니다: {state.kind}</p>;
@@ -85,14 +111,8 @@ function PaneHost({ api, containerApi, params: state }: IDockviewPanelProps<Pane
       visible={visible}
       active={active}
       params={params}
-      setParams={(change) => {
-        latest.current = { ...latest.current, ...change };
-        setParams(latest.current);
-        api.updateParameters({ params: latest.current });
-      }}
-      setTitle={(title) => api.setTitle(title)}
-      open={(kind, params) => openPane(containerApi, kind, params)}
       notify={notify}
+      {...actions}
     />
   );
 }
