@@ -9,6 +9,8 @@
 - WebKit에서 한글이 자모로 깨지는 [xterm.js 문제](https://github.com/xtermjs/xterm.js/issues/6284)의 보정.
 - 테마 10개와 시스템 설정 따라가기. 오른쪽 위 설정에서 고르면 두 창과 터미널 색이 함께 바뀝니다.
 - 창마다 다른 Claude Code·Codex 계정과 second brain 폴더.
+- 에이전트에게 일을 맡기고 진행 상황과 결과를 보는 **에이전트 작업** 창. 창마다 따로 실행되는 [Evoroute](https://github.com/summatic/Evoroute)가 일을 맡으므로 앱을 꺼도 계속됩니다.
+- 에이전트를 그래프로 이어 순서대로 일하게 하는 **워크플로우** 창. 노드마다 할 일과 모델을 정하고 결과를 따로 봅니다.
 - 창 아래 상태표시줄에 그 창에서 로그인한 계정, 요금제, 5시간·주간 사용량. 누르면 초기화 시각과 모델별 사용량이 나옵니다. 화면에 보이는 동안 5분마다 새로 읽습니다.
 - 자기 창의 second brain을 원문과 렌더링한 모습으로 보는 창, 에이전트가 만든 HTML과 Markdown을 보는 Artifacts 창.
 - 답을 기다리는 에이전트를 맨 위에 모아 보여 주는 **내 차례**와 Mac 알림. 터미널에서 직접 켠 에이전트도 나옵니다.
@@ -21,7 +23,9 @@
 Apple Silicon Mac, Node.js 22.18 이상, [Rust](https://rustup.rs), Xcode Command Line Tools가 필요합니다.
 
 ```sh
-brew install herdr
+brew install herdr tmux
+git clone https://github.com/summatic/Evoroute.git
+(cd Evoroute && npm ci && npm run build && npm link)
 npm install
 npm run tauri build
 open src-tauri/target/release/bundle/macos/Deskweave.app
@@ -125,6 +129,45 @@ scripts/measure-memory.py "위 상태에 Android VM 추가"
 
 토큰은 창마다 따로 macOS 키체인에 저장합니다. 앱을 다시 빌드하면 macOS가 키체인 접근을 한 번 더 물을 수 있습니다.
 
+## 에이전트에게 일 맡기기
+
+**창 추가**에서 **에이전트 작업**을 엽니다. 처음 열 때 그 창의 Evoroute(0.3.0 이상)가 폴더 차단 안에서 시작됩니다.
+
+| 작업 방식 | 하는 일 | 자동 선택 순서 |
+| --- | --- | --- |
+| 읽고 답하기 | 폴더를 읽고 답합니다. 폴더를 바꾸지 말라는 모드로 실행합니다 | 개인: Claude Code, Antigravity / 회사: Claude Code |
+| 복제본에서 수정 | 저장소의 마지막 커밋을 복제해 고치고 브랜치에 커밋합니다. 원래 저장소는 그대로이며, 결과 화면의 명령으로 변경을 가져옵니다 | 개인: Claude Code, Codex, Antigravity / 회사: Claude Code |
+
+- 창마다 한 번에 하나씩 실행하고 나머지는 대기합니다. 두 창을 합쳐 최대 두 개입니다.
+- 한 시간에 6개까지 맡길 수 있습니다. `~/Deskweave/<창>/evoroute/config.json`의 `limits`로 바꿉니다([설명](https://github.com/summatic/Evoroute#운영-설정-파일-evoroute_homeconfigjson)).
+- 창 안의 터미널에서 `evoroute list`를 실행하면 그 창의 작업이 보입니다.
+- Codex는 자체 샌드박스를 끄고 실행하므로 읽기 전용을 보장하지 못합니다. 그래서 수정 작업에만 쓰고, 개인 창에서만 고를 수 있습니다.
+- Antigravity는 Mac에 로그인이 하나뿐이라 회사 창에서도 개인 계정으로 실행됩니다. 그래서 개인 창에서만 고를 수 있습니다. 맡긴 작업에서는 셸 명령을 거부하고 실패로 끝나므로 개인 창에서도 마지막 순서입니다.
+
+### 다른 컴퓨터의 Evoroute 쓰기
+
+SSH로 포트를 연결하고(양쪽 포트 번호가 같아야 합니다) `~/Deskweave/engines.json`에 주소와 토큰 파일을 적습니다. 이때 앱은 Evoroute를 직접 시작하지 않습니다. 그 컴퓨터에 `src-tauri/workflows`의 두 파일을 `evoroute workflow add`로 등록해 두고, 폴더는 그 컴퓨터의 경로로 적습니다.
+
+```json
+{ "work": { "address": "http://127.0.0.1:7912", "token_file": "/절대/경로/token" } }
+```
+
+## 워크플로우 만들기
+
+**창 추가**에서 **워크플로우**를 엽니다. **새로 만들기**에서 빈 것이나 템플릿(리드와 작업자, 만들고 검토, 나눠서 조사)을 고릅니다.
+
+1. 노드를 추가하고, 아래쪽 점을 끌어 다음 노드에 잇습니다. 앞 노드의 결과가 다음 노드에 전달됩니다.
+2. 노드마다 할 일, 읽기만 할지 고칠지, 끝난 뒤 실행할 확인 명령을 적습니다.
+3. 모델은 난이도(상, 중, 하)로 고르거나 노드에 직접 정합니다. 난이도마다 쓸 에이전트, 모델, 강도는 **난이도별 모델**에서 정합니다.
+4. **실행**에서 전체 요청과 폴더를 넣고 시작합니다. 노드를 누르면 그 노드의 진행 기록과 결과가 보입니다.
+
+- 노드는 한 번에 하나씩, 이어진 순서대로 실행합니다. 갈라진 노드도 아직 동시에 실행하지 않습니다.
+- 에이전트가 질문하면 **내 답 기다림**으로 멈추고, 답하면 이어서 합니다.
+- 시작하지 못하거나 실패한 노드는 이유를 보여 주고 멈춥니다. 저절로 다시 하지 않습니다. 확인 명령이 실패했을 때만 고칠 기회를 두 번 더 줍니다.
+- 고치는 노드는 저장소의 복제본에서 일하고 원래 저장소는 바꾸지 않습니다. 고치는 노드 다음의 읽는 노드는 그 복제본을 봅니다.
+- 고를 수 있는 에이전트는 위의 표와 같습니다. 회사 창은 Claude Code만 씁니다.
+- 저장한 워크플로우는 `~/Deskweave/workflows/<창>`에 있습니다. 에이전트가 바꾸지 못하는 곳입니다.
+
 ## Slack 연결 (선택)
 
 Muse, Pickle 같은 외부 봇이 올린 글을 보는 창입니다. 직접 고른 채널을 읽기만 하며, 켜지 않으면 Slack에 접속하지 않습니다. 개인 창과 회사 창은 따로 연결합니다.
@@ -145,6 +188,12 @@ Muse, Pickle 같은 외부 봇이 올린 글을 보는 창입니다. 직접 고�
 ```sh
 herdr session stop deskweave-personal
 herdr session stop deskweave-work
+```
+
+맡긴 작업도 앱을 꺼도 계속됩니다. Evoroute를 끝내려면 그 창의 터미널에서 `evoroute cancel <작업 ID>`로 남은 작업을 취소한 뒤 다음을 실행합니다.
+
+```sh
+kill "$(lsof -tiTCP:$EVOROUTE_PORT -sTCP:LISTEN)"
 ```
 
 ## 알려진 한계
@@ -174,4 +223,4 @@ cargo run --features tauri/custom-protocol --example artifact_isolation
 npm run tauri dev
 ```
 
-`artifact_isolation`은 `npm run build` 다음에 실행합니다. 악의적인 HTML을 실제 웹뷰에서 열어 앱의 명령이나 네트워크에 닿는지 확인합니다. `cargo test`에는 `herdr`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.
+`artifact_isolation`은 `npm run build` 다음에 실행합니다. 악의적인 HTML을 실제 웹뷰에서 열어 앱의 명령이나 네트워크에 닿는지 확인합니다. `cargo test`에는 `herdr`, `tmux`, `evoroute`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.

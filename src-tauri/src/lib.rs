@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod attention;
 pub mod documents;
+pub mod evoroute;
 pub mod github;
 pub mod guard;
 pub mod herdr;
@@ -11,6 +12,7 @@ pub mod secrets;
 pub mod slack;
 pub mod space;
 pub mod sync;
+pub mod workflows;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -287,6 +289,24 @@ pub fn run() {
             read_history,
             account_status,
             attention::attention,
+            evoroute::evoroute_start,
+            evoroute::evoroute_submit,
+            evoroute::evoroute_missions,
+            evoroute::evoroute_mission,
+            evoroute::evoroute_cancel,
+            evoroute::evoroute_attempt,
+            evoroute::evoroute_agents,
+            evoroute::evoroute_probe,
+            evoroute::evoroute_log,
+            workflows::workflow_library,
+            workflows::workflow_save,
+            workflows::workflow_delete,
+            workflows::workflow_levels,
+            workflows::workflow_run,
+            workflows::workflow_runs,
+            workflows::workflow_drawn,
+            workflows::workflow_questions,
+            workflows::workflow_answer,
             list_documents,
             read_document,
             sync::sync_status,
