@@ -1,0 +1,90 @@
+.schedules {
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.schedules-offline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+.schedules :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.schedules-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.schedules-row > strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.schedules-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedules-list > li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.schedules-meta {
+  color: var(--muted);
+}
+
+.schedules-error {
+  color: var(--error);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.schedules-form {
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.schedules-form > label,
+.schedules-form > .schedules-row > label {
+  display: grid;
+  gap: 4px;
+}
+
+.schedules-form textarea {
+  resize: vertical;
+}
+
+.schedules-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.schedules .schedules-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.schedules-check > input {
+  margin: 0;
+}

@@ -18,6 +18,8 @@ use crate::space::Space;
 /// Marks the first line of a definition, which holds the graph as it was drawn. A past run is shown
 /// with it, whatever the workflow looks like by then.
 const DRAWN: &str = "# deskweave: ";
+/// In front of the ids that Evoroute knows the workflows by.
+pub(crate) const OWN_PREFIX: &str = "dw-";
 const LEVELS_FILE: &str = "levels.json";
 const REGISTERED: &str = "registered";
 const MAX_NODES: usize = 30;
@@ -230,8 +232,8 @@ impl Workflow {
         ))
     }
 
-    fn registered_id(&self) -> String {
-        format!("dw-{}", self.id)
+    pub(crate) fn registered_id(&self) -> String {
+        format!("{OWN_PREFIX}{}", self.id)
     }
 }
 
@@ -333,8 +335,21 @@ impl Workflows {
         Ok(self.publish(workflow).err())
     }
 
-    /// Past runs stay in Evoroute.
+    /// Past runs stay in Evoroute, and so does the definition. A schedule would go on starting it.
     pub fn delete(&self, id: &str) -> Result<(), String> {
+        let registered = format!("{OWN_PREFIX}{}", checked(id)?);
+        let schedules = self.engine.call("GET", "/api/schedules", None)?;
+        let scheduled = schedules["schedules"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|row| row["definition"]["workflow"] == registered.as_str());
+        if scheduled {
+            return Err(
+                "이 워크플로우의 예약이 있습니다. ‘예약 실행’ 창에서 예약을 먼저 지워 주세요."
+                    .into(),
+            );
+        }
         fs::remove_file(self.folder.join(format!("{}.json", checked(id)?)))
             .map_err(|err| format!("삭제 실패: {err}"))
     }

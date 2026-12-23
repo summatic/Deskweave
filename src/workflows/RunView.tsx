@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useState } from "react";
-import { duration, fetchFrom, type MissionSummary, statusName } from "../panes/agents-model.ts";
+import { duration, fetchFrom, type MissionSummary, missionStatus } from "../panes/agents-model.ts";
+import { withoutScheduleTag } from "../panes/schedules-model.ts";
 import { usePolling } from "../polling.ts";
 import { Graph } from "./Graph.tsx";
 import { countPhases, type FlowNode, phaseOf, PHASE_NAMES, type Question, type RunDetail, type Workflow } from "./model.ts";
@@ -88,7 +89,7 @@ export function RunView(props: RunViewProps) {
           {!runs.some((other) => other.id === run) && <option value={run}>방금 시작한 실행</option>}
           {runs.map((other) => (
             <option key={other.id} value={other.id}>
-              {statusName(other)} · {new Date(other.created_at).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })} · {other.title}
+              {missionStatus(other)} · {new Date(other.created_at).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })} · {withoutScheduleTag(other.title ?? "")}
             </option>
           ))}
         </select>
@@ -161,7 +162,7 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
   return (
     <>
       <div className="flow-row flow-status">
-        <strong>{statusName(mission)}</strong>
+        <strong>{missionStatus(mission)}</strong>
         <span>{duration(mission.started_at, mission.finished_at, Date.now())}</span>
         {countPhases(detail).map(([name, count]) => (
           <span key={name} className="flow-phase" data-phase={name}>
