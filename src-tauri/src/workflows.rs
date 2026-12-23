@@ -58,6 +58,10 @@ pub struct Node {
     pub after: Vec<String>,
     /// A shell command that has to succeed in the changed copy. Empty for none.
     pub check: String,
+    /// Whether new files that the command leaves behind are deleted, so that they do not count as
+    /// the node's work. Ignored files stay. A lead's nodes have it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tidy: bool,
     /// Whether the user has to approve the result before the nodes after it start.
     #[serde(default)]
     pub review: bool,
@@ -268,7 +272,12 @@ impl Workflow {
             let mut verify = vec![json!({ "type": "output_nonempty" })];
             let check = node.check.trim();
             let attempts = if node.mode == Mode::Change && !check.is_empty() {
-                verify.push(json!({ "type": "command", "run": check }));
+                let run = if node.tidy {
+                    tidied(check)
+                } else {
+                    check.into()
+                };
+                verify.push(json!({ "type": "command", "run": run }));
                 CHECKED_ATTEMPTS
             } else {
                 1
@@ -315,6 +324,20 @@ impl Workflow {
     pub(crate) fn registered_id(&self) -> String {
         format!("{OWN_PREFIX}{}", self.id)
     }
+}
+
+/// Remembers the agent's files in an index of its own, and then deletes what is not in it.
+fn tidied(check: &str) -> String {
+    format!(
+        r#"index=$(mktemp) && cp "$(git rev-parse --git-path index)" "$index" && GIT_INDEX_FILE=$index git add -A || exit 1
+(
+{check}
+)
+status=$?
+GIT_INDEX_FILE=$index git clean -fdq
+rm -f "$index"
+exit $status"#
+    )
 }
 
 /// Whether a node of the same part changes files before this one.
@@ -722,6 +745,7 @@ mod tests {
             worker: Worker::Choice(choice(agent)),
             after: after.iter().map(|id| id.to_string()).collect(),
             check: String::new(),
+            tidy: false,
             review: false,
             x: 0.0,
             y: 0.0,
