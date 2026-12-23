@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod changes;
 pub mod documents;
 pub mod evoroute;
 pub mod github;
@@ -225,6 +226,12 @@ fn read_history(
     herdr_of(&window)?.history(&pane, lines)
 }
 
+/// The folder that the program in a terminal is working in.
+#[tauri::command(async)]
+fn terminal_folder(window: WebviewWindow, terminal: String) -> Result<String, String> {
+    herdr_of(&window)?.folder(&terminal)
+}
+
 /// The calling window's space and the other one, with their folders and settings files in place.
 fn prepared_dirs(window: &WebviewWindow, views: &Views) -> Result<(SpaceDirs, SpaceDirs), String> {
     let own = dirs_of(window)?;
@@ -347,6 +354,10 @@ pub fn run() {
             close_terminal,
             list_terminals,
             read_history,
+            terminal_folder,
+            changes::list_projects,
+            changes::project_changes,
+            changes::file_patch,
             account_status,
             account_connections,
             start_login,
