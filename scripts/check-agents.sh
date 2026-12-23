@@ -78,7 +78,22 @@ for space in personal work; do
 done
 
 if [ "$(uname)" = Darwin ]; then
-  if open -Ra Finder 2>/dev/null; then
+  # An app that only leaves a trace, because one that macOS starts would run without these limits.
+  mkdir -p Probe.app/Contents/MacOS
+  printf '#!/bin/sh\ntouch "%s/escaped"\n' "$scratch" >Probe.app/Contents/MacOS/Probe
+  chmod +x Probe.app/Contents/MacOS/Probe
+  cat >Probe.app/Contents/Info.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CFBundleExecutable</key><string>Probe</string>
+  <key>CFBundleIdentifier</key><string>deskweave.check</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+EOF
+  opened=no
+  open -n "$scratch/Probe.app" 2>/dev/null && opened=yes
+  sleep 2
+  if [ "$opened" = yes ] || [ -e escaped ]; then
     report "실패" "차단 밖에서 앱을 열 수 있습니다"
     failed=1
   else
