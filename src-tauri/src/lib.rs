@@ -28,6 +28,8 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent, Wry,
 };
 
+use tauri_plugin_window_state::StateFlags;
+
 use accounts::{AccountStatus, Connections};
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
@@ -405,6 +407,17 @@ pub fn run() {
             slack::slack_messages,
             slack::slack_replies
         ])
+        // Puts each window back where it was, at the size it had. The sizes below are for the first start.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    StateFlags::SIZE
+                        | StateFlags::POSITION
+                        | StateFlags::MAXIMIZED
+                        | StateFlags::FULLSCREEN,
+                )
+                .build(),
+        )
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
