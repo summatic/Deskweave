@@ -1,0 +1,360 @@
+.flow-host {
+  height: 100%;
+  container-type: inline-size;
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.flow-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px;
+  border-right: 1px solid var(--line);
+}
+
+.flow-side ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.flow-side li button {
+  width: 100%;
+  overflow: hidden;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+
+.flow .popover > button {
+  width: 100%;
+  border-color: var(--line);
+  background: var(--raised);
+}
+
+.flow .menu {
+  left: 0;
+  right: auto;
+}
+
+.flow .menu .flow-hint {
+  display: block;
+}
+
+.flow-main,
+.flow-run {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.flow-main {
+  padding: 10px;
+}
+
+.flow-run {
+  flex: 1;
+}
+
+.flow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-row > input {
+  flex: 1;
+  min-width: 120px;
+}
+
+.flow-name {
+  font-weight: 600;
+}
+
+.flow-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.flow-start {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flow textarea {
+  resize: vertical;
+}
+
+.flow-engine {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--raised);
+  white-space: pre-wrap;
+}
+
+.flow-engine > span {
+  flex: 1;
+}
+
+.flow p {
+  margin: 0;
+}
+
+.flow-hint,
+.flow-empty {
+  color: var(--muted);
+}
+
+.flow-empty {
+  margin: auto !important;
+  padding: 16px;
+  text-align: center;
+}
+
+.flow-error {
+  color: var(--error);
+  white-space: pre-wrap;
+}
+
+.flow-canvas {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 34%);
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.flow-canvas > aside {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 10px;
+  border-left: 1px solid var(--line);
+  user-select: text;
+}
+
+@container (max-width: 680px) {
+  .flow {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .flow-side {
+    flex-direction: row;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .flow-side ul {
+    display: flex;
+    overflow: auto;
+  }
+
+  .flow-canvas {
+    grid-template: minmax(140px, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .flow-canvas > aside {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+.flow-form,
+.flow-form > label,
+.flow-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flow-form,
+.flow-levels {
+  gap: 10px;
+}
+
+.flow-levels {
+  max-width: 620px;
+}
+
+.flow :is(h3, h4) {
+  margin: 0;
+  font-size: inherit;
+}
+
+.flow-level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.flow-choice {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.flow-choice > * {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+
+.flow fieldset {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.flow-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--chrome);
+}
+
+.flow-question p {
+  white-space: pre-wrap;
+}
+
+.flow-attempts {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.flow pre {
+  margin: 4px 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--chrome);
+  font: 12px/1.5 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.flow-phase {
+  color: var(--muted);
+}
+
+.flow-phase:is([data-phase="doing"], [data-phase="asking"]) {
+  color: var(--accent);
+}
+
+.flow-phase[data-phase="done"] {
+  color: var(--text);
+}
+
+.flow-phase[data-phase="failed"] {
+  color: var(--error);
+}
+
+.flow-node {
+  display: flex;
+  flex-direction: column;
+  width: 180px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chrome);
+}
+
+.flow-node > :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-node > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.flow-node:is([data-phase="doing"], [data-phase="asking"]) {
+  border-color: var(--accent);
+}
+
+.flow-node:is([data-phase="doing"], [data-phase="asking"]) .flow-phase {
+  color: var(--accent);
+}
+
+.flow-node[data-phase="asking"] {
+  border-style: dashed;
+}
+
+.flow-node[data-phase="done"] .flow-phase {
+  color: var(--text);
+}
+
+.flow-node[data-phase="failed"] {
+  border-color: var(--error);
+}
+
+.flow-node[data-phase="failed"] .flow-phase {
+  color: var(--error);
+}
+
+.react-flow__node.selected .flow-node {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.flow .react-flow {
+  --xy-edge-stroke: var(--muted);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-connectionline-stroke: var(--accent);
+  --xy-handle-background-color: var(--accent);
+  --xy-handle-border-color: var(--bg);
+  --xy-attribution-background-color: transparent;
+}
+
+.flow .react-flow__handle {
+  width: 10px;
+  height: 10px;
+}
+
+.flow .react-flow__attribution a {
+  color: var(--muted);
+}
+
+.flow .react-flow__controls-button {
+  padding: 4px;
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--text);
+}
+
+.flow .react-flow__controls-button svg {
+  fill: currentColor;
+}

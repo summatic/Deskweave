@@ -10,9 +10,7 @@ use tauri::WebviewWindow;
 
 use crate::evoroute::{agents_for, evoroute_for, Agent, Evoroute, Mode, ASK, CHANGE};
 use crate::space::Space;
-
-/// What the workflow editor puts before the ids of the workflows made there.
-const OWN_WORKFLOW: &str = "dw-";
+use crate::workflows::{Workflows, OWN_PREFIX};
 
 #[derive(Debug, Deserialize)]
 pub struct Schedule {
@@ -42,13 +40,23 @@ impl Evoroute {
     pub fn schedules(&self) -> Result<Value, String> {
         let schedules = self.call("GET", "/api/schedules", None)?["schedules"].take();
         let mut workflows = self.call("GET", "/api/workflows", None)?["workflows"].take();
+        // Evoroute still knows the workflows that were deleted in the editor.
+        let own: Vec<String> = Workflows::new(Self::new(self.home(), self.dirs().space)?)
+            .library()?
+            .workflows
+            .iter()
+            .map(|workflow| workflow.registered_id())
+            .collect();
         if let Some(list) = workflows.as_array_mut() {
-            list.retain(|workflow| workflow["id"].as_str().is_some_and(can_be_scheduled));
+            list.retain(|workflow| {
+                let id = workflow["id"].as_str().unwrap_or_default();
+                id == ASK || id == CHANGE || own.iter().any(|own| own == id)
+            });
         }
         let waiting = schedules
             .as_array()
             .is_some_and(|list| list.iter().any(|one| !one["next_run_at"].is_null()));
-        let marker = marker(self.home(), self.space());
+        let marker = marker(self.home(), self.dirs().space);
         if waiting {
             fs::write(&marker, "").map_err(|err| format!("{}: {err}", marker.display()))?;
         } else {
@@ -62,7 +70,7 @@ impl Evoroute {
             "name": schedule.name,
             "workflow": schedule.workflow,
             "inputs": { "folder": self.folder(&schedule.folder), "prompt": schedule.prompt },
-            "agents": agents(self.space(), &schedule.workflow, schedule.agent)?,
+            "agents": agents(self.dirs().space, &schedule.workflow, schedule.agent)?,
             "enabled": schedule.enabled,
         });
         match &schedule.timing {
@@ -98,7 +106,7 @@ fn marker(home: &Path, space: Space) -> PathBuf {
 }
 
 fn can_be_scheduled(workflow: &str) -> bool {
-    workflow == ASK || workflow == CHANGE || workflow.starts_with(OWN_WORKFLOW)
+    workflow == ASK || workflow == CHANGE || workflow.starts_with(OWN_PREFIX)
 }
 
 fn agents(space: Space, workflow: &str, agent: Agent) -> Result<Vec<&'static str>, String> {

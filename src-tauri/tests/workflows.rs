@@ -1,0 +1,307 @@
+//! Runs workflows through the real Evoroute with a stand-in agent, so a run shows what each node
+//! was told, where it worked and what it handed on.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
+use deskweave_lib::schedules::{Schedule, Timing};
+use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::workflows::{Choice, Level, Levels, Node, Worker, Workflow, Workflows};
+use serde_json::Value;
+
+/// Runs the `$ ` lines of its prompt, asks when told to, and answers with what it was given.
+const AGENT: &str = r###"#!/usr/bin/env node
+const { execSync } = require("node:child_process");
+const prompt = require("node:fs").readFileSync(0, "utf8");
+const own = prompt.split("\n\n# ")[0];
+let text = "args: " + process.argv.slice(2).join(" ") + "\n" + prompt.split("# 사용자에게 물어야 할 때")[0];
+const answered = prompt.split("사용자 입력 응답(JSON): ")[1];
+if (own.includes("ASK") && !answered) {
+  text = JSON.stringify({ request_input: { title: "색", text: "어느 색?", options: [{ id: "red", label: "빨강" }, { id: "own", label: "직접 답하기", modal: { title: "답", inputLabel: "답" } }] } });
+} else if (answered) {
+  text = "answer: " + answered;
+}
+let failed = false;
+for (const line of own.split("\n").filter((line) => line.startsWith("$ "))) {
+  try { text += "\nran: " + execSync(line.slice(2), { encoding: "utf8", stdio: "pipe" }); }
+  catch (error) { failed = true; text += "\nfailed: " + error.stderr; }
+}
+console.log(JSON.stringify({ type: "result", subtype: failed ? "error" : "success", is_error: failed, result: text }));
+"###;
+
+struct Home(PathBuf);
+
+impl Home {
+    fn new() -> Self {
+        let path = PathBuf::from(format!("/tmp/dw-w-{}", std::process::id()));
+        let bin = path.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let path = path.canonicalize().unwrap();
+        let agent = bin.join("claude");
+        fs::write(&agent, AGENT).unwrap();
+        fs::set_permissions(&agent, fs::Permissions::from_mode(0o755)).unwrap();
+        let inherited = std::env::var("PATH").unwrap();
+        fs::write(
+            path.join(".bash_profile"),
+            format!("export PATH='{}:{inherited}'\n", bin.display()),
+        )
+        .unwrap();
+        std::env::set_var("SHELL", "/bin/bash");
+        std::env::set_var("HOME", &path);
+        std::env::remove_var("XDG_CONFIG_HOME");
+        Self(path)
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let space = Space::Personal;
+        let url = format!("http://127.0.0.1:{}/api/health", space.evoroute_port());
+        if let Ok(output) = Command::new("curl").args(["-s", &url]).output() {
+            let health: Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+            if let Some(pid) = health["pid"].as_u64() {
+                let _ = Command::new("kill").arg(pid.to_string()).status();
+            }
+        }
+        let _ = Command::new("tmux")
+            .args(["-L", "evoroute", "kill-server"])
+            .env("TMUX_TMPDIR", SpaceDirs::new(&self.0, space).run)
+            .output();
+        if thread::panicking() {
+            let log = self.0.join("Deskweave/personal-evoroute.log");
+            eprintln!("{}", fs::read_to_string(log).unwrap_or_default());
+        }
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn claude(model: &str, effort: &str) -> Choice {
+    Choice {
+        agent: Agent::Claude,
+        model: model.into(),
+        effort: effort.into(),
+    }
+}
+
+fn node(id: &str, mode: Mode, prompt: &str, after: &[&str]) -> Node {
+    Node {
+        id: id.into(),
+        name: format!("노드 {id}"),
+        prompt: prompt.into(),
+        mode,
+        worker: Worker::Choice(claude("", "")),
+        after: after.iter().map(|id| id.to_string()).collect(),
+        check: String::new(),
+        x: 0.0,
+        y: 0.0,
+    }
+}
+
+fn start(flows: &Workflows, id: &str, folder: &Path, prompt: &str) -> String {
+    let answer = flows
+        .run(id, &folder.display().to_string(), prompt)
+        .unwrap();
+    answer["id"].as_str().unwrap().to_string()
+}
+
+fn wait(engine: &Evoroute, run: &str, until: impl Fn(&str) -> bool) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let detail = engine.mission(run).unwrap();
+        if until(detail["mission"]["status"].as_str().unwrap()) {
+            return detail;
+        }
+        assert!(Instant::now() < deadline, "{detail:#}");
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn finished(status: &str) -> bool {
+    !["queued", "running", "waiting_input"].contains(&status)
+}
+
+fn step<'a>(detail: &'a Value, id: &str) -> &'a Value {
+    let steps = detail["steps"].as_array().unwrap();
+    steps.iter().find(|step| step["step_id"] == id).unwrap()
+}
+
+/// What the node answered last.
+fn output(engine: &Evoroute, detail: &Value, id: &str) -> String {
+    let attempts = step(detail, id)["attempts"].as_array().unwrap();
+    let last = attempts.last().unwrap()["id"].as_str().unwrap();
+    let answer = engine.attempt(last).unwrap();
+    answer["final_output"]["text"].as_str().unwrap().to_string()
+}
+
+fn git(folder: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@localhost"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn a_workflow_hands_results_on_and_stops_for_the_user() {
+    let home = Home::new();
+    let dirs = SpaceDirs::new(&home.0, Space::Personal);
+    let engine = Evoroute::new(&home.0, Space::Personal).unwrap();
+    engine.start().unwrap();
+    let flows = Workflows::new(Evoroute::new(&home.0, Space::Personal).unwrap());
+    let repo = dirs.root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    fs::write(repo.join("a.txt"), "before\n").unwrap();
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "first"]);
+
+    // Text that Evoroute would read as a template reaches the agent as it was typed.
+    let mut plan = node("plan", Mode::Ask, "계획 {{inputs.nothing}}", &[]);
+    plan.worker = Worker::Level { level: Level::High };
+    let mut edit = node("edit", Mode::Change, "$ echo after > a.txt", &["plan"]);
+    edit.check = "grep -q after a.txt".into();
+    let review = node("review", Mode::Ask, "$ cat a.txt", &["edit"]);
+    let mut flow = Workflow {
+        id: "flow1".into(),
+        name: "만들고 검토".into(),
+        nodes: vec![plan, edit, review],
+    };
+
+    // Saved but not ready: no model was chosen for the level yet.
+    assert!(flows.save(&flow).unwrap().unwrap().contains("난이도별"));
+    let levels = Levels {
+        high: Some(claude("opus", "high")),
+        ..Levels::default()
+    };
+    flows.save_levels(&levels).unwrap();
+    let library = flows.library().unwrap();
+    assert_eq!(
+        (library.workflows, library.levels),
+        (vec![flow.clone()], levels)
+    );
+
+    let first = start(&flows, "flow1", &repo, "빨리 해 줘");
+    let detail = wait(&engine, &first, finished);
+    assert_eq!(detail["mission"]["status"], "succeeded", "{detail:#}");
+    assert_eq!(detail["mission"]["workflow_ver"], 1);
+    let plan = output(&engine, &detail, "plan");
+    assert!(plan.contains("--model opus --effort high"), "{plan}");
+    assert!(plan.contains("계획 {{inputs.nothing}}"), "{plan}");
+    assert!(plan.contains("# 전체 요청\n빨리 해 줘"), "{plan}");
+    let edit = output(&engine, &detail, "edit");
+    assert!(
+        edit.contains("# 앞 노드 ‘노드 plan’의 결과\nargs:"),
+        "{edit}"
+    );
+    let review = output(&engine, &detail, "review");
+    assert!(review.contains("--permission-mode plan"), "{review}");
+    assert!(review.contains("ran: after"), "{review}");
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "before\n");
+
+    // An edit makes a new version, saving the same again does not, and the old run keeps its graph.
+    flow.nodes[2].name = "검토".into();
+    flow.nodes[2].prompt = "ASK".into();
+    assert_eq!(flows.save(&flow).unwrap(), None);
+    assert_eq!(flows.publish(&flow).unwrap().version, 2);
+    assert_eq!(
+        flows.drawn("flow1", 1).unwrap().nodes[2].name,
+        "노드 review"
+    );
+
+    let second = start(&flows, "flow1", &repo, "");
+    wait(&engine, &second, |status| status == "waiting_input");
+    let questions = flows.questions().unwrap();
+    let question = &questions["interactions"][0];
+    assert_eq!(question["target_id"], second.as_str());
+    assert_eq!(question["payload"]["text"], "어느 색?");
+    let id = question["id"].as_str().unwrap();
+    flows.answer(id, "own", "파랑").unwrap();
+    let detail = wait(&engine, &second, finished);
+    let review = output(&engine, &detail, "review");
+    assert!(
+        review.starts_with("answer: ") && review.contains("파랑"),
+        "{review}"
+    );
+    assert_eq!(
+        flows.runs("flow1").unwrap()["missions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    // A node that fails is not started again, and the ones after it do not run.
+    let broken = Workflow {
+        id: "flow2".into(),
+        name: "실패".into(),
+        nodes: vec![
+            node("bad", Mode::Ask, "$ cat missing.txt", &[]),
+            node("next", Mode::Ask, "다음", &["bad"]),
+        ],
+    };
+    assert_eq!(flows.save(&broken).unwrap(), None);
+    let third = start(&flows, "flow2", &repo, "");
+    let detail = wait(&engine, &third, finished);
+    assert_eq!(detail["mission"]["status"], "failed");
+    assert_eq!(
+        step(&detail, "bad")["attempts"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(step(&detail, "next")["status"], "upstream_failed");
+
+    // The other window's programs cannot read what this one's agents are told.
+    let work = SpaceDirs::new(&home.0, Space::Work);
+    let mut cat = deskweave_lib::guard::Guard::new(&home.0, &work, &dirs)
+        .unwrap()
+        .command("cat")
+        .unwrap();
+    let read = cat.arg(dirs.workflows.join("flow1.json")).output().unwrap();
+    assert!(!read.status.success() && read.stdout.is_empty());
+
+    // A schedule starts a workflow made here, and keeps it from being deleted.
+    let runs_at = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        + Duration::from_secs(2);
+    let saved = engine
+        .save_schedule(&Schedule {
+            id: None,
+            name: "예약".into(),
+            workflow: "dw-flow2".into(),
+            agent: Agent::Auto,
+            folder: repo.display().to_string(),
+            prompt: String::new(),
+            timing: Timing::RunAt(runs_at.as_millis() as i64),
+            enabled: true,
+        })
+        .unwrap();
+    assert_eq!(saved["workflows"].as_array().unwrap().len(), 4, "{saved:#}");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let run = loop {
+        let now = engine.schedules().unwrap();
+        if let Some(run) = now["schedules"][0]["recent_runs"][0]["mission_id"].as_str() {
+            break run.to_string();
+        }
+        assert!(Instant::now() < deadline, "{now:#}");
+        thread::sleep(Duration::from_millis(200));
+    };
+    let detail = wait(&engine, &run, finished);
+    assert_eq!(detail["mission"]["workflow_id"], "dw-flow2");
+    assert_eq!(step(&detail, "bad")["attempts"][0]["agent"], "claude");
+    assert!(flows.delete("flow2").unwrap_err().contains("예약"));
+    engine
+        .delete_schedule(saved["schedules"][0]["id"].as_str().unwrap())
+        .unwrap();
+
+    flows.delete("flow2").unwrap();
+    let left = engine.schedules().unwrap();
+    assert_eq!(left["workflows"].as_array().unwrap().len(), 3, "{left:#}");
+    assert_eq!(flows.library().unwrap().workflows.len(), 1);
+}

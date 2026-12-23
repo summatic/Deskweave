@@ -1,0 +1,124 @@
+import type { Mode } from "../panes/agents-model.ts";
+import { AGENT_NAMES } from "../panes/agents-model.ts";
+import { ChoicePicker } from "./ChoicePicker.tsx";
+import { agentsFor, canConnect, describeChoice, type FlowNode, type Level, LEVEL_NAMES, type Levels, LEVELS } from "./model.ts";
+
+interface NodeEditorProps {
+  space: string;
+  node: FlowNode;
+  nodes: FlowNode[];
+  levels: Levels;
+  onChange(change: Partial<FlowNode>): void;
+  onRemove(): void;
+}
+
+export function NodeEditor({ space, node, nodes, levels, onChange, onRemove }: NodeEditorProps) {
+  const agents = agentsFor(space, node.mode);
+  const { worker } = node;
+  const chosen = worker.by === "level" ? levels[worker.level] : worker;
+  const others = nodes.filter((other) => other.id !== node.id);
+
+  return (
+    <div className="flow-form">
+      <label>
+        이름
+        <input value={node.name} maxLength={40} onChange={(event) => onChange({ name: event.target.value })} />
+      </label>
+      <label>
+        할 일
+        <textarea
+          rows={7}
+          value={node.prompt}
+          placeholder="이 노드의 에이전트가 할 일을 적어 주세요"
+          onChange={(event) => onChange({ prompt: event.target.value })}
+        />
+      </label>
+      <p className="flow-hint">실행할 때 적는 전체 요청과 앞 노드의 결과는 자동으로 함께 전달됩니다.</p>
+      <label>
+        작업 방식
+        <select value={node.mode} onChange={(event) => onChange({ mode: event.target.value as Mode })}>
+          <option value="ask">읽고 답하기</option>
+          <option value="change">복제본에서 수정</option>
+        </select>
+      </label>
+      <label>
+        맡길 모델
+        <select
+          value={worker.by === "level" ? worker.level : ""}
+          onChange={(event) => {
+            const level = event.target.value as Level | "";
+            const start = chosen ?? { agent: "claude" as const, model: "", effort: "" };
+            onChange({
+              worker: level
+                ? { by: "level", level }
+                : { by: "choice", agent: start.agent, model: start.model, effort: start.effort },
+            });
+          }}
+        >
+          {LEVELS.map((level) => (
+            <option key={level} value={level}>
+              난이도 {LEVEL_NAMES[level]}
+            </option>
+          ))}
+          <option value="">직접 지정</option>
+        </select>
+      </label>
+      {worker.by === "choice" ? (
+        <ChoicePicker
+          label="노드"
+          agents={agents}
+          choice={worker}
+          onChange={(choice) => onChange({ worker: { by: "choice", ...choice } })}
+        />
+      ) : (
+        <p className="flow-hint">
+          {chosen ? describeChoice(chosen, AGENT_NAMES) : "이 난이도의 모델을 아직 정하지 않았습니다. ‘난이도별 모델’에서 정해 주세요."}
+        </p>
+      )}
+      {chosen && !agents.includes(chosen.agent) && (
+        <p className="flow-error">
+          {chosen.agent === "codex" && space === "personal"
+            ? "Codex는 파일을 바꾸지 않는다는 보장이 없어 ‘읽고 답하기’에는 쓸 수 없습니다."
+            : `${AGENT_NAMES[chosen.agent]}는 이 창에서 쓸 수 없습니다.`}
+        </p>
+      )}
+      {node.mode === "change" && (
+        <label>
+          확인 명령 (선택)
+          <input
+            value={node.check}
+            placeholder="예: npm test"
+            spellCheck={false}
+            autoCapitalize="off"
+            onChange={(event) => onChange({ check: event.target.value })}
+          />
+          <span className="flow-hint">명령이 성공해야 완료됩니다. 실패하면 이유를 알려 주고 두 번까지 다시 고치게 합니다.</span>
+        </label>
+      )}
+      {others.length > 0 && (
+        <fieldset>
+          <legend>앞 노드</legend>
+          {others.map((other) => {
+            const connected = node.after.includes(other.id);
+            return (
+              <label key={other.id} className="flow-check">
+                <input
+                  type="checkbox"
+                  checked={connected}
+                  disabled={!connected && !canConnect(nodes, other.id, node.id)}
+                  onChange={() =>
+                    onChange({ after: connected ? node.after.filter((id) => id !== other.id) : [...node.after, other.id] })
+                  }
+                />
+                {other.name}
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      <button type="button" onClick={onRemove}>
+        노드 삭제
+      </button>
+    </div>
+  );
+}

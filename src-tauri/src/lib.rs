@@ -11,6 +11,7 @@ pub mod secrets;
 pub mod slack;
 pub mod space;
 pub mod sync;
+pub mod workflows;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -297,6 +298,15 @@ pub fn run() {
             schedules::schedules,
             schedules::save_schedule,
             schedules::delete_schedule,
+            workflows::workflow_library,
+            workflows::workflow_save,
+            workflows::workflow_delete,
+            workflows::workflow_levels,
+            workflows::workflow_run,
+            workflows::workflow_runs,
+            workflows::workflow_drawn,
+            workflows::workflow_questions,
+            workflows::workflow_answer,
             list_documents,
             read_document,
             sync::sync_status,

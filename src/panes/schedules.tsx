@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { definePane, type PaneProps } from "../pane.ts";
+import { usePolling } from "../polling.ts";
 import { type Agent, type EngineStatus, engineMessage, statusName } from "./agents-model.ts";
 import {
   DAYS,
@@ -19,8 +20,6 @@ import {
   type WorkflowRow,
 } from "./schedules-model.ts";
 import "./schedules.css";
-
-const POLL_MS = 5000;
 
 interface Answer {
   schedules: ScheduleRow[];
@@ -58,27 +57,17 @@ function SchedulesPane({ space, visible, open, notify }: PaneProps) {
   };
   useEffect(() => void connect(), []);
 
-  useEffect(() => {
-    if (!running || !visible) return;
-    let current = true;
-    let timer: number | undefined;
-    const tick = async () => {
-      const before = changes.current;
-      try {
-        const next = await invoke<Answer>("schedules");
-        if (current && before === changes.current) setAnswer(next);
-        if (current) setError("");
-      } catch (cause) {
-        if (current) setError(String(cause));
-      }
-      if (current) timer = window.setTimeout(tick, POLL_MS);
-    };
-    void tick();
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [running, visible]);
+  usePolling(running && visible, "", async (isCurrent) => {
+    const before = changes.current;
+    try {
+      const next = await invoke<Answer>("schedules");
+      if (!isCurrent()) return;
+      if (before === changes.current) setAnswer(next);
+      setError("");
+    } catch (cause) {
+      if (isCurrent()) setError(String(cause));
+    }
+  });
 
   /** Returns the reason when the change was refused. */
   const change = async (request: () => Promise<Answer>): Promise<string> => {
