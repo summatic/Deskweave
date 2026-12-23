@@ -15,6 +15,7 @@ pub mod links;
 pub mod login;
 mod notify;
 pub mod records;
+pub mod schedules;
 pub mod secretary;
 pub mod secrets;
 pub mod slack;
@@ -384,6 +385,9 @@ pub fn run() {
             evoroute::evoroute_agents,
             evoroute::evoroute_probe,
             evoroute::evoroute_log,
+            schedules::schedules,
+            schedules::save_schedule,
+            schedules::delete_schedule,
             workflows::workflow_library,
             workflows::workflow_save,
             workflows::workflow_delete,
@@ -440,6 +444,15 @@ pub fn run() {
                     .hidden_title(true)
                     .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
                 window.build()?;
+                let home = app.path().home_dir()?;
+                std::thread::spawn(move || {
+                    if let Err(err) = schedules::resume(&home, space) {
+                        eprintln!(
+                            "{} 창의 예약 실행을 시작하지 못했습니다: {err}",
+                            space.title()
+                        );
+                    }
+                });
             }
             attention::start(app.handle())?;
             Ok(())

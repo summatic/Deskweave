@@ -6,10 +6,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use deskweave_lib::changes::{Projects, Since};
 use deskweave_lib::evoroute::{Agent, Evoroute, Job, Mode, Status};
+use deskweave_lib::schedules::{self, Schedule, Timing};
 use deskweave_lib::space::{Space, SpaceDirs};
 use serde_json::Value;
 
@@ -246,6 +247,55 @@ fn delegated_work_stays_in_its_space() {
 
     git(&repo, &["fetch", "-q", clone, &branch]);
     assert_eq!(git(&repo, &["show", "FETCH_HEAD:a.txt"]), "바꿈\n");
+
+    // A schedule starts its job by itself, in its own space only, also when its time passed while
+    // Evoroute was off. Starting the app is enough to start Evoroute again.
+    let runs_at = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        + Duration::from_secs(3);
+    let mut once = Schedule {
+        id: None,
+        name: "한 번".to_string(),
+        workflow: "deskweave-ask".to_string(),
+        agent: Agent::Auto,
+        folder: work.brain.display().to_string(),
+        prompt: "echo scheduled".to_string(),
+        timing: Timing::RunAt(runs_at.as_millis() as i64),
+        enabled: true,
+    };
+    let saved = theirs.save_schedule(&once).unwrap();
+    let id = saved["schedules"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(saved["workflows"].as_array().unwrap().len(), 2, "{saved:#}");
+    assert_eq!(mine.schedules().unwrap()["schedules"][0], Value::Null);
+    let pid = daemon_pid(Space::Work).unwrap();
+    Command::new("kill").arg(pid.to_string()).status().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while daemon_pid(Space::Work).is_some() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(100));
+    }
+    thread::sleep(Duration::from_secs(3));
+    schedules::resume(&home.0, Space::Work).unwrap();
+    loop {
+        let run = theirs.schedules().unwrap()["schedules"][0]["recent_runs"][0].take();
+        if run["mission_status"] == "succeeded" {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline + Duration::from_secs(30),
+            "{run:#}"
+        );
+        thread::sleep(Duration::from_millis(200));
+    }
+
+    once.id = Some(id.clone());
+    once.timing = Timing::Cron("0 9 * * 1-5".to_string());
+    let changed = theirs.save_schedule(&once).unwrap();
+    assert_eq!(changed["schedules"][0]["cron"], "0 9 * * 1-5");
+    assert!(changed["schedules"][0]["next_run_at"].is_number());
+    let left = theirs.delete_schedule(&id).unwrap();
+    assert_eq!(left["schedules"][0], Value::Null);
 
     // A link cannot make the app hand out the other space's token.
     let token = personal.evoroute.join(".token");
