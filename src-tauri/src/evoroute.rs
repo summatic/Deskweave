@@ -22,9 +22,9 @@ use crate::space::{Space, SpaceDirs};
 use crate::workflows::Workflows;
 
 /// 0.2 takes account folders; older ones would use the logins in the home folder. 0.3 takes the
-/// effort of a workflow's step, 0.4 lets the app change schedules, and 0.5 runs independent steps
-/// of a workflow together.
-const MIN_VERSION: (u32, u32) = (0, 5);
+/// effort of a workflow's step, 0.4 lets the app change schedules, 0.5 runs independent steps of a
+/// workflow together, and 0.7 can pause a run.
+const MIN_VERSION: (u32, u32) = (0, 7);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
@@ -294,6 +294,13 @@ impl Evoroute {
 
     pub fn cancel(&self, id: &str) -> Result<Value, String> {
         let path = format!("/api/missions/{}/cancel", checked(id)?);
+        self.call("POST", &path, Some(json!({})))
+    }
+
+    /// Lets the running agents finish and starts no new one, until it is let go.
+    pub fn hold(&self, id: &str, held: bool) -> Result<Value, String> {
+        let action = if held { "hold" } else { "release" };
+        let path = format!("/api/missions/{}/{action}", checked(id)?);
         self.call("POST", &path, Some(json!({})))
     }
 
@@ -586,7 +593,8 @@ mod tests {
         for (version, supported) in [
             ("0.1.0", false),
             ("0.4.0", false),
-            ("0.5.0", true),
+            ("0.6.0", false),
+            ("0.7.0", true),
             ("1.0.0", true),
             ("", false),
             ("x", false),

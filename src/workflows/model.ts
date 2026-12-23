@@ -255,6 +255,7 @@ export function waitReason(step: RunStep, detail: RunDetail, node: FlowNode, nam
   if (step.status === "waiting_quota") return "사용량이 회복되면 시작합니다.";
   if (step.status === "upstream_failed") return "앞 노드가 멈춰서 실행하지 않았습니다.";
   if (phaseOf(step, detail.mission) !== "waiting") return "";
+  if (detail.mission.held_at) return "일시정지했습니다. ‘계속’을 누르면 시작합니다. 그 전에 ‘편집’에서 할 일이나 모델을 고칠 수 있습니다.";
   if (detail.mission.status === "queued") return "먼저 맡긴 다른 작업이 끝나면 시작합니다.";
   if (detail.mission.status === "held") return "‘이어서 실행’을 누르면 시작합니다.";
   if (detail.mission.status === "waiting_review" || detail.mission.status === "rejected") return "승인한 뒤에 시작합니다. 그 전에 ‘편집’에서 할 일이나 모델을 고칠 수 있습니다.";

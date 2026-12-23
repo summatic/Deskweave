@@ -71,6 +71,10 @@ fn run_item(mission: &Value, now: u64) -> Option<Item> {
             Some("먼저 맡긴 다른 작업이 끝나면 시작합니다."),
         ),
         "waiting_quota" => (Turn::Waiting, Some("사용량이 회복되면 이어서 합니다.")),
+        "paused" => (
+            Turn::Waiting,
+            Some("일시정지했습니다. ‘계속’을 누르면 이어집니다."),
+        ),
         "held" => (Turn::Waiting, Some("‘이어서 실행’을 누르면 이어집니다.")),
         "succeeded" => (Turn::Done, None),
         "failed" => (Turn::Done, Some("실패했습니다.")),

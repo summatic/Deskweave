@@ -186,6 +186,18 @@ function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChang
       setResuming(false);
     }
   };
+  const pause = async () => {
+    setResuming(true);
+    try {
+      if (mission.held_at && !(await onBeforeRun())) return;
+      await invoke("workflow_pause", { run: id, paused: !mission.held_at });
+      setTurn((count) => count + 1);
+    } catch (cause) {
+      notify(String(cause));
+    } finally {
+      setResuming(false);
+    }
+  };
   const step = steps.find((other) => other.step_id === selected?.id);
   const standsStill = mission.status === "waiting_review" || mission.status === "held";
   const goes = !finished && !standsStill;
@@ -203,6 +215,12 @@ function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChang
             {STATE_NAMES[name]} {count}
           </span>
         ))}
+        {goes && (
+          <button onClick={pause} disabled={resuming || mission.cancel_requested_at !== null} title="도는 노드는 끝까지 두고 새 노드를 시작하지 않습니다">
+            {mission.held_at ? "계속" : "일시정지"}
+          </button>
+        )}
+        {mission.held_at && mission.status !== "paused" && <span className="flow-hint">도는 노드가 끝나면 멈춥니다.</span>}
         {goes && (
           <button onClick={cancel} disabled={mission.cancel_requested_at !== null}>
             취소
