@@ -3,17 +3,17 @@ const LIMIT = 500;
 
 /** Records raw input events, to compare a real input method with what this app assumes. */
 export class InputTrace {
+  enabled = false;
   private lines: string[] = [];
-  private active: () => boolean;
 
-  constructor(host: HTMLElement, active: () => boolean) {
-    this.active = active;
+  /** Records what is typed inside elements that match `selector`. */
+  constructor(selector: string) {
     // On the window, so that it runs before the listeners that stop events.
     for (const type of EVENTS) {
       window.addEventListener(
         type,
         (event) => {
-          if (host.contains(event.target as Node)) this.record(event);
+          if ((event.target as Element).closest(selector)) this.record(event);
         },
         true,
       );
@@ -39,6 +39,6 @@ export class InputTrace {
   }
 
   private add(line: string): void {
-    if (this.active()) this.lines = [...this.lines, line].slice(-LIMIT);
+    if (this.enabled) this.lines = [...this.lines, line].slice(-LIMIT);
   }
 }
