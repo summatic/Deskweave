@@ -397,9 +397,11 @@ fn agents_for(space: Space, mode: Mode, agent: Agent) -> Result<Vec<&'static str
         (Agent::Agy, ..) => vec!["agy"],
         // Antigravity has one login per Mac, taken to be the personal one. Work goes there only
         // when it is picked by name. Codex is taken to have a personal account only.
-        (Agent::Auto, Mode::Ask, Space::Personal) => vec!["agy", "claude"],
+        // Antigravity comes last because headless `agy` may refuse shell commands and still
+        // report success.
+        (Agent::Auto, Mode::Ask, Space::Personal) => vec!["claude", "agy"],
         (Agent::Auto, _, Space::Work) => vec!["claude"],
-        (Agent::Auto, Mode::Change, Space::Personal) => vec!["agy", "codex", "claude"],
+        (Agent::Auto, Mode::Change, Space::Personal) => vec!["claude", "codex", "agy"],
     };
     Ok(agents)
 }

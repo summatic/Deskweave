@@ -31,7 +31,7 @@ runs:
     - name: Install Evoroute
       shell: bash
       env:
-        EVOROUTE_COMMIT: 7de60644ca3ece5f8dda627c9b975b7296f2dc58
+        EVOROUTE_COMMIT: 0ee41e1c7f70b798a75fc61bcf069480f1558290
       run: |
         command -v tmux || brew install tmux
         git clone --quiet https://github.com/summatic/Evoroute.git "$RUNNER_TEMP/evoroute"
