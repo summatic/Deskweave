@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use deskweave_lib::changes::{Projects, Since};
 use deskweave_lib::evoroute::{Agent, Evoroute, Job, Mode, Status};
 use deskweave_lib::schedules::{self, Schedule, Timing};
-use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use serde_json::Value;
 
 const CANARY: &str = "canary-51c9";
@@ -46,6 +46,7 @@ impl Home {
             format!("export PATH='{}:{inherited}'\n", bin.display()),
         )
         .unwrap();
+        std::env::set_var(EVOROUTE_PORTS, "17811");
         std::env::set_var("SHELL", "/bin/bash");
         std::env::set_var("HOME", &path);
         std::env::remove_var("XDG_CONFIG_HOME");
@@ -91,6 +92,7 @@ fn job(mode: Mode, agent: Agent, folder: &Path, prompt: &str) -> Job {
     Job {
         mode,
         agent,
+        model: String::new(),
         folder: folder.display().to_string(),
         prompt: prompt.to_string(),
     }
@@ -169,7 +171,12 @@ fn delegated_work_stays_in_its_space() {
         assert!(text.contains(&expected), "{text}");
     }
     let read = format!("cat {}", secret.display());
-    let (_, text) = run(theirs, &job(Mode::Ask, Agent::Claude, &work.brain, &read));
+    let with_model = Job {
+        model: "opus".to_string(),
+        ..job(Mode::Ask, Agent::Claude, &work.brain, &read)
+    };
+    let (detail, text) = run(theirs, &with_model);
+    assert_eq!(detail["steps"][0]["attempts"][0]["model"], "opus");
     assert!(text.contains(CANARY), "{text}");
 
     // A long job in the other space keeps its tmux server up while this space tries to use it.

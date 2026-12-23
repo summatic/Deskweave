@@ -34,16 +34,20 @@ export function sectionsOf(items: Item[], seen: ReadonlySet<string>) {
   })).filter((section) => section.items.length > 0);
 }
 
-/** Adds the finished work shown in the given terminals, and forgets what is no longer reported. */
+/** Runs are not listed while Evoroute is stopped, so what was seen of them is kept for a while. */
+const KEPT_RUNS = 200;
+
+/** Adds the finished work shown in the given terminals and runs, and forgets what is no longer reported. */
 export function seenAfter(
   seen: ReadonlySet<string>,
   snapshot: Snapshot,
-  shownTerminals: Iterable<string>,
+  shownPlaces: Iterable<string>,
 ): Set<string> {
-  const shown = new Set(shownTerminals);
-  const next = new Set<string>();
+  const shown = new Set(shownPlaces);
+  const next = new Set([...seen].filter((id) => id.startsWith("run:")).slice(-KEPT_RUNS));
   for (const { id, turn, open } of snapshot.items) {
-    const isShown = open.kind === "terminal" && shown.has(String(open.params.terminal));
+    const { terminal, run, selected } = open.params;
+    const isShown = shown.has(String(terminal ?? run ?? selected));
     if (turn === "done" && (seen.has(id) || isShown)) next.add(id);
   }
   // A source that failed reports nothing, which does not make its items new again.

@@ -72,11 +72,58 @@ export interface Question {
 export const LEVEL_NAMES: Record<Level, string> = { high: "상", med: "중", easy: "하" };
 export const LEVELS: Level[] = ["high", "med", "easy"];
 
-/** Names that the agents' documentation listed in December 2026. Any other name can be typed. */
-export const MODELS: Record<AgentName, string[]> = {
-  claude: ["opus", "sonnet", "haiku", "fable"],
-  codex: ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.3-astra"],
-  agy: [],
+export interface Model {
+  /** What the agent's command line takes. */
+  name: string;
+  label: string;
+}
+
+const named = (...names: string[]): Model[] => names.map((name) => ({ name, label: name }));
+
+/** Antigravity's names end in the effort. */
+const withEfforts = (name: string, label: string, ...efforts: string[]): Model[] =>
+  efforts.map((effort) => ({ name: `${name}-${effort}`, label: `${label} · ${effort}` }));
+
+/** The day the lists below were read from the signed-in tools. They differ per account, so any other name can be typed. */
+export const MODELS_READ_ON = "2026년 12월 23일";
+
+export const MODELS: Record<AgentName, Model[]> = {
+  claude: [
+    // These names follow the newest version, so the number is the one of that day.
+    { name: "opus", label: "Opus 최신 (5.5)" },
+    { name: "sonnet", label: "Sonnet 최신 (5.5)" },
+    { name: "haiku", label: "Haiku 최신 (5.5)" },
+    { name: "fable", label: "Fable 최신 (5.2)" },
+    { name: "claude-fable-5-1", label: "Fable 5.1" },
+    { name: "claude-fable-5", label: "Fable 5" },
+    { name: "claude-opus-5", label: "Opus 5" },
+    { name: "claude-opus-4-8", label: "Opus 4.8" },
+    { name: "claude-opus-4-7", label: "Opus 4.7" },
+    { name: "claude-opus-4-6", label: "Opus 4.6" },
+    { name: "claude-sonnet-5", label: "Sonnet 5" },
+    { name: "claude-haiku-4-5-20251001", label: "Haiku 4.5" },
+  ],
+  codex: named(
+    "gpt-6.3-astra",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gpt-6.1-terra",
+    "gpt-6.1-sol",
+    "gpt-6-luna",
+    "gpt-6-astra",
+    "gpt-6-sol",
+    "gpt-5.6-luna",
+  ),
+  agy: [
+    ...withEfforts("gemini-4-neon", "Gemini 4 Neon", "low", "medium", "high", "xhigh"),
+    ...withEfforts("gemini-4-carbon", "Gemini 4 Carbon", "low", "medium", "high"),
+    ...withEfforts("gemini-4-hydrogen", "Gemini 4 Hydrogen", "low", "medium", "high", "xhigh"),
+    ...withEfforts("gemini-helium", "Gemini Helium", "low", "medium", "high", "xhigh"),
+    { name: "gemini-pro-orchestrator-neon", label: "Gemini Pro Orchestrator Neon" },
+    { name: "gemini-pro-orchestrator", label: "Gemini Pro Orchestrator" },
+    ...withEfforts("claude-opus-5-5", "Claude Opus 5.5", "low", "medium", "high"),
+    ...withEfforts("claude-sonnet-5-5", "Claude Sonnet 5.5", "low", "medium", "high"),
+  ],
 };
 
 export const EFFORTS: Record<AgentName, string[]> = {
@@ -93,6 +140,15 @@ export const SUGGESTED_LEVELS: Levels = {
 };
 
 export const NO_LEVELS: Levels = { high: null, med: null, easy: null };
+
+/** Keeps what the user chose and gives the other difficulties the suggested model. */
+export function fillLevels(levels: Levels): Levels {
+  return {
+    high: levels.high ?? SUGGESTED_LEVELS.high,
+    med: levels.med ?? SUGGESTED_LEVELS.med,
+    easy: levels.easy ?? SUGGESTED_LEVELS.easy,
+  };
+}
 
 /** The core checks this again. Codex cannot be kept from writing, so it takes no reading work. */
 export function agentsFor(space: string, mode: Mode | null): AgentName[] {

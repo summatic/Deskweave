@@ -10,6 +10,7 @@ pub mod layout;
 pub mod links;
 pub mod login;
 mod notify;
+pub mod runs;
 pub mod schedules;
 pub mod secrets;
 pub mod slack;

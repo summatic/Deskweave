@@ -9,15 +9,15 @@ interface Inbox extends Snapshot {
 }
 
 let inbox: Inbox = { items: [], errors: [], seen: new Set() };
-/** How many panes show each terminal. */
+/** How many panes show each terminal or run. */
 const shown = new Map<string, number>();
 const listeners = new Set<() => void>();
 /** Both windows share the storage, so each has its own key. */
 const key = () => `seen:${getCurrentWebviewWindow().label}`;
 
 function update(snapshot: Snapshot, looked: Iterable<string> = []): void {
-  const terminals = document.hasFocus() ? shown.keys() : [];
-  const seen = seenAfter(new Set([...inbox.seen, ...looked]), snapshot, terminals);
+  const places = document.hasFocus() ? shown.keys() : [];
+  const seen = seenAfter(new Set([...inbox.seen, ...looked]), snapshot, places);
   localStorage.setItem(key(), JSON.stringify([...seen]));
   inbox = { ...snapshot, seen };
   listeners.forEach((listener) => listener());
@@ -54,18 +54,18 @@ export function startInbox(onOpen: (item: Item) => void): () => void {
 
 export const markSeen = (item: Item) => update(inbox, [item.id]);
 
-/** Finished work in a terminal counts as seen while the terminal is on the screen. */
-export function useShownTerminal(terminal: string | undefined, visible: boolean): void {
+/** Finished work counts as seen while its terminal or run is on the screen. */
+export function useShown(place: string | undefined, visible: boolean): void {
   useEffect(() => {
-    if (!terminal || !visible) return;
-    shown.set(terminal, (shown.get(terminal) ?? 0) + 1);
+    if (!place || !visible) return;
+    shown.set(place, (shown.get(place) ?? 0) + 1);
     update(inbox);
     return () => {
-      const left = shown.get(terminal)! - 1;
-      if (left > 0) shown.set(terminal, left);
-      else shown.delete(terminal);
+      const left = shown.get(place)! - 1;
+      if (left > 0) shown.set(place, left);
+      else shown.delete(place);
     };
-  }, [terminal, visible]);
+  }, [place, visible]);
 }
 
 export function useInbox(): Inbox {
