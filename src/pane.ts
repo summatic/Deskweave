@@ -20,7 +20,7 @@ export interface PaneProps<Params extends object = object> {
   params: Partial<Params>;
   setParams(change: Partial<Params>): void;
   setTitle(title: string): void;
-  /** Opens another pane. `kind` is its file name in src/panes. */
+  /** Opens another pane, or shows the one that already has these params. `kind` is its file name in src/panes. */
   open(kind: string, params?: object): void;
   /** Goes to the pane that already shows this, in any profile, or opens one. */
   reveal(kind: string, params: object): void;

@@ -1,0 +1,187 @@
+.changes {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  container-type: inline-size;
+  /* Some themes' own red and green are too faint for small text. */
+  --added-ink: color-mix(in srgb, var(--added) 45%, var(--text));
+  --removed-ink: color-mix(in srgb, var(--removed) 45%, var(--text));
+}
+
+.changes > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.changes select {
+  max-width: 260px;
+}
+
+.changes-summary {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.changes-branch {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.changes-message {
+  margin: 12px;
+  overflow-wrap: anywhere;
+}
+
+.changes-message button {
+  margin-left: 8px;
+}
+
+.changes-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.changes nav {
+  flex: 0 0 220px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+
+.changes nav p {
+  margin: 8px 12px;
+  color: var(--muted);
+}
+
+.changes section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+@container (max-width: 560px) {
+  .changes-body {
+    flex-direction: column;
+  }
+
+  .changes nav {
+    flex: 0 1 auto;
+    max-height: 35%;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+.changes ul {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.changes li button {
+  display: block;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+
+.changes li button:is(:hover, [aria-current="true"]) {
+  background: var(--raised);
+}
+
+.changes li button[aria-current="true"] .changes-name {
+  color: var(--accent);
+}
+
+.changes-name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.changes-name small,
+.changes-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.changes-counts {
+  font-variant-numeric: tabular-nums;
+}
+
+.changes-counts [data-kind="added"] {
+  color: var(--added-ink);
+}
+
+.changes-counts [data-kind="removed"] {
+  color: var(--removed-ink);
+}
+
+.changes-file {
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.changes-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.changes-rows {
+  min-width: 100%;
+  border-collapse: collapse;
+  font: 12px/1.6 ui-monospace, Menlo, monospace;
+}
+
+.changes-rows td {
+  padding: 0 6px;
+  white-space: pre;
+  tab-size: 4;
+  user-select: text;
+}
+
+/* Copied lines come without the numbers and signs. */
+.changes-rows td:nth-child(-n + 3) {
+  width: 1px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.changes-rows tr[data-kind="added"] {
+  background: color-mix(in srgb, var(--added) 14%, var(--bg));
+}
+
+.changes-rows tr[data-kind="removed"] {
+  background: color-mix(in srgb, var(--removed) 14%, var(--bg));
+}
+
+.changes-rows [data-kind="added"] td:nth-child(3) {
+  color: var(--added-ink);
+}
+
+.changes-rows [data-kind="removed"] td:nth-child(3) {
+  color: var(--removed-ink);
+}
+
+.changes-rows tr[data-kind="gap"] {
+  background: var(--chrome);
+}
+
+.changes-rows :is([data-kind="gap"], [data-kind="note"]) td {
+  color: var(--muted);
+}

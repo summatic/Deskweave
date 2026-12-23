@@ -16,7 +16,7 @@ export function terminalTitle(terminal: string): string {
   return `터미널 ${terminal.split(":p").at(-1)}`;
 }
 
-function TerminalPane({ params, setParams, setTitle, visible, active, notify }: PaneProps<TerminalParams>) {
+function TerminalPane({ params, setParams, setTitle, open, visible, active, notify }: PaneProps<TerminalParams>) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
   const [attempt, setAttempt] = useState(0);
@@ -67,16 +67,31 @@ function TerminalPane({ params, setParams, setTitle, visible, active, notify }: 
     view.current?.focus();
   }
 
+  /** Agents started by hand change the files right where the terminal is. */
+  async function showChanges() {
+    try {
+      const folder = await invoke<string>("terminal_folder", { terminal: params.terminal });
+      open("changes", { folder });
+    } catch (error) {
+      notify(String(error));
+    }
+  }
+
   return (
     <div className="terminal">
       <div className="terminal-screen" ref={host} />
-      <button
-        className="terminal-copy"
-        title="줄바꿈으로 잘린 긴 줄을 이어서 복사합니다"
-        onClick={copyHistory}
-      >
-        최근 출력 복사
-      </button>
+      <div className="terminal-tools">
+        <button
+          title="이 터미널의 폴더에서 바뀐 코드를 봅니다"
+          disabled={!params.terminal}
+          onClick={showChanges}
+        >
+          변경 보기
+        </button>
+        <button title="줄바꿈으로 잘린 긴 줄을 이어서 복사합니다" onClick={copyHistory}>
+          최근 출력 복사
+        </button>
+      </div>
       {ended && (
         <div className="terminal-ended">
           터미널 연결이 끝났습니다.

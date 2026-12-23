@@ -8,6 +8,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use deskweave_lib::changes::{Projects, Since};
 use deskweave_lib::evoroute::{Agent, Evoroute, Job, Mode, Status};
 use deskweave_lib::space::{Space, SpaceDirs};
 use serde_json::Value;
@@ -233,6 +234,16 @@ fn delegated_work_stays_in_its_space() {
     assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "before\n");
     let clone = detail["steps"][0]["workspace"].as_str().unwrap();
     let branch = format!("evo/{}", detail["mission"]["id"].as_str().unwrap());
+
+    // The changes pane compares the clone with the commit that the job began at.
+    let projects = Projects::new(&home.0, Space::Personal);
+    let changes = projects.changes(Path::new(clone), None).unwrap();
+    assert_eq!(changes.since, Since::Job);
+    assert_eq!(changes.files.len(), 1, "{changes:?}");
+    let folder = Path::new(clone);
+    let patch = projects.patch(folder, Since::Job, "a.txt", None).unwrap();
+    assert!(patch.text.ends_with("-before\n+바꿈\n"), "{patch:?}");
+
     git(&repo, &["fetch", "-q", clone, &branch]);
     assert_eq!(git(&repo, &["show", "FETCH_HEAD:a.txt"]), "바꿈\n");
 

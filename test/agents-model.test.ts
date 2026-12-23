@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeLog, duration, fetchCommand, type MissionDetail, statusName } from "../src/panes/agents-model.ts";
+import { changedClone, describeLog, duration, fetchCommand, type MissionDetail, statusName } from "../src/panes/agents-model.ts";
 
 const mission = {
   id: "m_20261223_0001",
@@ -45,4 +45,11 @@ test("the fetch command is offered for finished changes only, with the folder qu
   assert.equal(fetchCommand(detail), "git fetch '/a b/it'\\''s' evo/m_20261223_0001 && git diff HEAD...FETCH_HEAD");
   assert.equal(fetchCommand({ ...detail, mission: { ...mission, status: "failed" } }), null);
   assert.equal(fetchCommand({ ...detail, mission: { ...mission, workflow_id: "deskweave-ask" } }), null);
+});
+
+test("only jobs that change files have a folder of changes, also while they run", () => {
+  const steps = [{ step_id: "change", workspace: "/clone", attempts: [] }];
+  assert.equal(changedClone({ mission: { ...mission, status: "running" }, steps }), "/clone");
+  assert.equal(changedClone({ mission, steps: [{ ...steps[0], workspace: null }] }), null);
+  assert.equal(changedClone({ mission: { ...mission, workflow_id: "deskweave-ask" }, steps }), null);
 });

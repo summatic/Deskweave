@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod attention;
+pub mod changes;
 pub mod documents;
 pub mod evoroute;
 pub mod github;
@@ -7,6 +8,7 @@ pub mod guard;
 pub mod herdr;
 pub mod layout;
 pub mod links;
+pub mod login;
 mod notify;
 pub mod secrets;
 pub mod slack;
@@ -26,10 +28,11 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent, Wry,
 };
 
-use accounts::AccountStatus;
+use accounts::{AccountStatus, Connections};
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
 use layout::Layout;
+use login::{Agent, LoginEvent, Logins};
 use space::{Space, SpaceDirs};
 
 /// One terminal shown in one window. The ID belongs to the view and not to the terminal, so closing
@@ -225,16 +228,82 @@ fn read_history(
     herdr_of(&window)?.history(&pane, lines)
 }
 
+/// The folder that the program in a terminal is working in.
+#[tauri::command(async)]
+fn terminal_folder(window: WebviewWindow, terminal: String) -> Result<String, String> {
+    herdr_of(&window)?.folder(&terminal)
+}
+
+/// The calling window's space and the other one, with their folders and settings files in place.
+fn prepared_dirs(window: &WebviewWindow, views: &Views) -> Result<(SpaceDirs, SpaceDirs), String> {
+    let own = dirs_of(window)?;
+    let other = SpaceDirs::new(&home_of(window)?, own.space.other());
+    // A terminal that is opening prepares the same files.
+    let _starting = views.starting.lock().unwrap();
+    own.prepare(&other)
+        .and_then(|()| other.prepare(&own))
+        .map_err(|err| format!("폴더 준비 실패: {err}"))?;
+    Ok((own, other))
+}
+
 #[tauri::command(async)]
 fn account_status(window: WebviewWindow, views: State<'_, Views>) -> Result<AccountStatus, String> {
-    let dirs = dirs_of(&window)?;
-    {
-        // A terminal that is opening prepares the same files.
-        let _starting = views.starting.lock().unwrap();
-        dirs.prepare(&SpaceDirs::new(&home_of(&window)?, dirs.space.other()))
-            .map_err(|err| format!("폴더 준비 실패: {err}"))?;
-    }
-    Ok(accounts::status(&dirs))
+    let (own, _) = prepared_dirs(&window, &views)?;
+    Ok(accounts::status(&own))
+}
+
+#[tauri::command(async)]
+fn account_connections(
+    window: WebviewWindow,
+    views: State<'_, Views>,
+) -> Result<Connections, String> {
+    let (own, other) = prepared_dirs(&window, &views)?;
+    Ok(accounts::connections(&own, &other))
+}
+
+#[tauri::command(async)]
+fn start_login(
+    window: WebviewWindow,
+    views: State<'_, Views>,
+    logins: State<'_, Logins>,
+    agent: Agent,
+    on_event: Channel<LoginEvent>,
+) -> Result<(), String> {
+    prepared_dirs(&window, &views)?;
+    logins.start(
+        &home_of(&window)?,
+        space_of(&window)?,
+        agent,
+        move |event| {
+            let _ = on_event.send(event);
+        },
+    )
+}
+
+#[tauri::command(async)]
+fn send_login_code(
+    window: WebviewWindow,
+    logins: State<'_, Logins>,
+    agent: Agent,
+    code: String,
+) -> Result<(), String> {
+    logins.send_code(space_of(&window)?, agent, &code)
+}
+
+#[tauri::command(async)]
+fn cancel_login(
+    window: WebviewWindow,
+    logins: State<'_, Logins>,
+    agent: Agent,
+) -> Result<(), String> {
+    logins.cancel(space_of(&window)?, agent);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn logout(window: WebviewWindow, views: State<'_, Views>, agent: Agent) -> Result<(), String> {
+    prepared_dirs(&window, &views)?;
+    login::logout(&home_of(&window)?, space_of(&window)?, agent)
 }
 
 fn dirs_for(app: &AppHandle, label: &str) -> Result<SpaceDirs, String> {
@@ -275,6 +344,7 @@ pub fn run() {
         .register_uri_scheme_protocol("brain", serve(Source::Brain))
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .manage(Views::default())
+        .manage(Logins::default())
         .manage(slack::Connections::default())
         .manage(attention::Attention::default())
         .invoke_handler(tauri::generate_handler![
@@ -287,8 +357,17 @@ pub fn run() {
             close_terminal,
             list_terminals,
             read_history,
+            terminal_folder,
+            changes::list_projects,
+            changes::project_changes,
+            changes::file_patch,
             account_status,
             attention::attention,
+            account_connections,
+            start_login,
+            send_login_code,
+            cancel_login,
+            logout,
             evoroute::evoroute_start,
             evoroute::evoroute_submit,
             evoroute::evoroute_missions,
@@ -356,6 +435,7 @@ pub fn run() {
                     .lock()
                     .unwrap()
                     .retain(|_, view| view.space != space);
+                window.state::<Logins>().cancel_all(space);
             }
         })
         .run(tauri::generate_context!())

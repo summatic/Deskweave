@@ -360,50 +360,6 @@ main {
   justify-content: space-between;
 }
 
-.settings {
-  display: flex;
-  flex-direction: column;
-  width: 340px;
-}
-
-.settings .menu-title:first-child {
-  padding-top: 5px;
-}
-
-.settings label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 9px;
-}
-
-.settings button[aria-pressed="true"] {
-  background: var(--raised);
-  font-weight: 600;
-}
-
-.themes {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  margin-top: 6px;
-}
-
-.themes button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 9px;
-  white-space: nowrap;
-}
-
-.swatch {
-  flex: none;
-  padding: 3px;
-  border: 1px solid;
-  border-radius: 5px;
-}
-
 .terminal {
   position: relative;
   height: 100%;
@@ -419,16 +375,18 @@ main {
   background: none;
 }
 
-.terminal-copy {
+.terminal-tools {
   position: absolute;
+  display: flex;
+  gap: 4px;
   top: 6px;
   right: 8px;
   z-index: 6;
   opacity: 0;
 }
 
-.terminal:hover .terminal-copy,
-.terminal-copy:focus-visible {
+.terminal:hover .terminal-tools,
+.terminal-tools:focus-within {
   opacity: 1;
 }
 

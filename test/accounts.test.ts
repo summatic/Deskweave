@@ -70,6 +70,7 @@ test("tells unreadable usage and an unreadable account apart from being signed o
 
 test("a reset on another day names the day", () => {
   const now = new Date(2026, 11, 23, 10, 0);
-  assert.equal(whenText(new Date(2026, 11, 23, 15, 20), now), "오후 3:20");
-  assert.match(whenText(new Date(2026, 11, 25, 15, 20), now), /12월 25일.*오후 3:20/);
+  // Node 25 on macOS writes PM here even in Korean. The app's web view writes 오후.
+  assert.match(whenText(new Date(2026, 11, 23, 15, 20), now), /^(오후|PM) 3:20$/);
+  assert.match(whenText(new Date(2026, 11, 25, 15, 20), now), /12월 25일.*(오후|PM) 3:20/);
 });

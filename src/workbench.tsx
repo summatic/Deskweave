@@ -19,8 +19,6 @@ const SIDE_WIDTH = 380;
 
 export interface Workbench {
   open(kind: string, params?: object): void;
-  /** Goes to the pane that already shows this, or opens one. */
-  reveal(kind: string, params: object): void;
   toggleSide(): void;
 }
 
@@ -43,6 +41,12 @@ function isSide(group: DockviewGroupPanel): boolean {
 function openPane(api: DockviewApi, kind: string, params: object = {}, group?: DockviewGroupPanel) {
   const pane = PANES.get(kind);
   if (!pane) throw new Error(`없는 창 종류입니다: ${kind}`);
+  const same = Object.keys(params).length > 0 && api.panels.find((panel) => shows(panel.params as PaneState, kind, params));
+  if (same) {
+    if (isSide(same.group)) same.group.api.expand();
+    same.api.setActive();
+    return;
+  }
   const main = [api.activeGroup, ...api.groups].find((group) => group && !isSide(group));
   const target = group?.id ?? (pane.area === "side" ? SIDE : main?.id);
   api.addPanel<PaneState>({
@@ -54,13 +58,6 @@ function openPane(api: DockviewApi, kind: string, params: object = {}, group?: D
     position: target ? { referenceGroup: target } : { direction: "left" },
   });
   if (target === SIDE) api.getEdgeGroup("right")?.expand();
-}
-
-function revealPane(api: DockviewApi, kind: string, params: object) {
-  const panel = api.panels.find((panel) => shows(panel.params as PaneState, kind, params));
-  if (!panel) return openPane(api, kind, params);
-  if (isSide(panel.group)) panel.group.api.expand();
-  panel.api.setActive();
 }
 
 function addSide(api: DockviewApi) {
@@ -191,7 +188,6 @@ export function WorkbenchView({ space, profile, notify, reveal, onChange, onRead
     ];
     onReady({
       open: (kind, params) => openPane(api, kind, params),
-      reveal: (kind, params) => revealPane(api, kind, params),
       toggleSide: () => {
         const side = api.getEdgeGroup("right");
         if (side?.isCollapsed()) side.expand();

@@ -17,6 +17,9 @@ function apply(): void {
   const { style } = document.documentElement;
   style.colorScheme = theme.type;
   for (const [name, color] of Object.entries(theme.colors)) style.setProperty(`--${name}`, color);
+  const [, red, green] = theme.ansi.split(" ");
+  style.setProperty("--added", green);
+  style.setProperty("--removed", red);
   listeners.forEach((listener) => listener());
 }
 
