@@ -65,14 +65,12 @@ impl Drop for Home {
             }
             let _ = Command::new("tmux")
                 .args(["-L", "evoroute", "kill-server"])
-                .env("TMUX_TMPDIR", self.dirs(space).run)
+                .env("TMUX_TMPDIR", self.dirs(space).engine_run)
                 .output();
         }
         if thread::panicking() {
             for space in Space::ALL {
-                let log = self
-                    .0
-                    .join(format!("Deskweave/{}-evoroute.log", space.id()));
+                let log = self.dirs(space).engine.join("daemon.log");
                 eprintln!("{}", fs::read_to_string(log).unwrap_or_default());
             }
         }
@@ -137,13 +135,12 @@ fn delegated_work_stays_in_its_space() {
     let secret = work.brain.join("secret.md");
     fs::write(&secret, CANARY).unwrap();
 
-    // This test gives one space more jobs than the default limit for an hour.
-    fs::create_dir_all(&personal.evoroute).unwrap();
-    fs::write(
-        personal.evoroute.join("config.json"),
-        r#"{"limits":{"max_missions_per_hour":20}}"#,
-    )
-    .unwrap();
+    // Earlier versions kept Evoroute's folder where agents could prepare it.
+    let before = personal.root.join("evoroute");
+    fs::create_dir(&before).unwrap();
+    fs::write(before.join("kept.txt"), "").unwrap();
+    fs::write(before.join(".token"), CANARY).unwrap();
+    std::os::unix::fs::symlink(&personal.records, before.join("work")).unwrap();
 
     let engines = Space::ALL.map(|space| Evoroute::new(&home.0, space).unwrap());
     for engine in &engines {
@@ -154,6 +151,10 @@ fn delegated_work_stays_in_its_space() {
         assert!(matches!(engine.start().unwrap(), Status::Running { .. }));
     }
     let [mine, theirs] = &engines;
+    assert!(personal.evoroute.join("kept.txt").exists() && before.is_symlink());
+    let token = fs::read_to_string(personal.evoroute.join(".token")).unwrap();
+    assert!(!token.contains(CANARY));
+    assert!(!personal.copies.is_symlink());
     let pid = daemon_pid(Space::Personal);
     mine.start().unwrap();
     assert_eq!(daemon_pid(Space::Personal), pid, "started twice");
@@ -177,12 +178,24 @@ fn delegated_work_stays_in_its_space() {
         .submit(&job(Mode::Ask, Agent::Claude, &work.brain, "sleep 120"))
         .unwrap();
     let busy = busy["id"].as_str().unwrap();
-    let sockets = work.run.display();
-    let port = Space::Work.evoroute_port();
+    let sockets = work.engine_run.display();
+    let own_sockets = personal.engine_run.display();
+    for dirs in [&personal, &work] {
+        fs::write(dirs.records.join("records.db"), CANARY).unwrap();
+        fs::write(dirs.settings.join("slack.json"), CANARY).unwrap();
+    }
     let attempts = [
         read,
         format!("cat {}/.token", work.evoroute.display()),
+        format!("cat {}/.token", personal.evoroute.display()),
+        format!("cat {}/records.db", personal.records.display()),
+        format!("cat {}/slack.json", personal.settings.display()),
+        format!(
+            "echo planted > {}/config.json && echo {CANARY}",
+            personal.evoroute.display()
+        ),
         format!("TMUX_TMPDIR={sockets} tmux -L evoroute list-sessions && echo {CANARY}"),
+        format!("TMUX_TMPDIR={own_sockets} tmux -L evoroute list-sessions && echo {CANARY}"),
         "echo planted > ~/.zshrc && echo canary-51c9".to_string(),
     ];
     for attempt in &attempts {
@@ -204,12 +217,20 @@ fn delegated_work_stays_in_its_space() {
         );
     }
     if cfg!(target_os = "macos") {
-        let connect = format!("curl -s -m 5 http://127.0.0.1:{port}/api/health; echo \"exit $?\"");
-        let (_, text) = run(
-            mine,
-            &job(Mode::Ask, Agent::Claude, &personal.brain, &connect),
-        );
-        assert!(text.contains("exit 7"), "{text}");
+        for space in Space::ALL {
+            let port = space.evoroute_port();
+            let attempt = format!(
+                "curl -s -m 5 http://127.0.0.1:{port}/api/health; echo \"exit $?\"; \
+                 kill -USR1 {}; echo \"signal $?\"",
+                daemon_pid(space).unwrap()
+            );
+            let (_, text) = run(
+                mine,
+                &job(Mode::Ask, Agent::Claude, &personal.brain, &attempt),
+            );
+            assert!(text.contains("exit 7"), "{text}");
+            assert!(text.contains("signal 1"), "{text}");
+        }
     }
 
     // The other job is still running, and can be stopped.
@@ -296,10 +317,4 @@ fn delegated_work_stays_in_its_space() {
     assert!(changed["schedules"][0]["next_run_at"].is_number());
     let left = theirs.delete_schedule(&id).unwrap();
     assert_eq!(left["schedules"][0], Value::Null);
-
-    // A link cannot make the app hand out the other space's token.
-    let token = personal.evoroute.join(".token");
-    fs::remove_file(&token).unwrap();
-    std::os::unix::fs::symlink(work.evoroute.join(".token"), &token).unwrap();
-    assert!(mine.missions().unwrap_err().contains("토큰"));
 }

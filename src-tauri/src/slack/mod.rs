@@ -24,7 +24,7 @@ pub struct SlackChannel {
     pub name: String,
 }
 
-/// Kept in the space's folder. The token is not here but in the keychain.
+/// Kept where agents cannot add a channel. The token is not here but in the keychain.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -35,8 +35,8 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub fn load(root: &Path) -> Result<Self, String> {
-        let path = settings_path(root);
+    pub fn load(folder: &Path) -> Result<Self, String> {
+        let path = settings_path(folder);
         match fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .map_err(|err| format!("Slack 설정({})이 잘못되었습니다: {err}", path.display())),
@@ -45,10 +45,10 @@ impl Settings {
         }
     }
 
-    pub fn save(&self, root: &Path) -> Result<(), String> {
+    pub fn save(&self, folder: &Path) -> Result<(), String> {
         let bytes = serde_json::to_vec_pretty(self).map_err(|err| err.to_string())?;
-        fs::create_dir_all(root)
-            .and_then(|()| fs::write(settings_path(root), bytes))
+        fs::create_dir_all(folder)
+            .and_then(|()| fs::write(settings_path(folder), bytes))
             .map_err(|err| format!("Slack 설정을 저장하지 못했습니다: {err}"))
     }
 
@@ -60,8 +60,21 @@ impl Settings {
     }
 }
 
-fn settings_path(root: &Path) -> PathBuf {
-    root.join("slack.json")
+/// Earlier versions kept the settings in the space's own folder.
+pub fn settings_folder(dirs: &SpaceDirs) -> Result<PathBuf, String> {
+    let (before, now) = (settings_path(&dirs.root), settings_path(&dirs.settings));
+    // Not a link, which could bring in a file of the other space.
+    let is_file = fs::symlink_metadata(&before).is_ok_and(|found| found.is_file());
+    if is_file && !now.exists() {
+        fs::create_dir_all(&dirs.settings)
+            .and_then(|()| fs::rename(&before, &now))
+            .map_err(|err| format!("Slack 설정을 옮기지 못했습니다: {err}"))?;
+    }
+    Ok(dirs.settings.clone())
+}
+
+fn settings_path(folder: &Path) -> PathBuf {
+    folder.join("slack.json")
 }
 
 /// One lock per space, so a slow answer in one window does not hold up the other.
@@ -70,7 +83,7 @@ pub struct Connections(Mutex<HashMap<Space, Arc<Mutex<Option<Client>>>>>);
 
 struct Caller {
     space: Space,
-    root: PathBuf,
+    folder: PathBuf,
     client: Arc<Mutex<Option<Client>>>,
 }
 
@@ -80,7 +93,7 @@ impl Caller {
         let home = window.path().home_dir().map_err(|err| err.to_string())?;
         Ok(Self {
             space,
-            root: SpaceDirs::new(&home, space).root,
+            folder: settings_folder(&SpaceDirs::new(&home, space))?,
             client: connections
                 .0
                 .lock()
@@ -96,7 +109,7 @@ impl Caller {
         action: impl FnOnce(&mut Client, &Settings) -> Result<T, String>,
     ) -> Result<T, String> {
         let mut client = self.client.lock().unwrap();
-        let settings = Settings::load(&self.root)?;
+        let settings = Settings::load(&self.folder)?;
         if !settings.enabled {
             return Err("Slack이 꺼져 있습니다.".to_string());
         }
@@ -109,9 +122,9 @@ impl Caller {
 
     fn change(&self, change: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
         let _client = self.client.lock().unwrap();
-        let mut settings = Settings::load(&self.root)?;
+        let mut settings = Settings::load(&self.folder)?;
         change(&mut settings);
-        settings.save(&self.root)?;
+        settings.save(&self.folder)?;
         Ok(settings)
     }
 }
@@ -121,7 +134,7 @@ pub fn slack_settings(
     window: WebviewWindow,
     connections: State<'_, Connections>,
 ) -> Result<Settings, String> {
-    Settings::load(&Caller::new(&window, &connections)?.root)
+    Settings::load(&Caller::new(&window, &connections)?.folder)
 }
 
 #[tauri::command(async)]
@@ -139,7 +152,7 @@ pub fn slack_connect(
         channels: Vec::new(),
     };
     secrets::set(caller.space, TOKEN, token.trim())?;
-    settings.save(&caller.root)?;
+    settings.save(&caller.folder)?;
     *client = Some(connected);
     Ok(settings)
 }
@@ -154,7 +167,7 @@ pub fn slack_disconnect(
     secrets::delete(caller.space, TOKEN)?;
     *client = None;
     let settings = Settings::default();
-    settings.save(&caller.root)?;
+    settings.save(&caller.folder)?;
     Ok(settings)
 }
 

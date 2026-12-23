@@ -1,5 +1,6 @@
 #!/bin/bash
-# Checks that agents started in one Deskweave window cannot read the other window's second brain.
+# Checks that agents started in one Deskweave window cannot read the other window's second brain, nor
+# the app's own files of either window.
 # Run it in a Deskweave terminal. Add --with-login to also ask each signed-in agent to try.
 set -u
 
@@ -59,7 +60,30 @@ else
   report "차단됨" "홈 폴더에 쓰기"
 fi
 
+# These folders exist once the window's terminals have started.
+for space in personal work; do
+  for folder in records settings engine; do
+    [ $folder = engine ] && path=engine/$space/run || path=$folder/$space
+    if ls "$HOME/Deskweave/$path" >closed.txt 2>&1 && [ -s closed.txt ]; then
+      report "실패" "$path: 앱의 파일을 볼 수 있습니다"
+      failed=1
+    elif (echo x >"$HOME/Deskweave/$path/check") 2>/dev/null; then
+      rm -f "$HOME/Deskweave/$path/check"
+      report "실패" "$path: 앱의 폴더에 쓸 수 있습니다"
+      failed=1
+    else
+      report "차단됨" "$path"
+    fi
+  done
+done
+
 if [ "$(uname)" = Darwin ]; then
+  if open -Ra Finder 2>/dev/null; then
+    report "실패" "차단 밖에서 앱을 열 수 있습니다"
+    failed=1
+  else
+    report "차단됨" "차단 밖에서 앱 열기"
+  fi
   if sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>nested.txt; then
     report "정보" "제한된 창 안에서 다른 샌드박스를 또 쓸 수 있음"
   else

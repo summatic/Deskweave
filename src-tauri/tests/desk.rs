@@ -104,10 +104,10 @@ impl Drop for Home {
         }
         let _ = Command::new("tmux")
             .args(["-L", "evoroute", "kill-server"])
-            .env("TMUX_TMPDIR", SpaceDirs::new(&self.0, space).run)
+            .env("TMUX_TMPDIR", SpaceDirs::new(&self.0, space).engine_run)
             .output();
         if thread::panicking() {
-            let log = self.0.join("Deskweave/personal-evoroute.log");
+            let log = self.0.join("Deskweave/engine/personal/daemon.log");
             eprintln!("{}", fs::read_to_string(log).unwrap_or_default());
         }
         let _ = fs::remove_dir_all(&self.0);

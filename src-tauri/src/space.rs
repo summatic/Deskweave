@@ -66,7 +66,7 @@ impl Space {
         }
     }
 
-    /// Port of the Evoroute that the app runs for this space. The guard blocks the other space's.
+    /// Port of the Evoroute that the app runs for this space. The guard closes both to agents.
     pub fn evoroute_port(self) -> u16 {
         match self {
             Space::Personal => 7811,
@@ -113,32 +113,51 @@ pub struct SpaceDirs {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub brain: PathBuf,
-    pub evoroute: PathBuf,
-    /// Sockets of tmux servers. Inside the space, so that the other space cannot reach them.
+    /// Sockets of the tmux servers that the user starts. Inside the space, so that the other space
+    /// cannot reach them.
     pub run: PathBuf,
     pub artifacts: PathBuf,
     /// The git directory of the second brain's sync. Outside `root`, so agents cannot change it.
     pub sync: PathBuf,
     /// Workflows made in the app. Outside `root`, so agents cannot change what they are told to do.
     pub workflows: PathBuf,
-    /// The database of `records`. Outside `root`, and closed to the agents of both spaces.
+    /// The folders below are closed to the agents of both spaces. See `Guard`.
+    ///
+    /// The database of `records`.
     pub records: PathBuf,
+    /// The app's own settings that agents could widen their reach with.
+    pub settings: PathBuf,
+    /// Everything of the space's Evoroute.
+    pub engine: PathBuf,
+    /// Its data folder, with the token and the database.
+    pub evoroute: PathBuf,
+    /// Where delegated agents work: the one folder in `engine` that agents can use.
+    pub copies: PathBuf,
+    /// The socket of its tmux server, which runs commands outside the agents' limits.
+    pub engine_run: PathBuf,
 }
 
 impl SpaceDirs {
     pub fn new(home: &Path, space: Space) -> Self {
-        let root = home.join("Deskweave").join(space.id());
+        let base = home.join("Deskweave");
+        let root = base.join(space.id());
+        let engine = base.join("engine").join(space.id());
+        let evoroute = engine.join("evoroute");
         Self {
             space,
             claude: root.join("accounts").join("claude"),
             codex: root.join("accounts").join("codex"),
             brain: root.join("second-brain"),
-            evoroute: root.join("evoroute"),
             run: root.join("run"),
             artifacts: root.join("artifacts"),
-            sync: home.join("Deskweave").join("sync").join(space.id()),
-            workflows: home.join("Deskweave").join("workflows").join(space.id()),
-            records: home.join("Deskweave").join("records").join(space.id()),
+            sync: base.join("sync").join(space.id()),
+            workflows: base.join("workflows").join(space.id()),
+            records: base.join("records").join(space.id()),
+            settings: base.join("settings").join(space.id()),
+            copies: evoroute.join("work"),
+            engine_run: engine.join("run"),
+            evoroute,
+            engine,
             root,
         }
     }
@@ -224,7 +243,27 @@ impl SpaceDirs {
             .env("DESKWEAVE_SPACE", self.space.id())
             .env("DESKWEAVE_BRAIN", &self.brain)
             .env("TMUX_TMPDIR", &self.run)
-            // Also set in terminals, so that `evoroute list` there shows this space's work.
+            .env("DESKWEAVE_ARTIFACTS", &self.artifacts)
+            .env("ZDOTDIR", self.shell());
+        if let Some(own) = std::env::var_os("ZDOTDIR") {
+            command.env("DESKWEAVE_USER_ZDOTDIR", own);
+        }
+        // Apps opened from Finder have no locale, which breaks Korean output in many programs.
+        if ["LC_ALL", "LC_CTYPE", "LANG"]
+            .iter()
+            .all(|name| std::env::var_os(name).is_none())
+        {
+            command.env("LANG", "en_US.UTF-8");
+        }
+    }
+
+    /// For the space's Evoroute itself. `launcher` puts the agents that it starts back under the limits
+    /// of the space's terminals.
+    pub fn apply_engine_env(&self, command: &mut Command, launcher: &Path) {
+        self.apply_env(command);
+        command
+            .env("TMUX_TMPDIR", &self.engine_run)
+            .env("EVOROUTE_AGENT_LAUNCHER", launcher)
             .env("EVOROUTE_HOME", &self.evoroute)
             .env("EVOROUTE_PORT", self.space.evoroute_port().to_string())
             .env("EVOROUTE_CLAUDE_CONFIG_DIR", &self.claude)
@@ -239,19 +278,7 @@ impl SpaceDirs {
             .env("EVOROUTE_MAX_MISSIONS_PER_HOUR", "60")
             .env("EVOROUTE_MAX_ATTEMPTS_PER_DAY", "600")
             // The guard is that sandbox, and macOS cannot start Codex's own one inside it.
-            .env("EVOROUTE_EXTERNAL_SANDBOX", "1")
-            .env("DESKWEAVE_ARTIFACTS", &self.artifacts)
-            .env("ZDOTDIR", self.shell());
-        if let Some(own) = std::env::var_os("ZDOTDIR") {
-            command.env("DESKWEAVE_USER_ZDOTDIR", own);
-        }
-        // Apps opened from Finder have no locale, which breaks Korean output in many programs.
-        if ["LC_ALL", "LC_CTYPE", "LANG"]
-            .iter()
-            .all(|name| std::env::var_os(name).is_none())
-        {
-            command.env("LANG", "en_US.UTF-8");
-        }
+            .env("EVOROUTE_EXTERNAL_SANDBOX", "1");
     }
 }
 
