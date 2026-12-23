@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AGENT_NAMES, type AttemptDetail, describeLog, duration, failureName } from "../panes/agents-model.ts";
 import { usePolling } from "../polling.ts";
 import { StateName } from "../state.tsx";
@@ -10,12 +10,14 @@ interface NodeResultProps {
   detail: RunDetail;
   names: Map<string, string>;
   visible: boolean;
+  /** Shown under the result. */
+  review?: ReactNode;
   onCopied(): void;
   onShowChanges?(folder: string): void;
 }
 
 /** What one node of a run did: its answer, its tries and its log. */
-export function NodeResult({ node, detail, names, visible, onCopied, onShowChanges }: NodeResultProps) {
+export function NodeResult({ node, detail, names, visible, review, onCopied, onShowChanges }: NodeResultProps) {
   const [answer, setAnswer] = useState<AttemptDetail["final_output"]>(null);
   const [log, setLog] = useState("");
   const [error, setError] = useState("");
@@ -77,7 +79,7 @@ export function NodeResult({ node, detail, names, visible, onCopied, onShowChang
           바뀐 코드 보기
         </button>
       )}
-      {answer?.text && phase !== "feedback" && (
+      {answer?.text && step.status !== "waiting_input" && (
         <>
           <h4>
             결과{" "}
@@ -95,6 +97,7 @@ export function NodeResult({ node, detail, names, visible, onCopied, onShowChang
           {answer.truncated && <p className="flow-hint">길어서 앞부분만 보입니다.</p>}
         </>
       )}
+      {review}
       {log && (
         <details open={phase === "running"}>
           <summary>진행 기록</summary>

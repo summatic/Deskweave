@@ -17,7 +17,7 @@ import { StateName } from "../state.tsx";
 import type { State } from "../states.ts";
 import "@xyflow/react/dist/base.css";
 
-type Card = Node<{ name: string; who: string; phase?: State }, "card">;
+type Card = Node<{ name: string; who: string; review: boolean; phase?: State }, "card">;
 
 interface GraphProps {
   nodes: FlowNode[];
@@ -42,6 +42,7 @@ function CardNode({ data, isConnectable }: NodeProps<Card>) {
       <Handle type="target" position={Position.Top} isConnectable={isConnectable} />
       <strong>{data.name}</strong>
       <span>{data.who}</span>
+      {data.review && <span>승인 필요</span>}
       {data.phase && <StateName state={data.phase} />}
       <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} />
     </div>
@@ -86,7 +87,7 @@ export function Graph({ nodes, selected, who, phase, onSelect, edit }: GraphProp
         position: { x: node.x, y: node.y },
         selected: node.id === selected,
         ariaLabel: node.name,
-        data: { name: node.name, who: who(node), phase: phase?.(node) },
+        data: { name: node.name, who: who(node), review: node.review ?? false, phase: phase?.(node) },
       }));
     });
     setEdges((old) => {

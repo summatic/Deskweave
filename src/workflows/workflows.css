@@ -195,7 +195,7 @@
 }
 
 .flow-form,
-.flow-form > label,
+.flow-form > label:not(.flow-check),
 .flow-levels {
   display: flex;
   flex-direction: column;
@@ -358,4 +358,13 @@
 
 .flow .react-flow__controls-button svg {
   fill: currentColor;
+}
+
+/* The result to judge, beside its buttons. The whole of it is in the run. */
+.flow-evidence {
+  max-height: 180px;
+  margin: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

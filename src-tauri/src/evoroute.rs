@@ -20,6 +20,7 @@ use crate::accounts;
 use crate::guard::Guard;
 use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
+use crate::workflows::Workflows;
 
 /// 0.6 starts agents through the launcher. An older one would give them its own, looser limits.
 const MIN_VERSION: (u32, u32) = (0, 6);
@@ -560,7 +561,7 @@ pub fn evoroute_submit(window: WebviewWindow, job: Job) -> Result<Value, String>
 
 #[tauri::command(async)]
 pub fn evoroute_missions(window: WebviewWindow) -> Result<Value, String> {
-    evoroute_for(&window)?.missions()
+    Workflows::new(evoroute_for(&window)?).all_runs()
 }
 
 #[tauri::command(async)]

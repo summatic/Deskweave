@@ -337,6 +337,7 @@ impl Plan {
                         Worker::Choice(lead.clone())
                     },
                     after,
+                    review: false,
                     check: if node.mode == Mode::Change {
                         node.check.trim().to_string()
                     } else {
