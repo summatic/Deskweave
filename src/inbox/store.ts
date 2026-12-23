@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useEffect, useSyncExternalStore } from "react";
-import { type Item, seenAfter, type Snapshot } from "./items.ts";
+import { type Item, seenAfter, type Snapshot, withoutTasks } from "./items.ts";
 
 interface Inbox extends Snapshot {
   /** IDs of finished work that the user has looked at. */
@@ -23,11 +23,15 @@ function update(snapshot: Snapshot, looked: Iterable<string> = []): void {
   listeners.forEach((listener) => listener());
 }
 
-async function refresh(): Promise<void> {
+/** Returns everything that the core reports, with the tasks. */
+async function refresh(): Promise<Item[]> {
   try {
-    update(await invoke<Snapshot>("attention"));
+    const snapshot = await invoke<Snapshot>("attention");
+    update(withoutTasks(snapshot));
+    return snapshot.items;
   } catch (error) {
     update({ items: inbox.items, errors: [String(error)] });
+    return inbox.items;
   }
 }
 
@@ -38,8 +42,8 @@ export function startInbox(onOpen: (item: Item) => void): () => void {
   const stops = [
     view.listen("attention", refresh),
     view.listen<string>("attention-open", async ({ payload }) => {
-      await refresh();
-      const item = inbox.items.find((item) => item.id === payload);
+      const items = await refresh();
+      const item = items.find((item) => item.id === payload);
       if (item) onOpen(item);
     }),
   ];

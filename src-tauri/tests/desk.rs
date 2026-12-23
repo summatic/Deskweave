@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use deskweave_lib::attention::Turn as Whose;
 use deskweave_lib::desk::{Action, Desk, From, Records, TaskState, TurnState};
 use deskweave_lib::evoroute::Evoroute;
 use deskweave_lib::lead::Status;
@@ -167,6 +168,12 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
             (!open).then_some(task)
         })
     };
+    // What the user is told outside the page about one task.
+    let told = |desk: &Desk, id: &str| {
+        let mut items = desk.news().unwrap().items.into_iter();
+        let item = items.find(|item| item.open.params["task"] == id);
+        item.map(|item| (item.turn, item.detail.unwrap_or_default()))
+    };
     let last_task = || records.tasks().unwrap().last().unwrap().clone();
 
     // A question is answered, once per request, in the order asked, and starts no lead.
@@ -200,6 +207,8 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert_eq!(task.folder.as_deref(), repo.to_str());
     let result = task.result.unwrap();
     assert_eq!(result.status, Status::NeedsFeedback);
+    assert_eq!(told(&desk, &id), Some((Whose::Answer, "어느 쪽?".into())));
+    assert!(desk.news().unwrap().workflows.contains(&format!("{id}r1")));
     assert_eq!(result.verification[0].result, "after\n");
     let written = dirs.artifacts.join(result.artifact.path);
     assert_eq!(written.parent().unwrap(), dirs.artifacts);
@@ -212,6 +221,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     // The answer starts a second pass that knows the first one and works on its copy.
     assert!(desk.remark(&id, Action::Answer, " ").is_err());
     desk.remark(&id, Action::Answer, "A로").unwrap();
+    assert_eq!(told(&desk, &id), None);
     assert!(desk.remark(&id, Action::Approve, "").is_err());
     let task = ended(&desk, &id);
     // Done, but the first pass's changes wait for the user.
@@ -273,6 +283,8 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let id = settled().last().unwrap().task.clone().unwrap();
     let task = ended(&desk, &id);
     assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
+    // The run tells of that question.
+    assert_eq!(told(&desk, &id), None);
     assert!(task.result.is_none() && desk.remark(&id, Action::Approve, "").is_err());
     let flows = Workflows::new(Evoroute::new(&home.0, Space::Personal).unwrap());
     let questions = flows.questions().unwrap();
@@ -291,6 +303,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let task = ended(&desk, &id);
     assert_eq!(task.state, TaskState::Failed);
     assert_eq!(task.error.as_deref(), Some("중단했습니다."));
+    assert_eq!(told(&desk, &id), None);
     assert!(task.result.is_none());
     desk.retry(&id).unwrap();
     until(|| last_task().passes.get(1)?.run.clone());
@@ -299,7 +312,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let mut task = last_task();
     task.id = "t0".into();
     task.passes.truncate(1);
-    task.passes[0].run = None;
+    (task.passes[0].run, task.passes[0].remark) = (None, None);
     let mut turn = desk.chat().unwrap().turns.pop().unwrap();
     (turn.id, turn.from, turn.state) = ("c0".into(), From::User, TurnState::Waiting);
     turn.task = None;
@@ -313,4 +326,8 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let task = ended(&again, "t0");
     assert_eq!(task.state, TaskState::Failed);
     assert!(task.error.unwrap().contains("앱이 꺼져"));
+    assert_eq!(
+        told(&again, "t0"),
+        Some((Whose::Done, "실패했습니다.".into()))
+    );
 }

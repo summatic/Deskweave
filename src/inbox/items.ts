@@ -16,6 +16,12 @@ export interface Snapshot {
   errors: string[];
 }
 
+/** The page lists the leads' tasks from the chat. The core reports them for notifications only. */
+export const withoutTasks = ({ items, errors }: Snapshot): Snapshot => ({
+  items: items.filter(({ open }) => open.kind !== "task"),
+  errors,
+});
+
 /** What stands still until the user answers. The one that waits longest comes first. */
 export function questionsOf(items: Item[]): Item[] {
   return items.filter(({ turn }) => turn === "answer").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));

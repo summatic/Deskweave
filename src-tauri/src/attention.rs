@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
+use crate::desk::{Desks, News};
 use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
 use crate::notify::{self, Notice};
 use crate::runs::runs;
@@ -52,7 +53,8 @@ pub struct Item {
     pub open: Open,
 }
 
-/// The pane that shows the item. `kind` is its file name in src/panes.
+/// The pane that shows the item. `kind` is its file name in src/panes, or "task" for a lead's task,
+/// which the page shows from its own list.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Open {
     pub kind: &'static str,
@@ -75,6 +77,20 @@ fn collect(home: &Path, space: Space) -> Snapshot {
         }
     }
     snapshot
+}
+
+/// Adds the tasks. The end of a run that belongs to one is not news, because the lead reports then.
+fn add_tasks(snapshot: &mut Snapshot, news: Result<News, String>) {
+    match news {
+        Ok(news) => {
+            snapshot.items.retain(|item| {
+                let workflow = item.open.params["workflow"].as_str();
+                item.turn != Turn::Done || !workflow.is_some_and(|id| news.workflows.contains(id))
+            });
+            snapshot.items.extend(news.items);
+        }
+        Err(error) => snapshot.errors.push(error),
+    }
 }
 
 pub fn terminals(home: &Path, space: Space) -> Result<Vec<Item>, String> {
@@ -230,6 +246,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
                     continue;
                 };
                 let mut snapshot = collect(&home, space);
+                add_tasks(&mut snapshot, app.state::<Desks>().news(space));
                 let changes = watches
                     .entry(space)
                     .or_default()
@@ -358,6 +375,25 @@ mod tests {
         assert_eq!(turn(AgentStatus::Done, true), Some(Turn::Done));
         assert_eq!(turn(AgentStatus::Blocked, false), Some(Turn::Answer));
         assert_eq!(turn(AgentStatus::Working, false), Some(Turn::Working));
+    }
+
+    #[test]
+    fn a_task_speaks_for_its_own_runs_once_they_have_ended() {
+        let mut all = snapshot(&[
+            ("ended", Turn::Done),
+            ("asks", Turn::Answer),
+            ("other", Turn::Done),
+        ]);
+        for (item, workflow) in all.items.iter_mut().zip(["t1r1", "t1r1", "f1"]) {
+            item.open.params = json!({ "workflow": workflow });
+        }
+        let news = News {
+            items: snapshot(&[("task", Turn::Answer)]).items,
+            workflows: ["t1r1".to_string()].into(),
+        };
+        add_tasks(&mut all, Ok(news));
+        let ids: Vec<_> = all.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, ["asks", "other", "task"]);
     }
 
     #[test]

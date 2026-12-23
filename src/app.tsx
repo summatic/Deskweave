@@ -89,7 +89,15 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleTerminal]);
 
-  useEffect(() => startInbox((item) => open(item.open.kind, item.open.params)), [open]);
+  useEffect(
+    () =>
+      startInbox(({ open: { kind, params }, turn }) => {
+        if (kind !== "task") open(kind, params);
+        // The conversation, which is always there, shows what has ended.
+        else if (turn === "answer") change((layout) => ({ ...layout, feedback: true }));
+      }),
+    [change, open],
+  );
   useEffect(startChat, []);
 
   if (!space || !layout) return <div className="notice">{notice}</div>;

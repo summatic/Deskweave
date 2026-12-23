@@ -2,7 +2,7 @@
 //! written to the records before and after each step, so that a crash loses at most the step under
 //! way, and nothing the user said.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
 use crate::accounts;
 use crate::apply::{Applied, Work};
+use crate::attention::{Item, Open, Turn as Whose};
 use crate::call::{readable, Caller};
 use crate::changes::{Changed, Patch, Projects};
 use crate::evoroute::{Evoroute, Status as EngineStatus};
@@ -279,6 +280,36 @@ impl Task {
         }
     }
 
+    /// Nothing while it runs, while a node asks, which the run tells by itself, or if the user ended it.
+    fn news(&self) -> Option<Item> {
+        let pass = self.pass();
+        let decided = pass.remark.is_some();
+        let (turn, detail) = match self.state {
+            TaskState::Feedback => {
+                let report = pass.report.as_ref()?;
+                let asked = report.feedback.as_ref().map(|it| it.question.clone());
+                (Whose::Answer, asked.or(Some(report.conclusion.clone())))
+            }
+            TaskState::Done if !decided => (Whose::Done, None),
+            TaskState::Failed if !decided && self.error.as_deref() != Some(STOPPED) => {
+                (Whose::Done, Some("실패했습니다.".to_string()))
+            }
+            _ => return None,
+        };
+        Some(Item {
+            id: format!("task:{}:{}", self.id, self.updated),
+            turn,
+            agent: "리드".into(),
+            title: self.order.title.clone(),
+            detail,
+            since: Some(self.updated),
+            open: Open {
+                kind: "task",
+                params: json!({ "task": self.id }),
+            },
+        })
+    }
+
     fn underway(&self) -> Underway {
         let report = self.pass().report.as_ref();
         let state = match (self.state, report) {
@@ -373,6 +404,16 @@ struct Inner {
     /// The tasks that a thread works on, with the switch that stops each one.
     working: Mutex<HashMap<String, Arc<AtomicBool>>>,
     looked: Mutex<Looked>,
+    /// Asked for every few seconds, so it is kept until something changes.
+    news: Mutex<Option<News>>,
+}
+
+/// What the user is told about the tasks outside the page.
+#[derive(Clone, Default)]
+pub struct News {
+    pub items: Vec<Item>,
+    /// The workflows of all passes. A task speaks for its runs once they have ended.
+    pub workflows: HashSet<String>,
 }
 
 struct Looked {
@@ -411,6 +452,7 @@ impl Desk {
                 at: None,
                 looking: false,
             }),
+            news: Mutex::default(),
         }));
         for turn in desk.0.records.turns()? {
             if turn.state == TurnState::Waiting {
@@ -622,6 +664,27 @@ impl Desk {
         self.projects().work_patch(work, path, old_path)
     }
 
+    pub fn news(&self) -> Result<News, String> {
+        let mut news = lock(&self.0.news);
+        if let Some(news) = &*news {
+            return Ok(news.clone());
+        }
+        let tasks = self.0.records.tasks()?;
+        let passes = tasks.iter().flat_map(|task| &task.passes);
+        let latest = News {
+            items: tasks.iter().filter_map(Task::news).collect(),
+            workflows: passes.filter_map(|pass| pass.workflow.clone()).collect(),
+        };
+        *news = Some(latest.clone());
+        Ok(latest)
+    }
+
+    /// Has to follow every change of the records.
+    fn announce(&self) {
+        *lock(&self.0.news) = None;
+        (self.0.changed)();
+    }
+
     pub fn assistants(&self) -> Result<Assistants, String> {
         self.workflows()?.assistants()
     }
@@ -629,18 +692,18 @@ impl Desk {
     pub fn save_assistants(&self, assistants: &Assistants) -> Result<(), String> {
         self.workflows()?.save_assistants(assistants)?;
         lock(&self.0.looked).at = None;
-        (self.0.changed)();
+        self.announce();
         Ok(())
     }
 
     fn talk(&self) {
-        (self.0.changed)();
+        self.announce();
         let desk = self.clone();
         thread::spawn(move || {
             let _talking = lock(&desk.0.talking);
             // The records fail only if the disk does, and the page then shows that by itself.
             while let Ok(true) = desk.answer_next() {
-                (desk.0.changed)();
+                desk.announce();
             }
         });
     }
@@ -1016,7 +1079,7 @@ impl Desk {
             task.updated = now();
             self.0.records.save_task(&task)?;
         }
-        (self.0.changed)();
+        self.announce();
         Ok(())
     }
 
@@ -1056,7 +1119,7 @@ impl Desk {
             };
             drop(looked);
             if changed {
-                (desk.0.changed)();
+                desk.announce();
             }
         });
     }
@@ -1114,6 +1177,14 @@ impl Desks {
         };
         let desks = Space::ALL.into_iter().map(|space| (space, open(space)));
         Ok(Self(desks.collect()))
+    }
+
+    /// Nothing if the space's records are closed. Its chat says so already.
+    pub fn news(&self, space: Space) -> Result<News, String> {
+        match self.0.get(&space) {
+            Some(Ok(desk)) => desk.news(),
+            _ => Ok(News::default()),
+        }
     }
 
     fn of(&self, window: &WebviewWindow) -> Result<&Desk, String> {
