@@ -18,8 +18,9 @@ pub fn runs(home: &Path, space: Space) -> Result<Vec<Item>, String> {
     if !matches!(engine.status(), Status::Running { .. }) {
         return Ok(Vec::new());
     }
-    let missions = engine.missions()?;
-    let questions = Workflows::new(engine).questions()?;
+    let workflows = Workflows::new(engine);
+    let missions = workflows.all_runs()?;
+    let questions = workflows.questions()?;
     Ok(items(
         rows(&missions, "missions"),
         rows(&questions, "interactions"),
@@ -34,12 +35,12 @@ fn rows<'a>(answer: &'a Value, key: &str) -> &'a [Value] {
 fn items(missions: &[Value], questions: &[Value], now: u64) -> Vec<Item> {
     let mut items = Vec::new();
     for mission in missions {
-        let id = &mission["id"];
         let asked: Vec<_> = questions
             .iter()
-            .filter(|question| question["target_id"] == *id)
+            .filter(|question| question["target_id"] == mission["part"])
             .collect();
-        if asked.is_empty() {
+        let reviews = rows(mission, "reviews");
+        if asked.is_empty() && reviews.is_empty() {
             items.extend(run_item(mission, now));
         }
         items.extend(asked.into_iter().map(|question| {
@@ -48,6 +49,14 @@ fn items(missions: &[Value], questions: &[Value], now: u64) -> Vec<Item> {
                 id: format!("run:{}", text_of(&question["id"])),
                 since: question["created_at"].as_u64(),
                 ..item(mission, Turn::Answer, text)
+            }
+        }));
+        items.extend(reviews.iter().map(|review| {
+            let text = format!("‘{}’의 결과를 승인해 주세요.", text_of(&review["name"]));
+            Item {
+                id: format!("run:{}", text_of(&review["attempt"])),
+                since: review["since"].as_u64(),
+                ..item(mission, Turn::Answer, Some(&text))
             }
         }));
     }
@@ -62,11 +71,12 @@ fn run_item(mission: &Value, now: u64) -> Option<Item> {
             Some("먼저 맡긴 다른 작업이 끝나면 시작합니다."),
         ),
         "waiting_quota" => (Turn::Waiting, Some("사용량이 회복되면 이어서 합니다.")),
+        "held" => (Turn::Waiting, Some("‘이어서 실행’을 누르면 이어집니다.")),
         "succeeded" => (Turn::Done, None),
         "failed" => (Turn::Done, Some("실패했습니다.")),
         "aborted_limit" => (Turn::Done, Some("제한에 걸려 중단했습니다.")),
         // The user did that.
-        "canceled" => return None,
+        "canceled" | "rejected" => return None,
         // Also just after an answer, until the agent goes on.
         _ => (Turn::Working, None),
     };
@@ -145,7 +155,7 @@ mod tests {
 
     fn mission(status: &str, finished_at: Option<u64>) -> Value {
         json!({
-            "id": "m1", "workflow_id": "dw-f1", "title": "로그인", "status": status,
+            "id": "m1", "part": "m1", "workflow_id": "dw-f1", "title": "로그인", "status": status,
             "created_at": 1, "started_at": 2, "finished_at": finished_at, "agents": ["claude"],
         })
     }

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::WebviewWindow;
 
+use crate::chain::{at_first, origin};
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
 use crate::space::Space;
 
@@ -56,6 +57,9 @@ pub struct Node {
     pub after: Vec<String>,
     /// A shell command that has to succeed in the changed copy. Empty for none.
     pub check: String,
+    /// Whether the user has to approve the result before the nodes after it start.
+    #[serde(default)]
+    pub review: bool,
     pub x: f64,
     pub y: f64,
 }
@@ -106,6 +110,17 @@ pub struct Published {
     pub agents: Vec<&'static str>,
 }
 
+/// What is left of a run that has stopped.
+pub(crate) struct Rest {
+    /// Evoroute knows it by this, so that it does not become the workflow's newest version.
+    pub id: String,
+    pub nodes: HashSet<String>,
+    /// What the nodes before these have answered.
+    pub results: HashMap<String, String>,
+    /// What a node is told besides its prompt.
+    pub notes: HashMap<String, String>,
+}
+
 impl Levels {
     fn get(&self, level: Level) -> Option<&Choice> {
         match level {
@@ -124,6 +139,25 @@ impl Workflow {
         levels: &Levels,
         version: u64,
     ) -> Result<(String, Vec<&'static str>), String> {
+        self.compile_part(space, levels, version, None)
+    }
+
+    /// Without `rest`, the part up to the first results that the user has to approve.
+    fn compile_part(
+        &self,
+        space: Space,
+        levels: &Levels,
+        version: u64,
+        rest: Option<&Rest>,
+    ) -> Result<(String, Vec<&'static str>), String> {
+        let first;
+        let part = match rest {
+            Some(rest) => &rest.nodes,
+            None => {
+                first = at_first(&self.nodes);
+                &first
+            }
+        };
         if self.nodes.is_empty() {
             return Err("노드가 없습니다.".into());
         }
@@ -139,6 +173,10 @@ impl Workflow {
         let mut steps = Vec::new();
         let mut drawn = self.clone();
         for (node, drawn) in self.nodes.iter().zip(&mut drawn.nodes) {
+            // A later part leaves the finished nodes as they were, whatever is chosen by now.
+            if rest.is_some() && !part.contains(&node.id) {
+                continue;
+            }
             let problem = |text: &str| format!("‘{}’ 노드: {text}", node.name);
             checked(&node.id)?;
             if node.prompt.trim().is_empty() {
@@ -154,22 +192,41 @@ impl Workflow {
                 return Err(problem("에이전트를 골라 주세요."));
             }
             let agent = agents_for(space, node.mode, choice.agent).map_err(|err| problem(&err))?[0];
-            agents.insert(agent);
             // A run shows who did the work, also after the levels have changed.
             if let Worker::Level { .. } = node.worker {
                 drawn.worker = Worker::Choice(choice.clone());
             }
 
+            if let Some(id) = node
+                .after
+                .iter()
+                .find(|id| !by_id.contains_key(id.as_str()))
+            {
+                return Err(problem(&format!("없는 노드({id})와 이어져 있습니다.")));
+            }
+            if !part.contains(&node.id) {
+                continue;
+            }
+            agents.insert(agent);
+
             // The user's text goes in as an input, because Evoroute would read {{ }} in a prompt.
             let text = format!("text_{}", node.id);
             inputs[&text] = json!({ "type": "string", "default": node.prompt });
             let mut prompt = format!("{{{{inputs.{text}}}}}\n\n# 전체 요청\n{{{{inputs.prompt}}}}");
+            let mut give = |name: String, text: &str| {
+                inputs[&name] = json!({ "type": "string", "default": text });
+                format!("{{{{inputs.{name}}}}}")
+            };
             for id in &node.after {
-                let before = by_id
-                    .get(id.as_str())
-                    .ok_or_else(|| problem("없는 노드와 이어져 있습니다."))?;
-                let name = before.name.replace(['{', '}'], "");
-                prompt += &format!("\n\n# 앞 노드 ‘{name}’의 결과\n{{{{steps.{id}.output}}}}");
+                let name = by_id[id.as_str()].name.replace(['{', '}'], "");
+                let result = match rest.and_then(|rest| rest.results.get(id)) {
+                    Some(result) => give(format!("result_{id}"), result),
+                    None => format!("{{{{steps.{id}.output}}}}"),
+                };
+                prompt += &format!("\n\n# 앞 노드 ‘{name}’의 결과\n{result}");
+            }
+            if let Some(note) = rest.and_then(|rest| rest.notes.get(&node.id)) {
+                prompt += &format!("\n\n{}", give(format!("note_{}", node.id), note));
             }
             prompt += &format!("\n\n{HOW_TO_ASK}");
 
@@ -182,7 +239,7 @@ impl Workflow {
             // After a change the nodes look at the changed copy, and before it at the folder itself.
             let (workspace, profile) = match node.mode {
                 Mode::Change => ("clone", "workspace-write"),
-                Mode::Ask if follows_change(node, &by_id) => ("clone", "read-only"),
+                Mode::Ask if follows_change(node, &by_id, part) => ("clone", "read-only"),
                 Mode::Ask => ("shared_readonly", "read-only"),
             };
             let mut verify = vec![json!({ "type": "output_nonempty" })];
@@ -196,7 +253,7 @@ impl Workflow {
             steps.push(json!({
                 "id": node.id,
                 "kind": if node.mode == Mode::Change { "change" } else { "research" },
-                "depends_on": node.after,
+                "depends_on": node.after.iter().filter(|id| part.contains(*id)).collect::<Vec<_>>(),
                 "workspace": workspace,
                 "permission_profile": profile,
                 "route": route,
@@ -211,9 +268,9 @@ impl Workflow {
                 "verify": verify,
             }));
         }
-        let most = self.nodes.len() * CHECKED_ATTEMPTS + ATTEMPTS_FOR_QUESTIONS;
+        let most = steps.len() * CHECKED_ATTEMPTS + ATTEMPTS_FOR_QUESTIONS;
         let definition = json!({
-            "id": self.registered_id(),
+            "id": rest.map_or_else(|| self.registered_id(), |rest| rest.id.clone()),
             "version": version,
             "description": self.name,
             "inputs": inputs,
@@ -237,11 +294,15 @@ impl Workflow {
     }
 }
 
-fn follows_change(node: &Node, by_id: &HashMap<&str, &Node>) -> bool {
+/// Whether a node of the same part changes files before this one.
+fn follows_change(node: &Node, by_id: &HashMap<&str, &Node>, part: &HashSet<String>) -> bool {
     let mut seen = HashSet::new();
     let mut open: Vec<&str> = node.after.iter().map(String::as_str).collect();
     while let Some(id) = open.pop() {
-        let Some(before) = by_id.get(id).filter(|_| seen.insert(id)) else {
+        let Some(before) = by_id
+            .get(id)
+            .filter(|_| part.contains(id) && seen.insert(id))
+        else {
             continue;
         };
         if before.mode == Mode::Change {
@@ -258,10 +319,13 @@ fn drawn(definition: &str) -> Option<Workflow> {
     serde_json::from_str(line).ok()
 }
 
+/// Registered graphs by the space's folder, the workflow and its version.
+type Graphs = HashMap<(PathBuf, String, u64), Workflow>;
+
 /// One space's saved workflows and what Evoroute does with them.
 pub struct Workflows {
-    engine: Evoroute,
-    folder: PathBuf,
+    pub(crate) engine: Evoroute,
+    pub(crate) folder: PathBuf,
 }
 
 impl Workflows {
@@ -305,7 +369,7 @@ impl Workflows {
         }
     }
 
-    fn read<T: for<'a> Deserialize<'a>>(&self, name: &str) -> Result<T, String> {
+    pub(crate) fn read<T: for<'a> Deserialize<'a>>(&self, name: &str) -> Result<T, String> {
         let path = self.folder.join(name);
         fs::read(&path)
             .and_then(|bytes| Ok(serde_json::from_slice(&bytes)?))
@@ -323,7 +387,7 @@ impl Workflows {
         Ok(path)
     }
 
-    fn write_json(&self, name: &str, value: &impl Serialize) -> Result<(), String> {
+    pub(crate) fn write_json(&self, name: &str, value: &impl Serialize) -> Result<(), String> {
         let content = serde_json::to_vec_pretty(value).map_err(|err| err.to_string())?;
         self.write(name, &content).map(|_| ())
     }
@@ -372,13 +436,7 @@ impl Workflows {
         let levels = self.levels()?;
         workflow.compile(space, &levels, 1)?;
         let id = workflow.registered_id();
-        let known = self.engine.call("GET", "/api/workflows", None)?;
-        let latest = known["workflows"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|known| known["id"] == id.as_str())
-            .and_then(|known| known["version"].as_u64());
+        let latest = self.latest(&id)?;
         if let Some(version) = latest {
             let (definition, agents) = workflow.compile(space, &levels, version)?;
             if self.definition(&id, version)? == definition {
@@ -391,16 +449,62 @@ impl Workflows {
         }
         let version = latest.unwrap_or(0) + 1;
         let (definition, agents) = workflow.compile(space, &levels, version)?;
-        // Evoroute guards the files it has registered and stops agents if one changes, so every
-        // version keeps a file of its own.
-        let name = format!("{REGISTERED}/{}-{version}.yaml", workflow.id);
-        let file = self.write(&name, definition.as_bytes())?;
-        self.engine.register(&file)?;
+        self.register(&id, version, &definition)?;
         Ok(Published {
             id,
             version,
             agents,
         })
+    }
+
+    /// Registers what is left of a run. Only that run uses it.
+    pub(crate) fn publish_rest(&self, graph: &Workflow, rest: &Rest) -> Result<Published, String> {
+        let _publishing = PUBLISHING.lock().unwrap_or_else(|err| err.into_inner());
+        let version = self.latest(&rest.id)?.unwrap_or(0) + 1;
+        let space = self.engine.dirs().space;
+        let (definition, agents) =
+            graph.compile_part(space, &self.levels()?, version, Some(rest))?;
+        self.register(&rest.id, version, &definition)?;
+        Ok(Published {
+            id: rest.id.clone(),
+            version,
+            agents,
+        })
+    }
+
+    fn latest(&self, id: &str) -> Result<Option<u64>, String> {
+        let known = self.engine.call("GET", "/api/workflows", None)?;
+        let mut known = known["workflows"].as_array().into_iter().flatten();
+        Ok(known
+            .find(|known| known["id"] == id)
+            .and_then(|known| known["version"].as_u64()))
+    }
+
+    /// Evoroute guards the files it has registered and stops agents if one changes, so every
+    /// version keeps a file of its own.
+    fn register(&self, id: &str, version: u64, definition: &str) -> Result<(), String> {
+        let own = id.strip_prefix(OWN_PREFIX).unwrap_or(id);
+        let name = format!("{REGISTERED}/{own}-{version}.yaml");
+        let file = self.write(&name, definition.as_bytes())?;
+        self.engine.register(&file)
+    }
+
+    /// The graph that an Evoroute run of a workflow follows. A registered version never changes, so
+    /// it is read once.
+    pub(crate) fn graph_of(&self, mission: &Value) -> Result<Workflow, String> {
+        static KNOWN: Mutex<Option<Graphs>> = Mutex::new(None);
+        let id = mission["workflow_id"].as_str().unwrap_or_default();
+        let version = mission["workflow_ver"].as_u64().unwrap_or_default();
+        let key = (self.folder.clone(), id.to_string(), version);
+        let known = |graphs: &mut Option<Graphs>| graphs.get_or_insert_default().get(&key).cloned();
+        if let Some(graph) = known(&mut KNOWN.lock().unwrap_or_else(|err| err.into_inner())) {
+            return Ok(graph);
+        }
+        let graph = drawn(&self.definition(id, version)?)
+            .ok_or("실행한 그래프를 읽지 못했습니다.".to_string())?;
+        let mut graphs = KNOWN.lock().unwrap_or_else(|err| err.into_inner());
+        graphs.get_or_insert_default().insert(key, graph.clone());
+        Ok(graph)
     }
 
     fn definition(&self, id: &str, version: u64) -> Result<String, String> {
@@ -414,6 +518,23 @@ impl Workflows {
     pub fn run(&self, id: &str, folder: &str, prompt: &str) -> Result<Value, String> {
         let workflow: Workflow = self.read(&format!("{}.json", checked(id)?))?;
         let published = self.publish(&workflow)?;
+        let mut inputs = json!({ "folder": self.engine.folder(folder) });
+        if !prompt.trim().is_empty() {
+            inputs["prompt"] = json!(prompt);
+        }
+        let title = match title_of(prompt) {
+            title if title.is_empty() => workflow.name.clone(),
+            title => format!("{} · {title}", workflow.name),
+        };
+        self.start(&published, inputs, &title)
+    }
+
+    pub(crate) fn start(
+        &self,
+        published: &Published,
+        inputs: Value,
+        title: &str,
+    ) -> Result<Value, String> {
         let health = self.engine.agents()?;
         let signed_out = health["agents"]
             .as_array()
@@ -430,14 +551,6 @@ impl Workflows {
                 row["agent"].as_str().unwrap_or_default()
             ));
         }
-        let mut inputs = json!({ "folder": self.engine.folder(folder) });
-        if !prompt.trim().is_empty() {
-            inputs["prompt"] = json!(prompt);
-        }
-        let title = match title_of(prompt) {
-            title if title.is_empty() => workflow.name.clone(),
-            title => format!("{} · {title}", workflow.name),
-        };
         self.engine.call(
             "POST",
             "/api/missions",
@@ -451,21 +564,34 @@ impl Workflows {
         )
     }
 
+    /// Newest first. A run that was carried on is one row.
     pub fn runs(&self, id: &str) -> Result<Value, String> {
         let path = format!("/api/missions?workflow=dw-{}&limit=30", checked(id)?);
-        self.engine.call("GET", &path, None)
+        Ok(self.as_runs(&self.engine.call("GET", &path, None)?))
     }
 
-    /// The graph that a run was started with.
-    pub fn drawn(&self, id: &str, version: u64) -> Result<Workflow, String> {
-        let definition = self.definition(&format!("dw-{}", checked(id)?), version)?;
-        drawn(&definition).ok_or_else(|| "실행한 그래프를 읽지 못했습니다.".to_string())
+    /// All runs of the space, as `runs`.
+    pub fn all_runs(&self) -> Result<Value, String> {
+        Ok(self.as_runs(&self.engine.missions()?))
     }
 
-    /// Questions from all of the space's runs that wait for the user.
+    /// Questions from all of the space's runs that wait for the user, with the `workflow` and the
+    /// `run` that the app knows them by.
     pub fn questions(&self) -> Result<Value, String> {
         let path = "/api/interactions?status=open&target_kind=mission_input&limit=50";
-        self.engine.call("GET", path, None)
+        let mut questions = self.engine.call("GET", path, None)?;
+        for question in questions["interactions"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            let part = question["target_id"].as_str().unwrap_or_default();
+            if let Some((workflow, run)) = origin(&self.engine.mission(part)?["mission"]) {
+                question["workflow"] = json!(workflow);
+                question["run"] = json!(run);
+            }
+        }
+        Ok(questions)
     }
 
     pub fn answer(&self, question: &str, action: &str, value: &str) -> Result<Value, String> {
@@ -478,7 +604,7 @@ impl Workflows {
     }
 }
 
-fn workflows_for(window: &WebviewWindow) -> Result<Workflows, String> {
+pub(crate) fn workflows_for(window: &WebviewWindow) -> Result<Workflows, String> {
     evoroute_for(window).map(Workflows::new)
 }
 
@@ -518,11 +644,6 @@ pub fn workflow_runs(window: WebviewWindow, id: String) -> Result<Value, String>
 }
 
 #[tauri::command(async)]
-pub fn workflow_drawn(window: WebviewWindow, id: String, version: u64) -> Result<Workflow, String> {
-    workflows_for(&window)?.drawn(&id, version)
-}
-
-#[tauri::command(async)]
 pub fn workflow_questions(window: WebviewWindow) -> Result<Value, String> {
     workflows_for(&window)?.questions()
 }
@@ -558,6 +679,7 @@ mod tests {
             worker: Worker::Choice(choice(agent)),
             after: after.iter().map(|id| id.to_string()).collect(),
             check: String::new(),
+            review: false,
             x: 0.0,
             y: 0.0,
         }

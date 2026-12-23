@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use deskweave_lib::attention::Turn;
+use deskweave_lib::chain::Verdict;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
 use deskweave_lib::runs::runs;
 use deskweave_lib::schedules::{Schedule, Timing};
@@ -100,6 +101,7 @@ fn node(id: &str, mode: Mode, prompt: &str, after: &[&str]) -> Node {
         worker: Worker::Choice(claude("", "")),
         after: after.iter().map(|id| id.to_string()).collect(),
         check: String::new(),
+        review: false,
         x: 0.0,
         y: 0.0,
     }
@@ -213,10 +215,8 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     flow.nodes[2].prompt = "ASK".into();
     assert_eq!(flows.save(&flow).unwrap(), None);
     assert_eq!(flows.publish(&flow).unwrap().version, 2);
-    assert_eq!(
-        flows.drawn("flow1", 1).unwrap().nodes[2].name,
-        "노드 review"
-    );
+    let drawn = &flows.run_detail(&first).unwrap()["graph"];
+    assert_eq!(drawn["nodes"][2]["name"], "노드 review");
 
     let second = start(&flows, "flow1", &repo, "");
     wait(&engine, &second, |status| status == "waiting_input");
@@ -344,4 +344,144 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     let left = engine.schedules().unwrap();
     assert_eq!(left["workflows"].as_array().unwrap().len(), 4, "{left:#}");
     assert_eq!(flows.library().unwrap().workflows.len(), 2);
+
+    results_wait_for_the_user(&flows, &repo, &home);
+    a_failed_run_goes_on_from_the_node_that_failed(&flows, &repo);
+}
+
+fn wait_for(flows: &Workflows, run: &str, status: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let detail = flows.run_detail(run).unwrap();
+        if detail["mission"]["status"] == status {
+            return detail;
+        }
+        assert!(Instant::now() < deadline, "{status}: {detail:#}");
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn statuses(detail: &Value) -> Vec<&str> {
+    let steps = detail["steps"].as_array().unwrap();
+    steps
+        .iter()
+        .map(|s| s["status"].as_str().unwrap())
+        .collect()
+}
+
+fn last_attempt(detail: &Value, id: &str) -> String {
+    let attempts = step(detail, id)["attempts"].as_array().unwrap();
+    attempts.last().unwrap()["id"].as_str().unwrap().to_string()
+}
+
+fn results_wait_for_the_user(flows: &Workflows, repo: &Path, home: &Home) {
+    let engine = Evoroute::new(&home.0, Space::Personal).unwrap();
+    let mut edit = node("edit", Mode::Change, "$ echo one >> b.txt", &[]);
+    edit.review = true;
+    let mut flow = Workflow {
+        id: "flow4".into(),
+        name: "승인".into(),
+        nodes: vec![
+            edit,
+            node("read", Mode::Ask, "읽기", &["edit"]),
+            node("more", Mode::Change, "$ cat b.txt", &["read"]),
+        ],
+    };
+    assert_eq!(flows.save(&flow).unwrap(), None);
+    let run = start(flows, "flow4", repo, "전체 요청");
+    let detail = wait_for(flows, &run, "waiting_review");
+    assert_eq!(statuses(&detail), ["waiting_review", "pending", "pending"]);
+    let listed = runs(&home.0, Space::Personal).unwrap();
+    let attempt = last_attempt(&detail, "edit");
+    assert_eq!(listed[0].id, format!("run:{attempt}"));
+    assert_eq!(listed[0].turn, Turn::Answer);
+
+    // Done again with the note, on top of the first change. That needs its own approval.
+    assert!(flows.review(&run, &attempt, Verdict::Revise, " ").is_err());
+    flows
+        .review(&run, &attempt, Verdict::Revise, "한 줄 더")
+        .unwrap();
+    assert!(flows.review(&run, &attempt, Verdict::Approve, "").is_err());
+    let detail = wait_for(flows, &run, "waiting_review");
+    let again = last_attempt(&detail, "edit");
+    assert_ne!(attempt, again);
+    assert_eq!(
+        step(&detail, "edit")["attempts"].as_array().unwrap().len(),
+        2
+    );
+    let told = output(&engine, &detail, "edit");
+    assert!(told.contains("# 사용자의 수정 지시\n한 줄 더"), "{told}");
+
+    // Rejecting stops, and the user can still change their mind.
+    flows.review(&run, &again, Verdict::Reject, "").unwrap();
+    let detail = wait_for(flows, &run, "rejected");
+    assert_eq!(statuses(&detail), ["rejected", "pending", "pending"]);
+
+    // What has not started yet can be told something else.
+    flow.nodes[2].prompt = "$ cat b.txt; echo edited".into();
+    assert_eq!(flows.save(&flow).unwrap(), None);
+    flows.review(&run, &again, Verdict::Approve, "").unwrap();
+    let detail = wait_for(flows, &run, "succeeded");
+    assert_eq!(statuses(&detail), ["succeeded"; 3]);
+    let more = output(&engine, &detail, "more");
+    assert!(more.contains("ran: one\none\nedited"), "{more}");
+    let read = output(&engine, &detail, "read");
+    assert!(read.contains("# 전체 요청\n전체 요청"), "{read}");
+    assert!(
+        read.contains("# 앞 노드 ‘노드 edit’의 결과\nargs:"),
+        "{read}"
+    );
+    assert!(!repo.join("b.txt").exists());
+
+    // The three parts are one run everywhere.
+    let rows = flows.runs("flow4").unwrap();
+    assert_eq!(rows["missions"].as_array().unwrap().len(), 1);
+    assert_eq!(rows["missions"][0]["id"], run.as_str());
+    assert_eq!(rows["missions"][0]["status"], "succeeded");
+    let all = flows.all_runs().unwrap();
+    let own = all["missions"].as_array().unwrap().iter();
+    assert_eq!(
+        own.filter(|row| row["workflow_id"] == "dw-flow4").count(),
+        1
+    );
+    let offered = engine.schedules().unwrap();
+    let mut offered = offered["workflows"].as_array().unwrap().iter();
+    assert!(!offered.any(|row| row["id"].as_str().unwrap().contains("-r-")));
+}
+
+fn a_failed_run_goes_on_from_the_node_that_failed(flows: &Workflows, repo: &Path) {
+    let mut flow = Workflow {
+        id: "flow5".into(),
+        name: "다시".into(),
+        nodes: vec![
+            node("make", Mode::Change, "$ echo x >> c.txt", &[]),
+            node("fail", Mode::Ask, "$ cat missing.txt", &["make"]),
+            node("end", Mode::Ask, "$ cat c.txt", &["fail"]),
+        ],
+    };
+    assert_eq!(flows.save(&flow).unwrap(), None);
+    let run = start(flows, "flow5", repo, "");
+    let detail = wait_for(flows, &run, "failed");
+    assert_eq!(detail["mission"]["resumable"], true);
+
+    flow.nodes[1].prompt = "$ cat c.txt".into();
+    assert_eq!(flows.save(&flow).unwrap(), None);
+    flows.resume(&run).unwrap();
+    assert!(flows.resume(&run).is_err(), "started twice");
+    let detail = wait_for(flows, &run, "succeeded");
+    assert_eq!(detail["mission"]["resumable"], false);
+    // The finished node did not run again.
+    assert_eq!(
+        step(&detail, "make")["attempts"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(
+        step(&detail, "fail")["attempts"].as_array().unwrap().len(),
+        2
+    );
+    let fetched = detail["mission"]["workspace"].as_str().unwrap();
+    assert_eq!(
+        fs::read_to_string(Path::new(fetched).join("c.txt")).unwrap(),
+        "x\n"
+    );
 }

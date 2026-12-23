@@ -126,6 +126,10 @@ export function NodeEditor({ space, node, nodes, levels, onChange, onOpenLevels,
           <span className="flow-hint">명령이 성공해야 완료됩니다. 실패하면 이유를 알려 주고 두 번까지 다시 고치게 합니다.</span>
         </label>
       )}
+      <label className="flow-check">
+        <input type="checkbox" checked={node.review ?? false} onChange={(event) => onChange({ review: event.target.checked })} />
+        결과를 내가 승인하면 다음으로
+      </label>
       {others.length > 0 && (
         <fieldset>
           <legend>앞 노드</legend>
