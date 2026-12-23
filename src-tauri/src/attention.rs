@@ -1,0 +1,416 @@
+//! Collects what the agents of each space are doing, so that everything waiting for the user is in
+//! one place. The core watches, because the timers of a hidden page are slowed down.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Mutex;
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
+
+use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
+use crate::notify::{self, Notice};
+use crate::space::Space;
+
+const INTERVAL: Duration = Duration::from_secs(2);
+const DETAIL_LINES: usize = 10;
+
+/// Lists what one kind of agent work is doing in one space.
+type Source = fn(home: &Path, space: Space) -> Result<Vec<Item>, String>;
+
+/// Everything shown in the 내 차례 view. Another kind of agent work needs only its function here.
+const SOURCES: &[Source] = &[terminals];
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Turn {
+    /// Stopped until the user answers.
+    Answer,
+    /// Finished. The page hides it once the user has looked at it.
+    Done,
+    Working,
+    /// Waits for something other than the user. `detail` says for what.
+    Waiting,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Item {
+    /// Has to change with every new question or result, because the user is notified once per ID.
+    pub id: String,
+    pub turn: Turn,
+    pub agent: String,
+    pub title: String,
+    pub detail: Option<String>,
+    /// When this began, in Unix milliseconds. Sources may leave it out.
+    pub since: Option<u64>,
+    pub open: Open,
+}
+
+/// The pane that shows the item. `kind` is its file name in src/panes.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Open {
+    pub kind: &'static str,
+    pub params: Value,
+}
+
+/// A source that fails is reported, so that an empty list always means that nothing waits.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Snapshot {
+    pub items: Vec<Item>,
+    pub errors: Vec<String>,
+}
+
+fn collect(home: &Path, space: Space) -> Snapshot {
+    let mut snapshot = Snapshot::default();
+    for source in SOURCES {
+        match source(home, space) {
+            Ok(items) => snapshot.items.extend(items),
+            Err(error) => snapshot.errors.push(error),
+        }
+    }
+    snapshot
+}
+
+pub fn terminals(home: &Path, space: Space) -> Result<Vec<Item>, String> {
+    let herdr = Herdr::new(home, space)?;
+    let agents = herdr.agents()?;
+    Ok(agents
+        .into_iter()
+        .filter_map(|agent| {
+            let screen = || herdr.screen_end(&agent.pane).ok();
+            terminal_item(&agent, screen)
+        })
+        .collect())
+}
+
+fn terminal_item(agent: &TerminalAgent, screen: impl Fn() -> Option<String>) -> Option<Item> {
+    let (turn, detail) = match agent.status {
+        AgentStatus::Blocked => (Turn::Answer, screen().and_then(|text| question(&text))),
+        AgentStatus::Working => (Turn::Working, None),
+        AgentStatus::Idle | AgentStatus::Done if agent.completed => (Turn::Done, None),
+        // Started, but not asked to do anything yet.
+        AgentStatus::Idle | AgentStatus::Done => return None,
+        AgentStatus::Unknown => (
+            Turn::Working,
+            Some("무엇을 하는지 알 수 없습니다.".to_string()),
+        ),
+    };
+    let name = match agent.name.as_str() {
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        "agy" => "Antigravity",
+        other => other,
+    };
+    Some(Item {
+        id: format!("{}:{}", agent.terminal, agent.change),
+        turn,
+        agent: name.to_string(),
+        title: agent.title.clone().unwrap_or_default(),
+        detail,
+        since: None,
+        open: Open {
+            kind: "terminal",
+            params: json!({ "terminal": agent.pane }),
+        },
+    })
+}
+
+/// The end of the screen, from the last line drawn across it. That is where agents ask.
+fn question(screen: &str) -> Option<String> {
+    let is_frame = |c: char| ('\u{2500}'..='\u{259f}').contains(&c) || c.is_whitespace();
+    let mut lines: Vec<&str> = Vec::new();
+    for line in screen.lines() {
+        let text = line.trim_matches(is_frame);
+        if !text.is_empty() {
+            // Keeps the indentation, which menus use.
+            lines.push(line.trim_end_matches(is_frame).trim_start_matches('│'));
+        } else if line.contains("───") {
+            lines.push("");
+        }
+    }
+    let last_block = lines
+        .split(|line| line.is_empty())
+        .rfind(|block| block.len() > 1)?;
+    let start = last_block.len().saturating_sub(DETAIL_LINES);
+    Some(last_block[start..].join("\n"))
+}
+
+/// What was already there, to tell what is new.
+#[derive(Default)]
+struct Watch {
+    started: bool,
+    known: HashMap<String, Known>,
+}
+
+struct Known {
+    since: Option<u64>,
+    /// What an agent asks and answers by itself is gone at the next look, so that is waited for.
+    settled: bool,
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct Changes {
+    /// Just started to need the user.
+    fresh: Vec<Item>,
+    /// IDs that are over.
+    gone: Vec<String>,
+}
+
+impl Watch {
+    fn update(&mut self, snapshot: &mut Snapshot, now: u64) -> Changes {
+        let mut changes = Changes::default();
+        for item in &mut snapshot.items {
+            let is_new = !self.known.contains_key(&item.id);
+            let known = self.known.entry(item.id.clone()).or_insert(Known {
+                // Whatever was there before the app started began at an unknown time.
+                since: self.started.then_some(now),
+                settled: !self.started,
+            });
+            item.since = item.since.or(known.since);
+            if !is_new && !known.settled {
+                known.settled = true;
+                if matches!(item.turn, Turn::Answer | Turn::Done) {
+                    changes.fresh.push(item.clone());
+                }
+            }
+        }
+        // A source that failed says nothing about its items, so they are not taken as over.
+        if snapshot.errors.is_empty() {
+            self.started = true;
+            self.known.retain(|id, _| {
+                let stays = snapshot.items.iter().any(|item| &item.id == id);
+                if !stays {
+                    changes.gone.push(id.clone());
+                }
+                stays
+            });
+        }
+        changes
+    }
+}
+
+#[derive(Default)]
+pub struct Attention(Mutex<HashMap<Space, Snapshot>>);
+
+/// The page asks for its own list instead of getting it with the event, so that no window can
+/// receive the other one's.
+#[tauri::command]
+pub fn attention(
+    window: WebviewWindow,
+    attention: State<'_, Attention>,
+) -> Result<Snapshot, String> {
+    let space = Space::from_label(window.label()).ok_or("알 수 없는 창입니다.")?;
+    let latest = attention.0.lock().unwrap();
+    Ok(latest.get(&space).cloned().unwrap_or_default())
+}
+
+pub fn start(app: &AppHandle) -> Result<(), String> {
+    let home = app.path().home_dir().map_err(|err| err.to_string())?;
+    let clicked = app.clone();
+    notify::start(move |space, id| open(&clicked, space, id));
+    let app = app.clone();
+    thread::spawn(move || {
+        let mut watches: HashMap<Space, Watch> = HashMap::new();
+        let mut badge = 0;
+        loop {
+            for space in Space::ALL {
+                let Some(window) = app.get_webview_window(space.id()) else {
+                    continue;
+                };
+                let mut snapshot = collect(&home, space);
+                let changes = watches
+                    .entry(space)
+                    .or_default()
+                    .update(&mut snapshot, now());
+                notify::remove(space, &changes.gone);
+                // In the window that the user is working in, its own counter is enough.
+                if !window.is_focused().unwrap_or(false) {
+                    for item in &changes.fresh {
+                        notify::show(&notice(space, item));
+                    }
+                }
+                publish(&app, space, snapshot);
+            }
+            let waiting = count_answers(&app);
+            if waiting != badge {
+                badge = waiting;
+                set_badge(&app, waiting);
+            }
+            thread::sleep(INTERVAL);
+        }
+    });
+    Ok(())
+}
+
+fn publish(app: &AppHandle, space: Space, snapshot: Snapshot) {
+    let attention = app.state::<Attention>();
+    let before = attention.0.lock().unwrap().insert(space, snapshot.clone());
+    if before.as_ref() != Some(&snapshot) {
+        let _ = app.emit_to(EventTarget::webview_window(space.id()), "attention", ());
+    }
+}
+
+fn count_answers(app: &AppHandle) -> usize {
+    let attention = app.state::<Attention>();
+    let latest = attention.0.lock().unwrap();
+    latest
+        .values()
+        .flat_map(|snapshot| &snapshot.items)
+        .filter(|item| item.turn == Turn::Answer)
+        .count()
+}
+
+/// The number on the Dock icon, which both windows share.
+fn set_badge(app: &AppHandle, waiting: usize) {
+    if let Some(window) = app.webview_windows().values().next() {
+        let _ = window.set_badge_count((waiting > 0).then_some(waiting as i64));
+    }
+}
+
+fn open(app: &AppHandle, space: Space, id: String) {
+    let Some(window) = app.get_webview_window(space.id()) else {
+        return;
+    };
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    let _ = app.emit_to(
+        EventTarget::webview_window(space.id()),
+        "attention-open",
+        id,
+    );
+}
+
+/// Leaves the question itself out: notifications also show on a locked screen.
+fn notice(space: Space, item: &Item) -> Notice {
+    let state = match item.turn {
+        Turn::Answer => "답을 기다립니다",
+        _ => "작업을 마쳤습니다",
+    };
+    Notice {
+        space,
+        id: item.id.clone(),
+        title: format!("{} · {state}", item.agent),
+        body: match item.title.as_str() {
+            "" => format!("{} 창", space.title()),
+            title => format!("{} 창 · {title}", space.title()),
+        },
+    }
+}
+
+fn now() -> u64 {
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH);
+    elapsed.unwrap_or_default().as_millis() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent(status: AgentStatus, completed: bool) -> TerminalAgent {
+        TerminalAgent {
+            pane: "w1:p2".into(),
+            terminal: "term_1".into(),
+            name: "claude".into(),
+            title: Some("Fix login".into()),
+            status,
+            completed,
+            change: 3,
+        }
+    }
+
+    fn snapshot(items: &[(&str, Turn)]) -> Snapshot {
+        let mut item = terminal_item(&agent(AgentStatus::Working, false), || None).unwrap();
+        let items = items.iter().map(|(id, turn)| {
+            item.id = id.to_string();
+            item.turn = *turn;
+            item.clone()
+        });
+        Snapshot {
+            items: items.collect(),
+            errors: vec![],
+        }
+    }
+
+    fn fresh(watch: &mut Watch, mut snapshot: Snapshot) -> Vec<String> {
+        let changes = watch.update(&mut snapshot, 7);
+        changes.fresh.into_iter().map(|item| item.id).collect()
+    }
+
+    #[test]
+    fn only_an_agent_that_did_something_counts_as_done() {
+        let turn = |status, completed| {
+            terminal_item(&agent(status, completed), || None).map(|item| item.turn)
+        };
+        assert_eq!(turn(AgentStatus::Idle, false), None);
+        assert_eq!(turn(AgentStatus::Idle, true), Some(Turn::Done));
+        assert_eq!(turn(AgentStatus::Done, true), Some(Turn::Done));
+        assert_eq!(turn(AgentStatus::Blocked, false), Some(Turn::Answer));
+        assert_eq!(turn(AgentStatus::Working, false), Some(Turn::Working));
+    }
+
+    #[test]
+    fn the_question_is_the_last_block_of_the_screen() {
+        let screen = "● Old output\n  more\n────────\n Bash command\n\n   rm -rf build\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n────────\n";
+        assert_eq!(
+            question(screen).unwrap(),
+            " Bash command\n   rm -rf build\n Do you want to proceed?\n ❯ 1. Yes\n   2. No"
+        );
+        assert_eq!(question("\n\n"), None);
+    }
+
+    #[test]
+    fn each_question_notifies_once_after_it_stayed() {
+        let mut watch = Watch::default();
+        let waiting = || snapshot(&[("a", Turn::Answer)]);
+        assert!(fresh(&mut watch, snapshot(&[])).is_empty());
+        assert!(fresh(&mut watch, waiting()).is_empty());
+        assert_eq!(fresh(&mut watch, waiting()), ["a"]);
+        assert!(fresh(&mut watch, waiting()).is_empty());
+        // Another question of the same agent.
+        let next = || snapshot(&[("b", Turn::Answer)]);
+        assert!(fresh(&mut watch, next()).is_empty());
+        assert_eq!(fresh(&mut watch, next()), ["b"]);
+    }
+
+    #[test]
+    fn nothing_notifies_for_work_or_for_what_was_there_at_the_start() {
+        let mut watch = Watch::default();
+        for _ in 0..3 {
+            assert!(fresh(&mut watch, snapshot(&[("old", Turn::Answer)])).is_empty());
+        }
+        for _ in 0..3 {
+            assert!(fresh(&mut watch, snapshot(&[("new", Turn::Working)])).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_failed_look_does_not_repeat_notifications() {
+        let mut watch = Watch::default();
+        let waiting = || snapshot(&[("a", Turn::Done)]);
+        fresh(&mut watch, snapshot(&[]));
+        fresh(&mut watch, waiting());
+        assert_eq!(fresh(&mut watch, waiting()), ["a"]);
+        let mut failed = Snapshot {
+            items: vec![],
+            errors: vec!["no answer".into()],
+        };
+        assert_eq!(watch.update(&mut failed, 8), Changes::default());
+        assert!(fresh(&mut watch, waiting()).is_empty());
+        assert_eq!(watch.update(&mut snapshot(&[]), 9).gone, ["a"]);
+    }
+
+    #[test]
+    fn the_start_is_known_only_for_what_began_while_watching() {
+        let mut watch = Watch::default();
+        let mut first = snapshot(&[("old", Turn::Working)]);
+        watch.update(&mut first, 5);
+        assert_eq!(first.items[0].since, None);
+        let mut second = snapshot(&[("new", Turn::Working)]);
+        watch.update(&mut second, 6);
+        watch.update(&mut second, 9);
+        assert_eq!(second.items[0].since, Some(6));
+    }
+}

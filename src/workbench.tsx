@@ -10,7 +10,7 @@ import {
 } from "dockview-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { PlusIcon, SplitBelowIcon, SplitRightIcon } from "./icons.tsx";
-import { newId, type PaneState, type Profile } from "./layout.ts";
+import { newId, type PaneState, type Profile, shows } from "./layout.ts";
 import type { SpaceInfo } from "./pane.ts";
 import { PANES } from "./registry.ts";
 
@@ -26,29 +26,22 @@ interface WorkbenchProps {
   space: SpaceInfo;
   profile: Profile;
   notify(message: string): void;
+  /** Like the workbench's own, but in any profile. */
+  reveal(kind: string, params: object): void;
   onChange(panes: SerializedDockview): void;
   onReady(workbench: Workbench): void;
 }
 
-const Services = createContext<Pick<WorkbenchProps, "space" | "notify"> | null>(null);
+const Services = createContext<Pick<WorkbenchProps, "space" | "notify" | "reveal"> | null>(null);
 
 function isSide(group: DockviewGroupPanel): boolean {
   return group.api.location.type === "edge";
 }
 
-/** True for a pane that already shows what is asked for. It may have more settings of its own. */
-function shows({ params: state }: IDockviewPanel, kind: string, params: object): boolean {
-  const { kind: shown, params: current } = state as PaneState;
-  return (
-    shown === kind &&
-    Object.entries(params).every(([name, value]) => (current as Record<string, unknown>)[name] === value)
-  );
-}
-
 function openPane(api: DockviewApi, kind: string, params: object = {}, group?: DockviewGroupPanel) {
   const pane = PANES.get(kind);
   if (!pane) throw new Error(`없는 창 종류입니다: ${kind}`);
-  const same = Object.keys(params).length > 0 && api.panels.find((panel) => shows(panel, kind, params));
+  const same = Object.keys(params).length > 0 && api.panels.find((panel) => shows(panel.params as PaneState, kind, params));
   if (same) {
     if (isSide(same.group)) same.group.api.expand();
     same.api.setActive();
@@ -85,7 +78,7 @@ function isShown({ api, group }: IDockviewPanel): boolean {
 }
 
 function PaneHost({ api, containerApi, params: state }: IDockviewPanelProps<PaneState>) {
-  const { space, notify } = useContext(Services)!;
+  const { space, notify, reveal } = useContext(Services)!;
   const [params, setParams] = useState(state.params);
   const [visible, setVisible] = useState(true);
   const [active, setActive] = useState(api.isActive);
@@ -128,6 +121,7 @@ function PaneHost({ api, containerApi, params: state }: IDockviewPanelProps<Pane
       active={active}
       params={params}
       notify={notify}
+      reveal={reveal}
       {...actions}
     />
   );
@@ -161,7 +155,7 @@ const components = { pane: PaneHost };
 const Empty = () => <p className="empty">위쪽 '창 추가'에서 터미널이나 다른 창을 여세요.</p>;
 
 /** The panes of one profile. Mount it with the profile's ID as its key. */
-export function WorkbenchView({ space, profile, notify, onChange, onReady }: WorkbenchProps) {
+export function WorkbenchView({ space, profile, notify, reveal, onChange, onReady }: WorkbenchProps) {
   const [api, setApi] = useState<DockviewApi>();
 
   // An effect and not dockview's onReady, so that listeners are gone before dockview is taken down.
@@ -204,7 +198,7 @@ export function WorkbenchView({ space, profile, notify, onChange, onReady }: Wor
   }, [api]);
 
   return (
-    <Services value={{ space, notify }}>
+    <Services value={{ space, notify, reveal }}>
       <DockviewReact
         theme={themeDark}
         components={components}

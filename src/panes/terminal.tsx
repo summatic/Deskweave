@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { inputSettings } from "../input-settings.ts";
+import { useShownTerminal } from "../inbox/store.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { TerminalView } from "../terminal.ts";
 
@@ -15,11 +16,12 @@ export function terminalTitle(terminal: string): string {
   return `터미널 ${terminal.split(":p").at(-1)}`;
 }
 
-function TerminalPane({ params, setParams, setTitle, open, active, notify }: PaneProps<TerminalParams>) {
+function TerminalPane({ params, setParams, setTitle, open, visible, active, notify }: PaneProps<TerminalParams>) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState(false);
+  useShownTerminal(params.terminal, visible);
 
   useEffect(() => {
     setEnded(false);
