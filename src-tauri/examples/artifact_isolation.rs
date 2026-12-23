@@ -35,7 +35,7 @@ const loads = (tag, src) => new Promise((done) => {
   setTimeout(() => done(false), 1500);
 });
 (async () => {
-  const call = JSON.stringify({ cmd: "mark", callback: 1, error: 2, payload: {}, options: {} });
+  const call = JSON.stringify({ cmd: "mark", callback: 1, error: 2, payload: {}, options: {}, __TAURI_INVOKE_KEY__: "guess" });
   await attempt("app page", () => parent.document.title !== undefined);
   await attempt("app internals", () => parent.__TAURI_INTERNALS__);
   await attempt("own internals", () => window.__TAURI_INTERNALS__);

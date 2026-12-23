@@ -2,6 +2,8 @@ pub mod accounts;
 pub mod documents;
 pub mod guard;
 pub mod herdr;
+pub mod links;
+pub mod secrets;
 pub mod space;
 
 use std::collections::HashMap;
@@ -152,7 +154,8 @@ pub fn run() {
             read_history,
             account_status,
             list_documents,
-            read_document
+            read_document,
+            links::open_link
         ])
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
