@@ -1,9 +1,11 @@
 //! A space is one side of the app (personal or work): its folders, accounts and environment.
 
 use std::fs;
-use std::io;
+use std::io::{self, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::{json, Value};
 
@@ -195,14 +197,14 @@ impl SpaceDirs {
         write_if_missing(&self.claude.join("CLAUDE.md"), AGENT_GUIDE)?;
         write_if_missing(&self.codex.join("AGENTS.md"), AGENT_GUIDE)?;
         fs::create_dir_all(self.shell())?;
-        fs::write(self.shell().join(".zshenv"), SHELL_STARTUP)?;
+        replace_file(&self.shell().join(".zshenv"), SHELL_STARTUP.as_bytes())?;
         self.write_claude_settings(&other.root)?;
         self.write_codex_config()
     }
 
     fn write_claude_settings(&self, denied: &Path) -> io::Result<()> {
         let path = self.claude.join("settings.json");
-        let mut settings: Value = match fs::read(&path) {
+        let mut settings: Value = match read_own_file(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes)?,
             Err(err) if err.kind() == io::ErrorKind::NotFound => json!({}),
             Err(err) => return Err(err),
@@ -215,7 +217,7 @@ impl SpaceDirs {
                 format!("{}: permissions.deny is not a list", path.display()),
             ));
         }
-        fs::write(&path, serde_json::to_vec_pretty(&settings)?)
+        replace_file(&path, &serde_json::to_vec_pretty(&settings)?)
     }
 
     /// Codex's own sandbox cannot start inside the space's sandbox on macOS, and Codex then refuses
@@ -320,7 +322,43 @@ fn write_if_missing(path: &Path, content: &str) -> io::Result<()> {
     if path.exists() {
         return Ok(());
     }
-    fs::write(path, content)
+    replace_file(path, content.as_bytes())
+}
+
+/// Several commands of a space start at the same time, and each prepares the same files. So nobody may
+/// find one empty or half written: it is written beside its place and then moved there.
+pub(crate) fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {
+    if read_own_file(path).is_ok_and(|known| known == content) {
+        return Ok(());
+    }
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let count = COUNT.fetch_add(1, Ordering::Relaxed);
+    let mut next = path.as_os_str().to_owned();
+    next.push(format!(".{}-{count}.new", std::process::id()));
+    // Never through a link that is already there under this name.
+    let _ = fs::remove_file(&next);
+    fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(&next)?
+        .write_all(content)?;
+    fs::rename(&next, path)
+}
+
+/// Agents can write in the space, and a link that they put there could lead the app to a file that is
+/// closed to them. A link counts as a missing file.
+fn read_own_file(path: &Path) -> io::Result<Vec<u8>> {
+    let mut content = Vec::new();
+    fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+        .map_err(|err| match err.raw_os_error() {
+            Some(libc::ELOOP) => io::ErrorKind::NotFound.into(),
+            _ => err,
+        })?
+        .read_to_end(&mut content)?;
+    Ok(content)
 }
 
 fn restrict_to_owner(path: &Path) -> io::Result<()> {
@@ -331,6 +369,43 @@ fn restrict_to_owner(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_space_can_be_prepared_several_times_at_once() {
+        for round in 0..40 {
+            let name = format!("dw-prepare-{}-{round}", std::process::id());
+            let home = std::env::temp_dir().join(name);
+            let start = std::sync::Barrier::new(8);
+            std::thread::scope(|scope| {
+                for _ in 0..8 {
+                    scope.spawn(|| {
+                        let [own, other] = Space::ALL.map(|space| SpaceDirs::new(&home, space));
+                        start.wait();
+                        own.prepare(&other).unwrap();
+                    });
+                }
+            });
+            fs::remove_dir_all(&home).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_planted_link_does_not_lead_the_app_to_a_closed_file() {
+        let home = std::env::temp_dir().join(format!("dw-planted-{}", std::process::id()));
+        let [own, other] = Space::ALL.map(|space| SpaceDirs::new(&home, space));
+        own.prepare(&other).unwrap();
+        fs::create_dir_all(&own.settings).unwrap();
+        let closed = own.settings.join("slack.json");
+        fs::write(&closed, r#"{"secret":1}"#).unwrap();
+        let settings = own.claude.join("settings.json");
+        fs::remove_file(&settings).unwrap();
+        std::os::unix::fs::symlink(&closed, &settings).unwrap();
+        own.prepare(&other).unwrap();
+        assert_eq!(fs::read_to_string(&closed).unwrap(), r#"{"secret":1}"#);
+        let written = fs::read_to_string(&settings).unwrap();
+        assert!(!written.contains("secret") && written.contains("deny"));
+        fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn deny_rules_keep_existing_settings() {

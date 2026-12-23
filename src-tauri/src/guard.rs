@@ -22,7 +22,7 @@ use std::process::Command;
 
 use crate::evoroute;
 use crate::herdr::find_programs;
-use crate::space::{Space, SpaceDirs};
+use crate::space::{replace_file, Space, SpaceDirs};
 
 /// What ordinary tools have to change outside the space. Folders that hold programs or startup
 /// files (`~/.local/bin`, `~/.cargo/bin`, `~/.zshrc`, `~/Library/LaunchAgents`) are left out on
@@ -159,7 +159,7 @@ impl Guard {
             "#!/bin/sh\n# Written by Deskweave.\nexec {} \"$@\"\n",
             words.join(" ")
         );
-        write_if_changed(&launcher, &script)?;
+        replace_file(&launcher, script.as_bytes())?;
         fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755))?;
         let launcher = launcher.canonicalize()?;
 
@@ -185,7 +185,7 @@ impl Guard {
     /// What to put before a command so that it runs under these limits.
     fn wrapper(&self, profile_path: &Path) -> io::Result<Vec<OsString>> {
         if cfg!(target_os = "macos") {
-            write_if_changed(profile_path, &self.seatbelt_profile())?;
+            replace_file(profile_path, self.seatbelt_profile().as_bytes())?;
             return Ok(vec![
                 "/usr/bin/sandbox-exec".into(),
                 "-f".into(),
@@ -300,14 +300,6 @@ impl Guard {
         }
         profile
     }
-}
-
-/// Another program may be starting with this file right now, so it is only emptied to change it.
-fn write_if_changed(path: &Path, content: &str) -> io::Result<()> {
-    if fs::read_to_string(path).is_ok_and(|known| known == content) {
-        return Ok(());
-    }
-    fs::write(path, content)
 }
 
 fn quote(path: &Path) -> String {
