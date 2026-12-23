@@ -22,6 +22,15 @@ const SCRUBBED_ENV: &[&str] = &[
     "GOOGLE_API_KEY",
 ];
 
+/// Agents cannot know these folders, or how the Artifacts pane limits pages, unless they are told.
+const AGENT_GUIDE: &str = "\
+# Deskweave
+
+- 사용자에게 보여 줄 결과물(보고서, 시각화, 시안)은 `$DESKWEAVE_ARTIFACTS` 폴더에 `.html`이나 `.md` 파일로 저장합니다. 저장하면 Artifacts 창에 나타납니다.
+- HTML은 파일 하나로 완결되게 만듭니다. Artifacts 창은 CDN, 웹 글꼴, API 같은 외부 접속을 막습니다.
+- 사용자의 메모와 문서는 `$DESKWEAVE_BRAIN` 폴더에 있습니다.
+";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Space {
     Personal,
@@ -70,6 +79,7 @@ pub struct SpaceDirs {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub brain: PathBuf,
+    pub artifacts: PathBuf,
 }
 
 impl SpaceDirs {
@@ -80,13 +90,20 @@ impl SpaceDirs {
             claude: root.join("accounts").join("claude"),
             codex: root.join("accounts").join("codex"),
             brain: root.join("second-brain"),
+            artifacts: root.join("artifacts"),
             root,
         }
     }
 
     /// Creates the folders and the per-agent settings. Existing user settings are kept.
     pub fn prepare(&self, other: &SpaceDirs) -> io::Result<()> {
-        for dir in [&self.claude, &self.codex, &self.brain, &other.root] {
+        for dir in [
+            &self.claude,
+            &self.codex,
+            &self.brain,
+            &self.artifacts,
+            &other.root,
+        ] {
             fs::create_dir_all(dir)?;
         }
         restrict_to_owner(&self.root)?;
@@ -94,6 +111,9 @@ impl SpaceDirs {
             &self.brain.join("README.md"),
             &format!("# {} second brain\n", self.space.title()),
         )?;
+        // The file names each agent reads its user-wide instructions from.
+        write_if_missing(&self.claude.join("CLAUDE.md"), AGENT_GUIDE)?;
+        write_if_missing(&self.codex.join("AGENTS.md"), AGENT_GUIDE)?;
         self.write_claude_settings(&other.root)?;
         self.write_codex_config()
     }
@@ -140,7 +160,8 @@ impl SpaceDirs {
             .env("CLAUDE_CONFIG_DIR", &self.claude)
             .env("CODEX_HOME", &self.codex)
             .env("DESKWEAVE_SPACE", self.space.id())
-            .env("DESKWEAVE_BRAIN", &self.brain);
+            .env("DESKWEAVE_BRAIN", &self.brain)
+            .env("DESKWEAVE_ARTIFACTS", &self.artifacts);
         // Apps opened from Finder have no locale, which breaks Korean output in many programs.
         if ["LC_ALL", "LC_CTYPE", "LANG"]
             .iter()
