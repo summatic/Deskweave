@@ -23,7 +23,7 @@ test("the log shows what an agent said and ran, and drops the cut-off first line
     { type: "item.completed", item: { type: "file_change", changes: [{ path: "a.ts" }] } },
     { type: "turn.completed" },
   ];
-  const text = ['{"type":"assis', ...events.map((event) => JSON.stringify(event)), "plain warning", '{"event":"other"}'].join("\r\n");
+  const text = ['{"type":"assis', ...events.map((event) => JSON.stringify(event)), "(node:1) ExperimentalWarning: SQLite is", "plain warning", '{"event":"other"}'].join("\r\n");
   assert.equal(describeLog(text), '살펴보겠습니다\n▸ Bash ls\n▸ npm test\n▸ 수정: a.ts\nplain warning\n{"event":"other"}');
 });
 
@@ -42,7 +42,7 @@ test("a requested cancel shows until the job has ended", () => {
 
 test("the fetch command is offered for finished changes only, with the folder quoted", () => {
   const detail: MissionDetail = { mission, steps: [{ step_id: "change", workspace: "/a b/it's", attempts: [] }] };
-  assert.equal(fetchCommand(detail), "git fetch '/a b/it'\\''s' evo/m_20261223_0001");
+  assert.equal(fetchCommand(detail), "git fetch '/a b/it'\\''s' evo/m_20261223_0001 && git diff HEAD...FETCH_HEAD");
   assert.equal(fetchCommand({ ...detail, mission: { ...mission, status: "failed" } }), null);
   assert.equal(fetchCommand({ ...detail, mission: { ...mission, workflow_id: "deskweave-ask" } }), null);
 });

@@ -4,6 +4,7 @@ import { definePane, type PaneProps } from "../pane.ts";
 import {
   type Agent,
   AGENT_NAMES,
+  type AgentHealth,
   type AttemptDetail,
   describeLog,
   duration,
@@ -52,6 +53,7 @@ function usePolling(active: boolean, key: string, load: (isCurrent: () => boolea
 function AgentsPane({ space, visible, params, setParams, notify }: Props) {
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [missions, setMissions] = useState<MissionSummary[]>([]);
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const running = engine?.state === "running";
@@ -69,9 +71,13 @@ function AgentsPane({ space, visible, params, setParams, notify }: Props) {
 
   usePolling(running && visible, String(refresh), async (isCurrent) => {
     try {
-      const answer = await invoke<{ missions: MissionSummary[] }>("evoroute_missions");
+      const [answer, health] = await Promise.all([
+        invoke<{ missions: MissionSummary[] }>("evoroute_missions"),
+        invoke<{ agents: AgentHealth[] }>("evoroute_agents"),
+      ]);
       if (!isCurrent()) return;
       setMissions(answer.missions);
+      setBlocked(health.agents.filter((row) => row.model === "*" && row.state === "unavailable").map((row) => row.agent));
       setError("");
     } catch (cause) {
       if (isCurrent()) setError(String(cause));
@@ -98,6 +104,9 @@ function AgentsPane({ space, visible, params, setParams, notify }: Props) {
             setRefresh((count) => count + 1);
           }}
         />
+        {blocked.map((agent) => (
+          <BlockedAgent key={agent} agent={agent} notify={notify} onChecked={() => setRefresh((count) => count + 1)} />
+        ))}
         <ul className="agents-list" aria-label="맡긴 작업">
           {missions.map((mission) => (
             <li key={mission.id}>
@@ -128,6 +137,33 @@ function engineMessage(engine: EngineStatus | null): string {
   if (engine.state === "outdated") return `Evoroute ${engine.version || "(버전 모름)"}는 너무 오래된 버전입니다. 업데이트한 뒤 다시 연결해 주세요.`;
   if (engine.state === "stopped") return `${engine.address}에서 Evoroute가 응답하지 않습니다. SSH 연결과 Evoroute 실행 상태를 확인해 주세요.`;
   return "";
+}
+
+/** Evoroute gives an agent that was signed out no work until it has been checked again. */
+function BlockedAgent({ agent, notify, onChecked }: { agent: string; notify: Props["notify"]; onChecked(): void }) {
+  const [checking, setChecking] = useState(false);
+  const name = AGENT_NAMES[agent] ?? agent;
+
+  const check = async () => {
+    setChecking(true);
+    try {
+      const { state } = await invoke<{ state: string }>("evoroute_probe", { agent });
+      notify(state === "unavailable" ? `${name}를 아직 쓸 수 없습니다. 이 창의 터미널에서 로그인했는지 확인해 주세요.` : "");
+      onChecked();
+    } catch (cause) {
+      notify(String(cause));
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <div className="agents-row agents-blocked">
+      <span>{name}: 이 창의 터미널에서 로그인해 주세요.</span>
+      <button onClick={check} disabled={checking}>
+        {checking ? "확인 중…" : "다시 확인"}
+      </button>
+    </div>
+  );
 }
 
 function StatusBadge({ mission }: { mission: MissionSummary | MissionDetail["mission"] }) {
@@ -246,7 +282,7 @@ function MissionView({ id, visible, notify }: { id: string; visible: boolean; no
 
   return (
     <section className="agents-detail" aria-label="작업 내용">
-      <header className="agents-row">
+      <div className="agents-row">
         <StatusBadge mission={mission} />
         <span>{duration(mission.started_at, mission.finished_at, Date.now())}</span>
         {!finished && (
@@ -254,10 +290,11 @@ function MissionView({ id, visible, notify }: { id: string; visible: boolean; no
             취소
           </button>
         )}
-      </header>
+      </div>
       {error && <p className="agents-error" role="alert">{error}</p>}
       <p className="agents-prompt">{mission.inputs.prompt}</p>
       <p className="agents-meta">{mission.inputs.folder}</p>
+      {mission.status === "failed" && attempts.length === 0 && <p className="agents-error">지금 일을 맡을 수 있는 에이전트가 없었습니다.</p>}
       <ol className="agents-attempts">
         {attempts.map((attempt) => (
           <li key={attempt.id}>
@@ -279,16 +316,10 @@ function MissionView({ id, visible, notify }: { id: string; visible: boolean; no
       {command && (
         <>
           <h3>
-            원래 저장소로 가져오기 <button onClick={() => copy(command)}>복사</button>
+            원래 저장소에서 변경 보기 <button onClick={() => copy(command)}>복사</button>
           </h3>
           <pre>{command}</pre>
         </>
-      )}
-      {result?.diff && (
-        <details>
-          <summary>바뀐 내용</summary>
-          <pre>{result.diff}</pre>
-        </details>
       )}
       {log && (
         <details open={!finished}>
@@ -300,4 +331,13 @@ function MissionView({ id, visible, notify }: { id: string; visible: boolean; no
   );
 }
 
-export default definePane<Params>({ title: "에이전트 작업", area: "main", component: AgentsPane });
+/** The host is what the narrow layout measures. */
+function AgentsHost(props: Props) {
+  return (
+    <div className="agents-host">
+      <AgentsPane {...props} />
+    </div>
+  );
+}
+
+export default definePane<Params>({ title: "에이전트 작업", area: "main", component: AgentsHost });

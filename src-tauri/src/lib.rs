@@ -237,6 +237,8 @@ pub fn run() {
             evoroute::evoroute_mission,
             evoroute::evoroute_cancel,
             evoroute::evoroute_attempt,
+            evoroute::evoroute_agents,
+            evoroute::evoroute_probe,
             evoroute::evoroute_log
         ])
         .setup(|app| {

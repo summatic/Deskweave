@@ -7,7 +7,17 @@
   padding: 12px;
   background: #14181f;
   color: #d7dce4;
+}
+
+.agents-host {
+  height: 100%;
   container-type: inline-size;
+}
+
+@container (max-width: 560px) {
+  .agents:not(.agents-offline) {
+    grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+  }
 }
 
 .agents-offline {
@@ -64,6 +74,16 @@
 .agents-row > select {
   flex: 1;
   min-width: 0;
+}
+
+.agents-blocked {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #2a3240;
+}
+
+.agents-blocked > span {
+  flex: 1;
 }
 
 .agents-list {

@@ -39,9 +39,14 @@ export interface MissionDetail {
   steps: { step_id: string; workspace: string | null; attempts: Attempt[] }[];
 }
 
+export interface AgentHealth {
+  agent: string;
+  model: string;
+  state: string;
+}
+
 export interface AttemptDetail {
   final_output: { text: string | null; truncated: boolean } | null;
-  diff: string | null;
 }
 
 export const AGENT_NAMES: Record<string, string> = {
@@ -62,7 +67,11 @@ const STATUS_NAMES: Record<string, string> = {
 };
 
 const FAILURE_NAMES: Record<string, string> = {
-  sign_in: "로그인이 필요합니다",
+  blocked: "로그인이 필요합니다",
+  agent_error: "에이전트가 오류로 끝났습니다",
+  exit_nonzero: "에이전트가 오류로 끝났습니다",
+  verify: "결과를 확인하지 못했습니다",
+  config_tampered: "Evoroute 설정을 바꿔 중단했습니다",
   limited: "사용량 한도에 도달했습니다",
   permission: "권한이 거부됐습니다",
   timeout: "시간이 초과됐습니다",
@@ -89,12 +98,15 @@ export function duration(from: number | null, to: number | null, now: number): s
   return minutes < 60 ? `${minutes}분 ${seconds % 60}초` : `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
 }
 
+/** Node prints this when Evoroute opens its database. */
+const NODE_WARNING = /ExperimentalWarning: SQLite|--trace-warnings/;
+
 /** The agents write one JSON event per line. Lines of an unknown shape are kept as they are. */
 export function describeLog(text: string): string {
   return text
     .split(/\r?\n/)
     .flatMap((line) => {
-      if (!line.startsWith("{")) return line.trim() === "" ? [] : [line];
+      if (!line.startsWith("{")) return line.trim() === "" || NODE_WARNING.test(line) ? [] : [line];
       let event: LogEvent;
       try {
         event = JSON.parse(line);
@@ -133,10 +145,10 @@ function describeEvent({ type, message, item }: LogEvent): string[] | null {
   return null;
 }
 
-/** Run in the original repository, this brings in the branch that the job committed to. */
+/** Run in the original repository, this brings in the branch that the job committed to and shows it. */
 export function fetchCommand(detail: MissionDetail): string | null {
   const { mission, steps } = detail;
   const clone = steps[0]?.workspace;
   if (mission.workflow_id !== "deskweave-change" || mission.status !== "succeeded" || !clone) return null;
-  return `git fetch '${clone.replaceAll("'", `'\\''`)}' evo/${mission.id}`;
+  return `git fetch '${clone.replaceAll("'", `'\\''`)}' evo/${mission.id} && git diff HEAD...FETCH_HEAD`;
 }

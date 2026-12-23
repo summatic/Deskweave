@@ -8,6 +8,7 @@
 - 나누고, 탭으로 묶고, 끌어서 오른쪽 패널로 옮길 수 있는 터미널 여러 개. 배치는 각 창 폴더의 `layout.json`에 저장되어 앱을 다시 켜면 돌아옵니다. 터미널은 [Herdr](https://github.com/herdrdev/herdr)가 실행하므로 앱을 꺼도 계속됩니다.
 - WebKit에서 한글이 자모로 깨지는 [xterm.js 문제](https://github.com/xtermjs/xterm.js/issues/6284)의 보정.
 - 창마다 다른 Claude Code·Codex 계정과 second brain 폴더.
+- 에이전트에게 일을 맡기고 진행 상황과 결과를 보는 **에이전트 작업** 창. 창마다 따로 실행되는 [Evoroute](https://github.com/summatic/Evoroute)가 일을 맡으므로 앱을 꺼도 계속됩니다.
 - 한 창에서 실행한 프로그램이 다른 창의 폴더를 열지 못하게 하는 차단(macOS `sandbox-exec`). 홈 폴더에서는 자기 창의 폴더와 캐시 같은 일부 폴더만 바꿀 수 있습니다.
 
 각 창의 파일은 `~/Deskweave/personal`과 `~/Deskweave/work`에 있습니다. 기존 `~/.claude`와 `~/.codex` 로그인은 쓰거나 바꾸지 않습니다. 작업할 프로젝트도 각 창의 폴더 안에 두어야 수정할 수 있습니다.
@@ -17,7 +18,9 @@
 Apple Silicon Mac, Node.js 22.18 이상, [Rust](https://rustup.rs), Xcode Command Line Tools가 필요합니다.
 
 ```sh
-brew install herdr
+brew install herdr tmux
+git clone https://github.com/summatic/Evoroute.git
+(cd Evoroute && npm ci && npm run build && npm link)
 npm install
 npm run tauri build
 open src-tauri/target/release/bundle/macos/Deskweave.app
@@ -75,6 +78,29 @@ scripts/measure-memory.py "두 창에서 Claude Code와 Codex 실행"
 scripts/measure-memory.py "위 상태에 Android VM 추가"
 ```
 
+## 에이전트에게 일 맡기기
+
+**창 추가**에서 **에이전트 작업**을 엽니다. 처음 열 때 그 창의 Evoroute(0.2.0 이상)가 폴더 차단 안에서 시작됩니다.
+
+| 작업 방식 | 하는 일 | 자동 선택 순서 |
+| --- | --- | --- |
+| 읽고 답하기 | 폴더를 읽고 답합니다. 폴더를 바꾸지 말라는 모드로 실행합니다 | 개인: Antigravity, Claude Code / 회사: Claude Code |
+| 복제본에서 수정 | 저장소의 마지막 커밋을 복제해 고치고 브랜치에 커밋합니다. 원래 저장소는 그대로이며, 결과 화면의 명령으로 변경을 가져옵니다 | 개인: Antigravity, Codex, Claude Code / 회사: Codex, Claude Code |
+
+- 창마다 한 번에 하나씩 실행하고 나머지는 대기합니다. 두 창을 합쳐 최대 두 개입니다.
+- 한 시간에 6개까지 맡길 수 있습니다. `~/Deskweave/<창>/evoroute/config.json`의 `limits`로 바꿉니다([설명](https://github.com/summatic/Evoroute#운영-설정-파일-evoroute_homeconfigjson)).
+- 창 안의 터미널에서 `evoroute list`를 실행하면 그 창의 작업이 보입니다.
+- Codex는 자체 샌드박스를 끄고 실행하므로 읽기 전용을 보장하지 못합니다. 그래서 수정 작업에만 씁니다.
+- Antigravity는 Mac에 로그인이 하나뿐이라 회사 창에서는 직접 고를 때만 씁니다.
+
+### 다른 컴퓨터의 Evoroute 쓰기
+
+SSH로 포트를 연결하고(양쪽 포트 번호가 같아야 합니다) `~/Deskweave/engines.json`에 주소와 토큰 파일을 적습니다. 이때 앱은 Evoroute를 직접 시작하지 않습니다. 그 컴퓨터에 `src-tauri/workflows`의 두 파일을 `evoroute workflow add`로 등록해 두고, 폴더는 그 컴퓨터의 경로로 적습니다.
+
+```json
+{ "work": { "address": "http://127.0.0.1:7912", "token_file": "/절대/경로/token" } }
+```
+
 ## 정리
 
 터미널은 앱을 꺼도 남습니다. 끝내려면 다음을 실행합니다.
@@ -82,6 +108,12 @@ scripts/measure-memory.py "위 상태에 Android VM 추가"
 ```sh
 herdr session stop deskweave-personal
 herdr session stop deskweave-work
+```
+
+맡긴 작업도 앱을 꺼도 계속됩니다. Evoroute를 끝내려면 그 창의 터미널에서 `evoroute cancel <작업 ID>`로 남은 작업을 취소한 뒤 다음을 실행합니다.
+
+```sh
+kill "$(lsof -tiTCP:$EVOROUTE_PORT -sTCP:LISTEN)"
 ```
 
 ## 알려진 한계
@@ -102,4 +134,4 @@ cd src-tauri && cargo test
 npm run tauri dev
 ```
 
-`cargo test`에는 `herdr`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.
+`cargo test`에는 `herdr`, `tmux`, `evoroute`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.

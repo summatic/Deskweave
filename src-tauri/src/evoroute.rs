@@ -24,6 +24,8 @@ use crate::space::{Space, SpaceDirs};
 const MIN_VERSION: (u32, u32) = (0, 2);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(50);
 const MARK: &str = "__deskweave__";
 const WORKFLOWS: [(&str, &str); 2] = [
     (
@@ -280,6 +282,25 @@ impl Evoroute {
         self.call("GET", &format!("/api/attempts/{}", checked(id)?), None)
     }
 
+    pub fn agents(&self) -> Result<Value, String> {
+        self.call("GET", "/api/agents/health", None)
+    }
+
+    /// Asks one agent again after a sign-in. Until then Evoroute gives it no work.
+    pub fn probe(&self, agent: Agent) -> Result<Value, String> {
+        let name = match agent {
+            Agent::Claude => "claude",
+            Agent::Codex => "codex",
+            Agent::Agy => "agy",
+            Agent::Auto => return Err("확인할 에이전트를 골라 주세요.".to_string()),
+        };
+        self.call(
+            "POST",
+            &format!("/api/agents/{name}/probe"),
+            Some(json!({})),
+        )
+    }
+
     pub fn log(&self, id: &str) -> Result<Value, String> {
         let path = format!("/api/attempts/{}/log?tail=200", checked(id)?);
         self.call("GET", &path, None)
@@ -322,7 +343,11 @@ impl Evoroute {
     ) -> Result<Value, String> {
         // No proxy and no redirects: the token goes to this address only.
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(REQUEST_TIMEOUT))
+            .timeout_global(Some(if path.ends_with("/probe") {
+                PROBE_TIMEOUT
+            } else {
+                REQUEST_TIMEOUT
+            }))
             .http_status_as_error(false)
             .max_redirects(0)
             .proxy(None)
@@ -469,6 +494,16 @@ pub fn evoroute_cancel(window: WebviewWindow, id: String) -> Result<Value, Strin
 #[tauri::command(async)]
 pub fn evoroute_attempt(window: WebviewWindow, id: String) -> Result<Value, String> {
     evoroute_for(&window)?.attempt(&id)
+}
+
+#[tauri::command(async)]
+pub fn evoroute_agents(window: WebviewWindow) -> Result<Value, String> {
+    evoroute_for(&window)?.agents()
+}
+
+#[tauri::command(async)]
+pub fn evoroute_probe(window: WebviewWindow, agent: Agent) -> Result<Value, String> {
+    evoroute_for(&window)?.probe(agent)
 }
 
 #[tauri::command(async)]
