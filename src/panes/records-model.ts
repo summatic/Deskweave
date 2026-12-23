@@ -100,13 +100,13 @@ const GROUPS: [string, string][] = [
   ["mission:", "그 밖"],
 ];
 
-/** For the choice of a work, with a name for the jobs that count as one. */
-export function groupWorks(works: Named[]): { name: string; works: Named[] }[] {
+/** For the choice of a work. `names` go before the recorded ones, and the jobs that count as one get a name. */
+export function groupWorks(works: Named[], names: ReadonlyMap<string, string>): { name: string; works: Named[] }[] {
   return GROUPS.map(([kind, name]) => ({
     name,
     works: works
       .filter(({ id }) => id.startsWith(kind))
-      .map((work) => (work.id === "mission:" ? { ...work, name: "에이전트에게 맡긴 작업" } : work)),
+      .map((work) => ({ ...work, name: work.id === "mission:" ? "에이전트에게 맡긴 작업" : (names.get(work.id) ?? work.name) })),
   })).filter(({ works }) => works.length > 0);
 }
 

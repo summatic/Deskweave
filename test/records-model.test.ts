@@ -17,9 +17,9 @@ test("both chosen days count in full, and either can be left open", () => {
 });
 
 test("works are offered by kind, and jobs as one", () => {
-  const groups = groupWorks([{ id: "mission:", name: "" }, { id: "workflow:f1", name: "점검" }]);
+  const groups = groupWorks([{ id: "mission:", name: "" }, { id: "workflow:f1", name: "점검" }, { id: "workflow:f2", name: "옛 이름" }], new Map([["workflow:f2", "새 이름"]]));
   assert.deepEqual(
     groups.map(({ name, works }) => [name, works.map((work) => work.name)]),
-    [["워크플로우", ["점검"]], ["그 밖", ["에이전트에게 맡긴 작업"]]],
+    [["워크플로우", ["점검", "새 이름"]], ["그 밖", ["에이전트에게 맡긴 작업"]]],
   );
 });

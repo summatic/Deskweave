@@ -9,6 +9,7 @@ import {
   type Entry,
   type Found,
   groupWorks,
+  type Named,
   nodeState,
   notRun,
   type Past,
@@ -52,7 +53,18 @@ function RecordsPane({ visible, params, setParams, open, notify }: PaneProps<Rec
   const [typed, setTyped] = useState(words);
   const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState("");
+  /** The workflows' names of today. The records have those of their time. */
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const listing = useListing();
+
+  useEffect(() => {
+    if (!visible) return;
+    invoke<{ workflows: Named[] }>("workflow_library").then(
+      ({ workflows }) => setNames(new Map(workflows.map(({ id, name }) => [`workflow:${id}`, name]))),
+      // The names of the records are still there.
+      () => {},
+    );
+  }, [visible]);
 
   useEffect(() => {
     const timer = setTimeout(() => typed !== words && setParams({ words: typed }), TYPING_MS);
@@ -105,7 +117,7 @@ function RecordsPane({ visible, params, setParams, open, notify }: PaneProps<Rec
           onChange={(event) => setParams({ work: event.target.value, node: "" })}
         >
           <option value="">모든 작업</option>
-          {groupWorks(works).map((group) => (
+          {groupWorks(works, names).map((group) => (
             <optgroup key={group.name} label={group.name}>
               {group.works.map(({ id, name }) => (
                 <option key={id} value={id}>
@@ -286,7 +298,11 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
         )}
         {nodes.map((item) => (
           // Another choice of a node opens that one, also after the user has folded some.
-          <Node key={`${item.id} ${node}`} node={item} open={node ? item.id === node : nodes.length === 1} />
+          <Node
+            key={`${item.id} ${node}`}
+            node={item}
+            open={node ? item.id === node : nodes.length === 1 || (nodeState(item.status) === "failed" && item.attempts.length > 0)}
+          />
         ))}
       </Section>
 
