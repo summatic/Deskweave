@@ -3,7 +3,7 @@ import { AgentIcon, CloseIcon, SendIcon } from "../icons.tsx";
 import type { Item } from "../inbox/items.ts";
 import { markSeen } from "../inbox/store.ts";
 import { StateMark, StateName } from "../state.tsx";
-import { STAGE_NAMES, type Task, type Turn } from "./model.ts";
+import { canCancel, STAGE_NAMES, type Task, type Turn } from "./model.ts";
 import { cancelTask, retryTask, retryTurn, send, useChat } from "./store.ts";
 import "./chat.css";
 
@@ -131,12 +131,12 @@ function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatPr
                 워크플로우 보기
               </button>
             )}
-            {task.result?.artifact && (
-              <button onClick={() => onOpen("artifacts", { path: task.result!.artifact!.path })}>결과 보기</button>
+            {task.result && (
+              <button onClick={() => onOpen("artifacts", { path: task.result!.artifact.path })}>결과 보기</button>
             )}
             {task.state === "feedback" && <button onClick={onFeedback}>피드백 주기</button>}
             {task.state === "failed" && <button onClick={() => run(retryTask(task.id))}>다시 실행</button>}
-            {(task.state === "running" || task.state === "waiting") && (
+            {canCancel(task) && (
               <button onClick={() => run(cancelTask(task.id))}>멈추기</button>
             )}
           </div>

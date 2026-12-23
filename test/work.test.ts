@@ -47,9 +47,9 @@ test("a run with an open question waits for feedback, also while its other nodes
 });
 
 test("a workflow that a lead made is listed once, as the secretary's task", () => {
-  const task = { id: "t1", title: "t", workflow: "f1", run: "m1", state: "running", updated: 1 } as Task;
+  const task = { id: "t1", title: "t", workflow: "f2", workflows: ["f1", "f2"], run: "m1", state: "running", updated: 1 } as Task;
   const missions = [mission("m1", "dw-f1", "running")];
-  assert.deepEqual(states({ tasks: [task], workflows: [{ id: "f1", name: "a" }], missions }), [["task:t1", "running"]]);
+  assert.deepEqual(states({ tasks: [task], workflows: [{ id: "f1", name: "a" }, { id: "f2", name: "b" }], missions }), [["task:t1", "running"]]);
 });
 
 test("terminals get the state of the agent in them", () => {

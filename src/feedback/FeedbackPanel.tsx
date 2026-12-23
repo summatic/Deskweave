@@ -82,11 +82,9 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackPanelProps["
       <h3>{task.title}</h3>
       <p>{conclusion}</p>
       <div className="feedback-row">
-        {artifact && (
-          <button onClick={() => onOpen("artifacts", { path: artifact.path })}>
-            <DocumentIcon /> {artifact.title}
-          </button>
-        )}
+        <button onClick={() => onOpen("artifacts", { path: artifact.path })}>
+          <DocumentIcon /> {artifact.title}
+        </button>
         {task.workflow && (
           <button onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}>
             <WorkflowIcon /> 워크플로우

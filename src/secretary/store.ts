@@ -3,26 +3,32 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useSyncExternalStore } from "react";
 import type { Chat, FeedbackAction } from "./model.ts";
 
-let chat: Chat = {
+interface Connection {
+  /** Whether this build of the app has a secretary at all. */
+  connected: boolean;
+}
+
+let chat: Chat & Connection = {
+  connected: false,
   secretary: { ready: false, model: null, problem: "비서에 연결하고 있습니다…" },
   turns: [],
   tasks: [],
 };
 const listeners = new Set<() => void>();
 
-function set(next: Chat): void {
+function set(next: Chat & Connection): void {
   chat = next;
   listeners.forEach((listener) => listener());
 }
 
 async function refresh(): Promise<void> {
   try {
-    set(await invoke<Chat>("chat_open"));
+    set({ ...(await invoke<Chat>("chat_open")), connected: true });
   } catch (error) {
     // Tauri's own words for a command that this build of the app does not have.
     const missing = String(error).includes("not found");
     const problem = missing ? "비서가 아직 연결되지 않았습니다. 이 버전에서는 대화를 보낼 수 없습니다." : String(error);
-    set({ ...chat, secretary: { ...chat.secretary, ready: false, problem } });
+    set({ ...chat, connected: !missing, secretary: { ...chat.secretary, ready: false, problem } });
   }
 }
 
@@ -45,7 +51,7 @@ export const cancelTask = (task: string) => act("task_cancel", { task });
 export const giveFeedback = (task: string, action: FeedbackAction, comment: string) =>
   act("task_feedback", { task, action, comment });
 
-export function useChat(): Chat {
+export function useChat(): Chat & Connection {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);

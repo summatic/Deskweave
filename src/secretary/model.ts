@@ -1,6 +1,7 @@
-/** What src-tauri/src/secretary.rs answers. Times are Unix milliseconds. */
+/** What src-tauri/src/desk.rs answers. Times are Unix milliseconds. */
 
 import type { State } from "../states.ts";
+import type { Choice } from "../workflows/model.ts";
 
 export interface Secretary {
   ready: boolean;
@@ -25,7 +26,7 @@ export interface TaskResult {
   status: "done" | "failed" | "needs_feedback";
   conclusion: string;
   /** The path is relative to the window's artifacts folder. */
-  artifact: { title: string; path: string } | null;
+  artifact: { title: string; path: string };
   verification: { what: string; criterion: string; result: string }[];
   feedback: { question: string; options: { label: string; consequence: string }[]; blocks: string } | null;
   next: string | null;
@@ -39,11 +40,20 @@ export interface Task {
   state: State;
   stage: "planning" | "running" | "reporting" | null;
   error: string | null;
+  /** The one of the lead's current pass. `workflows` has those of all passes. */
   workflow: string | null;
+  workflows: string[];
   run: string | null;
   /** Null while a node of the run asks. That question is answered like any other of a run. */
   result: TaskResult | null;
+  created: number;
   updated: number;
+}
+
+/** An empty model means the agent's own default. */
+export interface Assistants {
+  secretary: Choice;
+  lead: Choice;
 }
 
 /**
@@ -59,6 +69,10 @@ export interface Chat {
 }
 
 export const STAGE_NAMES = { planning: "계획하는 중", running: "작업하는 중", reporting: "결과 정리하는 중" };
+
+/** Whether the task can be stopped. A finished result is decided on instead. */
+export const canCancel = ({ state, result }: Task) =>
+  state === "running" || state === "waiting" || (state === "feedback" && !result);
 
 /** Results that wait for the user's decision. */
 export const tasksToReview = (tasks: Task[]) => tasks.filter(({ state, result }) => state === "feedback" && result);

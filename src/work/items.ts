@@ -54,7 +54,7 @@ const newestFirst = (a: MissionSummary, b: MissionSummary) => b.created_at - a.c
 const lastChange = (mission: MissionSummary) => mission.finished_at ?? mission.started_at ?? mission.created_at;
 
 export function workItems({ tasks, workflows, missions, terminals, agents, documents }: Sources): WorkItem[] {
-  const ofTask = new Set(tasks.map((task) => task.workflow));
+  const ofTask = new Set(tasks.flatMap((task) => task.workflows));
   const sorted = [...missions].sort(newestFirst);
   // While one node asks, others may go on, and Evoroute then calls the whole run running.
   const asking = new Set(agents.filter(({ turn }) => turn === "answer").map(runOf));
