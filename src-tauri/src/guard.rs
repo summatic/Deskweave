@@ -62,6 +62,7 @@ impl Guard {
             &other_session,
             &other.root,
             &other.sync,
+            &other.workflows,
         ] {
             fs::create_dir_all(dir)?;
         }
@@ -76,6 +77,7 @@ impl Guard {
             denied: vec![
                 other.root.canonicalize()?,
                 other.sync.canonicalize()?,
+                other.workflows.canonicalize()?,
                 other_session.canonicalize()?,
             ],
             herdr_dir: herdr_dir.canonicalize()?,

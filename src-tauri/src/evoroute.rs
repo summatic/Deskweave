@@ -20,8 +20,9 @@ use crate::guard::Guard;
 use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
 
-/// The first version that takes account folders. Older ones would use the logins in the home folder.
-const MIN_VERSION: (u32, u32) = (0, 2);
+/// 0.2 takes account folders; older ones would use the logins in the home folder. 0.3 takes the
+/// effort of a workflow's step.
+const MIN_VERSION: (u32, u32) = (0, 3);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
@@ -43,7 +44,7 @@ const WORKFLOW_VERSION: u32 = 1;
 /// Two windows or a double click must not start the same instance twice.
 static STARTING: Mutex<()> = Mutex::new(());
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// Reads the folder and answers.
@@ -52,7 +53,7 @@ pub enum Mode {
     Change,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Agent {
     Auto,
@@ -138,23 +139,9 @@ impl Evoroute {
         self.dirs
             .prepare(&self.other)
             .map_err(|err| format!("폴더 준비 실패: {err}"))?;
-        let path = login_path(&self.dirs)?;
-        let program = std::env::split_paths(&path)
-            .map(|dir| dir.join("evoroute"))
-            .find(|file| file.is_file())
-            .or_else(|| find_program("evoroute", &self.home))
-            .ok_or("evoroute를 찾지 못했습니다. 설치 방법은 README를 봐 주세요.")?;
-        let command = || -> io::Result<Command> {
-            let mut command = Guard::new(&self.home, &self.dirs, &self.other)?.command(&program)?;
-            self.dirs.apply_env(&mut command);
-            command
-                .env("PATH", &path)
-                .current_dir(&self.dirs.root)
-                .stdin(Stdio::null());
-            Ok(command)
-        };
-        self.check_version(command)?;
-        self.register_workflows(command)?;
+        let command = self.launcher()?;
+        self.check_version(&command)?;
+        self.register_workflows(&command)?;
 
         let log_path = self
             .home
@@ -197,6 +184,25 @@ impl Evoroute {
         ))
     }
 
+    /// Makes commands that run `evoroute` inside the guard with the space's settings.
+    fn launcher(&self) -> Result<impl Fn() -> io::Result<Command> + '_, String> {
+        let path = login_path(&self.dirs)?;
+        let program = std::env::split_paths(&path)
+            .map(|dir| dir.join("evoroute"))
+            .find(|file| file.is_file())
+            .or_else(|| find_program("evoroute", &self.home))
+            .ok_or("evoroute를 찾지 못했습니다. 설치 방법은 README를 봐 주세요.")?;
+        Ok(move || {
+            let mut command = Guard::new(&self.home, &self.dirs, &self.other)?.command(&program)?;
+            self.dirs.apply_env(&mut command);
+            command
+                .env("PATH", &path)
+                .current_dir(&self.dirs.root)
+                .stdin(Stdio::null());
+            Ok(command)
+        })
+    }
+
     /// An old version ignores the account settings, so it must not get as far as running.
     fn check_version(&self, command: impl Fn() -> io::Result<Command>) -> Result<(), String> {
         let output = command()
@@ -220,35 +226,37 @@ impl Evoroute {
         fs::create_dir_all(&folder).map_err(|err| format!("폴더 준비 실패: {err}"))?;
         for (name, content) in WORKFLOWS {
             let file = folder.join(name);
-            let output = fs::write(&file, content)
-                .and_then(|()| command())
-                .and_then(|mut command| command.args(["workflow", "add"]).arg(&file).output())
+            fs::write(&file, content)
+                .map_err(|err| err.to_string())
+                .and_then(|()| register(&command, &file))
                 .map_err(|err| format!("{name} 등록 실패: {err}"))?;
-            if !output.status.success() {
-                return Err(format!(
-                    "{name} 등록 실패: {}",
-                    String::from_utf8_lossy(&output.stderr).trim()
-                ));
-            }
         }
         Ok(())
     }
 
+    /// Registers a workflow file of this space. Evoroute has no request for it, so an instance on
+    /// another machine cannot get one from here.
+    pub(crate) fn register(&self, file: &Path) -> Result<(), String> {
+        if self.remote.is_some() {
+            return Err("다른 기기의 Evoroute에는 아직 워크플로우를 등록할 수 없습니다.".into());
+        }
+        register(self.launcher()?, file)
+    }
+
+    pub(crate) fn dirs(&self) -> &SpaceDirs {
+        &self.dirs
+    }
+
+    /// `~` stands for the home folder of this Mac.
+    pub(crate) fn folder(&self, typed: &str) -> String {
+        match typed.strip_prefix("~/") {
+            Some(rest) if self.remote.is_none() => self.home.join(rest).display().to_string(),
+            _ => typed.to_string(),
+        }
+    }
+
     pub fn submit(&self, job: &Job) -> Result<Value, String> {
         let agents = agents_for(self.dirs.space, job.mode, job.agent)?;
-        let folder = match job.folder.strip_prefix("~/") {
-            Some(rest) if self.remote.is_none() => self.home.join(rest).display().to_string(),
-            _ => job.folder.clone(),
-        };
-        let title: String = job
-            .prompt
-            .trim()
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .take(80)
-            .collect();
         self.call(
             "POST",
             "/api/missions",
@@ -258,9 +266,9 @@ impl Evoroute {
                     Mode::Change => "deskweave-change",
                 },
                 "version": WORKFLOW_VERSION,
-                "inputs": { "folder": folder, "prompt": job.prompt },
+                "inputs": { "folder": self.folder(&job.folder), "prompt": job.prompt },
                 "agents": agents,
-                "title": title,
+                "title": title_of(&job.prompt),
             })),
         )
     }
@@ -307,7 +315,12 @@ impl Evoroute {
         self.call("GET", &path, None)
     }
 
-    fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    pub(crate) fn call(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Value, String> {
         let token = self.token()?;
         self.request(method, path, body, Some(&token))
     }
@@ -390,8 +403,28 @@ impl Evoroute {
 const AGY_IS_PERSONAL: &str =
     "Antigravity는 회사 창에서도 개인 계정으로 실행되므로 개인 창에서만 쓸 수 있습니다.";
 
+fn register(command: impl Fn() -> io::Result<Command>, file: &Path) -> Result<(), String> {
+    let output = command()
+        .and_then(|mut command| command.args(["workflow", "add"]).arg(file).output())
+        .map_err(|err| err.to_string())?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+}
+
+/// The first line of what was asked, short enough for a list.
+pub(crate) fn title_of(prompt: &str) -> String {
+    let line = prompt.trim().lines().next().unwrap_or_default();
+    line.chars().take(80).collect()
+}
+
 /// Which agents may take the job, in the order Evoroute should try them.
-fn agents_for(space: Space, mode: Mode, agent: Agent) -> Result<Vec<&'static str>, String> {
+pub(crate) fn agents_for(
+    space: Space,
+    mode: Mode,
+    agent: Agent,
+) -> Result<Vec<&'static str>, String> {
     let agents = match (agent, mode, space) {
         // Codex runs without its own sandbox here, so nothing would stop it from changing files.
         (Agent::Codex, Mode::Ask, _) => {
@@ -460,12 +493,12 @@ fn is_supported(version: &str) -> bool {
 }
 
 /// Ids come from the page and go into a URL path.
-fn checked(id: &str) -> Result<&str, String> {
+pub(crate) fn checked(id: &str) -> Result<&str, String> {
     let valid = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     valid.then_some(id).ok_or("잘못된 ID입니다.".to_string())
 }
 
-fn evoroute_for(window: &WebviewWindow) -> Result<Evoroute, String> {
+pub(crate) fn evoroute_for(window: &WebviewWindow) -> Result<Evoroute, String> {
     let space = Space::from_label(window.label()).ok_or("알 수 없는 창입니다.")?;
     let home = window.path().home_dir().map_err(|err| err.to_string())?;
     Evoroute::new(&home, space)
@@ -538,7 +571,8 @@ mod tests {
     fn only_versions_with_account_folders_are_supported() {
         for (version, supported) in [
             ("0.1.0", false),
-            ("0.2.0", true),
+            ("0.2.0", false),
+            ("0.3.0", true),
             ("1.0.0", true),
             ("", false),
             ("x", false),

@@ -1,0 +1,111 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useState } from "react";
+import { AGENT_NAMES, type AttemptDetail, describeLog, duration, failureName } from "../panes/agents-model.ts";
+import { usePolling } from "../polling.ts";
+import { type FlowNode, phaseOf, PHASE_NAMES, type RunDetail, waitReason } from "./model.ts";
+
+interface NodeResultProps {
+  node: FlowNode;
+  detail: RunDetail;
+  names: Map<string, string>;
+  visible: boolean;
+  onCopied(): void;
+  onShowChanges?(folder: string): void;
+}
+
+/** What one node of a run did: its answer, its tries and its log. */
+export function NodeResult({ node, detail, names, visible, onCopied, onShowChanges }: NodeResultProps) {
+  const [answer, setAnswer] = useState<AttemptDetail["final_output"]>(null);
+  const [log, setLog] = useState("");
+  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState("");
+  const step = detail.steps.find((other) => other.step_id === node.id);
+  const last = step?.attempts.at(-1);
+  // A finished try does not change, so it is read once.
+  const state = `${last?.id} ${last?.status} ${step?.status}`;
+
+  usePolling(visible && last !== undefined && loaded !== state, state, async (isCurrent) => {
+    try {
+      const id = last!.id;
+      const [tail, attempt] = await Promise.all([
+        invoke<{ text: string | null }>("evoroute_log", { id }),
+        last!.finished_at === null ? null : invoke<AttemptDetail>("evoroute_attempt", { id }),
+      ]);
+      if (!isCurrent()) return;
+      setLog(describeLog(tail.text ?? ""));
+      setAnswer(attempt?.final_output ?? null);
+      setError("");
+      if (step!.finished_at !== null) setLoaded(state);
+    } catch (cause) {
+      if (isCurrent()) setError(String(cause));
+    }
+  });
+
+  if (!step) return null;
+  const phase = phaseOf(step, detail.mission);
+  const reason = waitReason(step, detail, node, names);
+  const failedCheck = last?.verifications.find((check) => check.type === "command" && check.verdict === "fail");
+
+  return (
+    <div className="flow-form">
+      <h3>{node.name}</h3>
+      <p>
+        <span className="flow-phase" data-phase={phase}>
+          {PHASE_NAMES[phase]}
+        </span>{" "}
+        {duration(step.started_at, step.finished_at, Date.now())}
+      </p>
+      {reason && <p className="flow-hint">{reason}</p>}
+      {phase === "failed" && step.attempts.length === 0 && !reason && step.output_summary && <p className="flow-error">{step.output_summary}</p>}
+      <ol className="flow-attempts">
+        {step.attempts.map((attempt) => (
+          <li key={attempt.id}>
+            {[AGENT_NAMES[attempt.agent] ?? attempt.agent, attempt.model_resolved ?? attempt.model, attempt.effort].filter(Boolean).join(" · ")}{" "}
+            {duration(attempt.started_at, attempt.finished_at, Date.now())}
+            {attempt.fail_class && <span className="flow-error"> {failureName(attempt.fail_class)}</span>}
+          </li>
+        ))}
+      </ol>
+      {error && <p className="flow-error" role="alert">{error}</p>}
+      {failedCheck && (
+        <>
+          <h4>확인 명령 실패</h4>
+          <pre>{failedCheck.evidence}</pre>
+        </>
+      )}
+      {node.mode === "change" && step.workspace && onShowChanges && (
+        <button type="button" onClick={() => onShowChanges(step.workspace!)}>
+          바뀐 코드 보기
+        </button>
+      )}
+      {answer?.text && phase !== "asking" && (
+        <>
+          <h4>
+            결과{" "}
+            <button
+              type="button"
+              onClick={async () => {
+                await navigator.clipboard.writeText(answer.text ?? "");
+                onCopied();
+              }}
+            >
+              복사
+            </button>
+          </h4>
+          <pre>{answer.text}</pre>
+          {answer.truncated && <p className="flow-hint">길어서 앞부분만 보입니다.</p>}
+        </>
+      )}
+      {log && (
+        <details open={phase === "doing"}>
+          <summary>진행 기록</summary>
+          <pre>{log}</pre>
+        </details>
+      )}
+      <details>
+        <summary>맡긴 일</summary>
+        <pre>{node.prompt}</pre>
+      </details>
+    </div>
+  );
+}
