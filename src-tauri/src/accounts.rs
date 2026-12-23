@@ -247,7 +247,7 @@ pub(crate) fn login_path(dirs: &SpaceDirs) -> Result<String, String> {
 
 /// An interactive login shell, because the user's shell files set PATH and can override the space's
 /// environment. That is exactly the mistake the warnings have to catch.
-fn shell(dirs: &SpaceDirs, script: &str) -> Command {
+pub(crate) fn shell(dirs: &SpaceDirs, script: &str) -> Command {
     let (shell, args) = shell_args(script);
     let mut command = Command::new(shell);
     dirs.apply_env(&mut command);
@@ -268,18 +268,22 @@ pub(crate) fn last_line(output: &str) -> String {
 }
 
 #[derive(Debug, Default)]
-struct Talk {
+pub(crate) struct Talk {
     /// Whether the script got as far as starting the agent.
     ready: bool,
-    before: Vec<String>,
+    pub(crate) before: Vec<String>,
     /// The JSON lines after that.
-    answers: Vec<Value>,
+    pub(crate) answers: Vec<Value>,
     error: Option<String>,
 }
 
 /// Sends `requests` once the script is ready and reads until `done`. The input stays open until
 /// then, because agents quit at its end even if an answer is still on its way.
-fn ask(mut command: Command, requests: &[Value], mut done: impl FnMut(&Value) -> bool) -> Talk {
+pub(crate) fn ask(
+    mut command: Command,
+    requests: &[Value],
+    mut done: impl FnMut(&Value) -> bool,
+) -> Talk {
     let mut talk = Talk::default();
     let child = command
         .stdin(Stdio::piped())
