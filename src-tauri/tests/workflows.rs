@@ -74,10 +74,10 @@ impl Drop for Home {
         }
         let _ = Command::new("tmux")
             .args(["-L", "evoroute", "kill-server"])
-            .env("TMUX_TMPDIR", SpaceDirs::new(&self.0, space).run)
+            .env("TMUX_TMPDIR", SpaceDirs::new(&self.0, space).engine_run)
             .output();
         if thread::panicking() {
-            let log = self.0.join("Deskweave/personal-evoroute.log");
+            let log = self.0.join("Deskweave/engine/personal/daemon.log");
             eprintln!("{}", fs::read_to_string(log).unwrap_or_default());
         }
         let _ = fs::remove_dir_all(&self.0);
@@ -172,7 +172,10 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     let mut plan = node("plan", Mode::Ask, "계획 {{inputs.nothing}}", &[]);
     plan.worker = Worker::Level { level: Level::High };
     let mut edit = node("edit", Mode::Change, "$ echo after > a.txt", &["plan"]);
-    edit.check = "grep -q after a.txt".into();
+    // The check is a command that an agent may have written, so it is under the same limits.
+    let token = dirs.evoroute.join(".token");
+    assert!(token.exists());
+    edit.check = format!("grep -q after a.txt && ! cat {}", token.display());
     let review = node("review", Mode::Ask, "$ cat a.txt", &["edit"]);
     let mut flow = Workflow {
         id: "flow1".into(),

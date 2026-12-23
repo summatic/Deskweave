@@ -86,6 +86,7 @@ impl Home {
         .unwrap();
         std::env::set_var(EVOROUTE_PORTS, "17841");
         std::env::set_var("SHELL", "/bin/bash");
+        std::env::set_var(EVOROUTE_PORTS, "17831");
         std::env::set_var("HOME", &path);
         std::env::remove_var("XDG_CONFIG_HOME");
         Self(path)
@@ -105,10 +106,10 @@ impl Drop for Home {
         }
         let _ = Command::new("tmux")
             .args(["-L", "evoroute", "kill-server"])
-            .env("TMUX_TMPDIR", SpaceDirs::new(&self.0, space).run)
+            .env("TMUX_TMPDIR", SpaceDirs::new(&self.0, space).engine_run)
             .output();
         if thread::panicking() {
-            let log = self.0.join("Deskweave/personal-evoroute.log");
+            let log = self.0.join("Deskweave/engine/personal/daemon.log");
             eprintln!("{}", fs::read_to_string(log).unwrap_or_default());
         }
         let _ = fs::remove_dir_all(&self.0);

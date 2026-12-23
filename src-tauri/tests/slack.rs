@@ -5,7 +5,8 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use deskweave_lib::slack::{Client, Settings, SlackChannel};
+use deskweave_lib::slack::{settings_folder, Client, Settings, SlackChannel};
+use deskweave_lib::space::{Space, SpaceDirs};
 use serde_json::{json, Value};
 
 const READ_ONLY: &str = "channels:read,channels:history,groups:read,groups:history,users:read";
@@ -221,4 +222,22 @@ fn settings_survive_a_restart_and_name_the_allowed_channels() {
     assert_eq!(loaded, settings);
     assert!(loaded.require_channel("C1").is_ok());
     assert!(loaded.require_channel("C2").is_err());
+}
+
+#[test]
+fn settings_of_earlier_versions_move_out_of_the_agents_reach() {
+    let home = std::env::temp_dir().join(format!("dw-slack-move-{}", std::process::id()));
+    let dirs = SpaceDirs::new(&home, Space::Personal);
+    std::fs::create_dir_all(&dirs.root).unwrap();
+    let before = dirs.root.join("slack.json");
+    std::fs::write(&before, "{}").unwrap();
+    assert_eq!(settings_folder(&dirs).unwrap(), dirs.settings);
+    assert!(!before.exists() && dirs.settings.join("slack.json").exists());
+
+    // What an agent puts there later is not taken over.
+    std::fs::write(&before, "planted").unwrap();
+    settings_folder(&dirs).unwrap();
+    let kept = std::fs::read_to_string(dirs.settings.join("slack.json")).unwrap();
+    assert_eq!(kept, "{}");
+    std::fs::remove_dir_all(&home).unwrap();
 }

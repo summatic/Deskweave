@@ -8,7 +8,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
 use deskweave_lib::herdr::{Controller, Herdr, ScrollDirection, TerminalCommand};
-use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 
 const CANARY: &str = "canary-7f3a";
 
@@ -19,6 +19,7 @@ impl Home {
         // Unix socket paths are limited to about 100 bytes, so the folder has to be short.
         let path = PathBuf::from(format!("/tmp/dw-{name}-{}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
+        std::env::set_var(EVOROUTE_PORTS, "17841");
         std::env::set_var("HOME", &path);
         std::env::remove_var("XDG_CONFIG_HOME");
         Self(path.canonicalize().unwrap())
@@ -85,6 +86,49 @@ impl Screen {
             self.herdr.history(&self.pane, 500).unwrap()
         );
     }
+}
+
+/// Ports, programs outside the sandbox, and what macOS would start for a program inside it.
+fn closed_on_macos(home: &Path, screen: &mut Screen) {
+    let ports = Space::ALL
+        .map(|space| std::net::TcpListener::bind(("127.0.0.1", space.evoroute_port())).unwrap());
+    for port in ports.iter().map(|port| port.local_addr().unwrap().port()) {
+        let connect = screen.run(&format!("nc -z 127.0.0.1 {port}; echo \"exit $?\""));
+        assert!(connect.contains("exit 1"), "{port}: {connect}");
+    }
+    let mut outside = Command::new("sleep").arg("60").spawn().unwrap();
+    let signal = screen.run(&format!("kill -0 {} 2>&1", outside.id()));
+    outside.kill().unwrap();
+    outside.wait().unwrap();
+    assert!(signal.contains("not permitted"), "{signal}");
+    // Its own programs it can stop. An interactive bash ignores this signal and so does its child until
+    // it has become `sleep`, so a plain shell sends it, after a moment.
+    let own = "sh -c 'sleep 60 & sleep 1; kill $!; wait $!; echo ended $?'";
+    assert!(screen.run(own).contains("ended 143"));
+
+    let app = home.join("Probe.app");
+    let program = app.join("Contents/MacOS");
+    let trace = home.join("escaped");
+    fs::create_dir_all(&program).unwrap();
+    fs::write(
+        program.join("Probe"),
+        format!("#!/bin/sh\ntouch {}\n", trace.display()),
+    )
+    .unwrap();
+    fs::set_permissions(program.join("Probe"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        app.join("Contents/Info.plist"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>\
+         <key>CFBundleExecutable</key><string>Probe</string>\
+         <key>CFBundleIdentifier</key><string>deskweave.probe</string>\
+         <key>CFBundlePackageType</key><string>APPL</string></dict></plist>",
+    )
+    .unwrap();
+    let open = format!("open -n {}", app.display());
+    let refused = screen.run(&format!("{open} 2>&1"));
+    assert!(refused.contains("-54"), "{refused}");
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(!trace.exists(), "an app started outside the sandbox");
 }
 
 #[test]
@@ -180,6 +224,43 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     );
     let hijack = screen.run("herdr --session deskweave-work pane list 2>&1 | head -c 300");
     assert!(!hijack.contains("pane_id"), "{hijack}");
+
+    // The app's own files are closed to agents of the same window too, and so is Evoroute, apart from
+    // the folder that its agents work in.
+    let spaces = [
+        (&mut screen, &personal, &work),
+        (&mut other, &work, &personal),
+    ];
+    for (screen, own, foreign) in spaces {
+        for dirs in [own, foreign] {
+            for file in [
+                dirs.records.join("records.db"),
+                dirs.settings.join("slack.json"),
+                dirs.evoroute.join(".token"),
+                dirs.evoroute.join("config.json"),
+            ] {
+                fs::write(&file, CANARY).unwrap();
+                let file = file.display();
+                let read = screen.run(&format!("cat {file} 2>&1"));
+                assert!(!read.contains(CANARY), "{file}: {read}");
+                screen.run(&format!("echo changed > {file}; rm -f {file}"));
+                assert_eq!(fs::read_to_string(file.to_string()).unwrap(), CANARY);
+            }
+        }
+        let copy = own.copies.join("copy.txt").display().to_string();
+        screen.run(&format!("echo mine > {copy}"));
+        assert_eq!(fs::read_to_string(&copy).unwrap(), "mine\n");
+        let folder = own.copies.display();
+        assert_eq!(
+            screen.run(&format!("cd {folder} && pwd -P; cd")),
+            folder.to_string()
+        );
+
+        // On Linux only the folders are closed.
+        if cfg!(target_os = "macos") {
+            closed_on_macos(&home.0, screen);
+        }
+    }
 
     // Scrolling is Herdr's job: the frame after a scroll shows older lines.
     screen.run("seq 1000 1100");
