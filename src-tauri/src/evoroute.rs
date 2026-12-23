@@ -20,13 +20,16 @@ use crate::guard::Guard;
 use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
 
-/// 0.2 takes account folders; older ones would use the logins in the home folder. 0.5
-/// runs independent steps of a workflow together.
+/// 0.2 takes account folders; older ones would use the logins in the home folder. 0.3 takes the
+/// effort of a workflow's step, 0.4 lets the app change schedules, and 0.5 runs independent steps
+/// of a workflow together.
 const MIN_VERSION: (u32, u32) = (0, 5);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(50);
+pub(crate) const ASK: &str = "deskweave-ask";
+pub(crate) const CHANGE: &str = "deskweave-change";
 const WORKFLOWS: [(&str, &str); 2] = [
     (
         "deskweave-ask.yaml",
@@ -265,8 +268,8 @@ impl Evoroute {
             "/api/missions",
             Some(json!({
                 "workflow": match job.mode {
-                    Mode::Ask => "deskweave-ask",
-                    Mode::Change => "deskweave-change",
+                    Mode::Ask => ASK,
+                    Mode::Change => CHANGE,
                 },
                 "version": WORKFLOW_VERSION,
                 "inputs": { "folder": self.folder(&job.folder), "prompt": job.prompt },
@@ -274,6 +277,10 @@ impl Evoroute {
                 "title": title_of(&job.prompt),
             })),
         )
+    }
+
+    pub(crate) fn home(&self) -> &Path {
+        &self.home
     }
 
     pub fn missions(&self) -> Result<Value, String> {
@@ -574,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn only_versions_with_account_folders_are_supported() {
+    fn only_versions_with_parallel_steps_are_supported() {
         for (version, supported) in [
             ("0.1.0", false),
             ("0.4.0", false),

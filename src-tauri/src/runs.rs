@@ -115,10 +115,21 @@ fn item(mission: &Value, turn: Turn, detail: Option<&str>) -> Item {
         id: format!("run:{id}:{turn:?}"),
         turn,
         agent,
-        title: text_of(&mission["title"]).to_string(),
+        title: without_schedule_tag(text_of(&mission["title"])).to_string(),
         detail: detail.map(str::to_string),
         since: since.as_u64(),
         open,
+    }
+}
+
+/// Evoroute puts the schedule's id in front of the title, which says nothing to a reader.
+fn without_schedule_tag(title: &str) -> &str {
+    match title
+        .strip_prefix("[schedule:")
+        .and_then(|rest| rest.split_once("] "))
+    {
+        Some((_, own)) => own,
+        None => title,
     }
 }
 
@@ -166,6 +177,13 @@ mod tests {
         assert_eq!(turn("failed", Some(NOW - 5)), Some(Turn::Done));
         assert_eq!(turn("succeeded", Some(5)), None);
         assert_eq!(turn("canceled", Some(NOW - 5)), None);
+    }
+
+    #[test]
+    fn a_scheduled_run_shows_only_its_own_title() {
+        let title = without_schedule_tag;
+        assert_eq!(title("[schedule:s1 run:r1] 아침 정리"), "아침 정리");
+        assert_eq!(title("[WIP] 정리"), "[WIP] 정리");
     }
 
     #[test]
