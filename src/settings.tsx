@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AccountSettings } from "./account-settings.tsx";
-import { Weave } from "./icons.tsx";
+import { Logo } from "./icons.tsx";
 import { inputSettings } from "./input-settings.ts";
 import type { SpaceInfo } from "./pane.ts";
 import { chooseTheme, SYSTEM, useThemeChoice } from "./theme.ts";
@@ -86,7 +86,7 @@ function ThemePicker() {
 function Swatch({ theme: { colors } }: { theme: Theme }) {
   return (
     <span className="swatch" style={{ background: colors.bg, borderColor: colors.line }}>
-      <Weave warp={colors.personal} weft={colors.work} />
+      <Logo personal={colors.personal} work={colors.work} />
     </span>
   );
 }

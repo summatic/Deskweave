@@ -7,6 +7,7 @@ pub mod layout;
 pub mod links;
 pub mod login;
 pub mod secrets;
+pub mod slack;
 pub mod space;
 pub mod sync;
 
@@ -333,6 +334,7 @@ pub fn run() {
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .manage(Views::default())
         .manage(Logins::default())
+        .manage(slack::Connections::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
             load_layout,
@@ -358,7 +360,15 @@ pub fn run() {
             links::open_link,
             github::github_inbox,
             github::github_connect,
-            github::github_disconnect
+            github::github_disconnect,
+            slack::slack_settings,
+            slack::slack_connect,
+            slack::slack_disconnect,
+            slack::slack_enable,
+            slack::slack_invited_channels,
+            slack::slack_set_channels,
+            slack::slack_messages,
+            slack::slack_replies
         ])
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {

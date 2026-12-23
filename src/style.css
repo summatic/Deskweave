@@ -88,7 +88,7 @@ input[type="checkbox"] {
   stroke-width: 1.25;
 }
 
-.weave {
+.logo {
   display: block;
   flex: none;
   width: 18px;
@@ -115,7 +115,7 @@ input[type="checkbox"] {
 }
 
 /* So that the bar can be dragged by them. */
-.titlebar > :is(.weave, .space, .root) {
+.titlebar > :is(.logo, .space, .root) {
   pointer-events: none;
 }
 

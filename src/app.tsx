@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { AddMenu } from "./add-menu.tsx";
-import { SettingsIcon, SidePanelIcon, Weave } from "./icons.tsx";
+import { Logo, SettingsIcon, SidePanelIcon } from "./icons.tsx";
 import { inputSettings } from "./input-settings.ts";
 import {
   defaultLayout,
@@ -98,7 +98,7 @@ export function App() {
   return (
     <>
       <header className="titlebar" data-tauri-drag-region>
-        <Weave warp="var(--accent)" weft="var(--muted)" />
+        <Logo personal="var(--personal)" work="var(--work)" />
         <strong className="space">{space.title}</strong>
         <span className="root">{space.root}</span>
         <span className="spacer" data-tauri-drag-region />
