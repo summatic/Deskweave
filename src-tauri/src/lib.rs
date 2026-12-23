@@ -13,6 +13,7 @@ pub mod layout;
 pub mod lead;
 pub mod links;
 pub mod login;
+pub mod models;
 mod notify;
 pub mod records;
 pub mod runs;
@@ -43,6 +44,7 @@ use desk::Desks;
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
 use login::{Agent, LoginEvent, Logins};
+use models::Models;
 use space::{Space, SpaceDirs};
 
 /// One terminal shown in one window. The ID belongs to the view and not to the terminal, so closing
@@ -276,6 +278,12 @@ fn account_connections(
 }
 
 #[tauri::command(async)]
+fn agent_models(window: WebviewWindow, views: State<'_, Views>) -> Result<Models, String> {
+    let (own, _) = prepared_dirs(&window, &views)?;
+    Ok(models::models(&own))
+}
+
+#[tauri::command(async)]
 fn start_login(
     window: WebviewWindow,
     views: State<'_, Views>,
@@ -378,6 +386,7 @@ pub fn run() {
             account_status,
             attention::attention,
             account_connections,
+            agent_models,
             start_login,
             send_login_code,
             cancel_login,

@@ -85,9 +85,7 @@ const named = (...names: string[]): Model[] => names.map((name) => ({ name, labe
 const withEfforts = (name: string, label: string, ...efforts: string[]): Model[] =>
   efforts.map((effort) => ({ name: `${name}-${effort}`, label: `${label} · ${effort}` }));
 
-/** The day the lists below were read from the signed-in tools. They differ per account, so any other name can be typed. */
-export const MODELS_READ_ON = "2026년 12월 23일";
-
+/** Shown until the agents have answered, or if they do not. Read from the signed-in tools in December 2026. */
 export const MODELS: Record<AgentName, Model[]> = {
   claude: [
     // These names follow the newest version, so the number is the one of that day.

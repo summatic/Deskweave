@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use deskweave_lib::accounts::{self, Antigravity};
 use deskweave_lib::login::{Agent, LoginEvent, Logins};
+use deskweave_lib::models;
 use deskweave_lib::space::{Space, SpaceDirs};
 
 fn installed(program: &str) -> bool {
@@ -35,6 +36,24 @@ fn signed_out_agents_say_so() {
             .is_some_and(|account| account.is_null()));
         assert_eq!(status.codex.limits, None);
     }
+}
+
+#[test]
+fn the_real_agents_list_their_models() {
+    let home = std::env::temp_dir().join(format!("dw-models-{}", std::process::id()));
+    let [personal, work] = Space::ALL.map(|space| SpaceDirs::new(&home, space));
+    personal.prepare(&work).unwrap();
+    work.prepare(&personal).unwrap();
+    let models = [&personal, &work].map(models::models);
+    std::fs::remove_dir_all(&home).unwrap();
+
+    for list in &models {
+        let has_opus = list.claude.iter().any(|model| model.name == "opus");
+        assert_eq!(has_opus, installed("claude"), "{list:?}");
+    }
+    let [personal, work] = &models;
+    assert_eq!(!personal.codex.is_empty(), installed("codex"));
+    assert!(work.codex.is_empty() && work.agy.is_empty());
 }
 
 /// Neither page may ask for a code, which is how it looks when an agent no longer hands over the
