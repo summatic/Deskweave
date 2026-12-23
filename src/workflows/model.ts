@@ -52,7 +52,8 @@ export interface RunStep {
 }
 
 export interface RunDetail {
-  mission: Mission & { workflow_ver: number; inputs: Record<string, string> };
+  /** `workspace` is the clone that holds the changes of all nodes. */
+  mission: Mission & { workflow_ver: number; inputs: Record<string, string>; workspace: string | null };
   steps: RunStep[];
 }
 
