@@ -159,6 +159,9 @@ impl Guard {
             quote(&self.other_root),
             port = self.other_port
         );
+        // A sandbox may not run setuid programs, and `ps` is one on macOS. Evoroute needs it to tell
+        // whether a process is still the one it started. It only prints, and loads no user code.
+        profile += "(allow process-exec (literal \"/bin/ps\") (with no-sandbox))\n";
         if self.agy_refused {
             profile += "(deny process-exec* (regex #\"/agy$\"))\n";
             for agy in &self.agy {
@@ -225,6 +228,7 @@ mod tests {
              (deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n\
              (deny network-outbound (remote tcp \"localhost:7812\"))\n\
              (deny network-bind (local tcp \"*:7812\"))\n\
+             (allow process-exec (literal \"/bin/ps\") (with no-sandbox))\n\
              (deny process-exec* (regex #\"/agy$\"))\n\
              (deny process-exec* (literal \"/U/a.b/agy-1\"))\n"
         );
