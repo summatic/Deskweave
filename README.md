@@ -108,6 +108,19 @@ scripts/measure-memory.py "위 상태에 Android VM 추가"
 
 토큰은 창마다 따로 macOS 키체인에 저장합니다. 앱을 다시 빌드하면 macOS가 키체인 접근을 한 번 더 물을 수 있습니다.
 
+## Slack 연결 (선택)
+
+Muse, Pickle 같은 외부 봇이 올린 글을 보는 창입니다. 직접 고른 채널을 읽기만 하며, 켜지 않으면 Slack에 접속하지 않습니다. 개인 창과 회사 창은 따로 연결합니다.
+
+1. Slack 창에서 **Slack 앱 만들기**를 누르고 워크스페이스를 고릅니다. 필요한 권한은 [미리 채워져 있습니다](src/slack/manifest.json).
+2. Slack의 **Install App**에서 설치합니다. 워크스페이스에 따라 관리자 승인이 필요합니다.
+3. **OAuth & Permissions**의 Bot User OAuth Token(`xoxb-`)을 Slack 창에 붙여 넣습니다. 토큰은 macOS 키체인에 저장됩니다.
+4. 볼 채널에서 `/invite @Deskweave`를 입력하고, Slack 창의 **채널 관리**에서 고릅니다.
+
+- 글쓰기처럼 읽기에 필요 없는 권한이 있는 토큰은 연결하지 않습니다.
+- 앱을 다른 워크스페이스에 배포(Manage Distribution)하지 마세요. Slack이 읽기를 1분에 한 번, 15개로 제한할 수 있습니다.
+- 보고 있는 채널만 10초마다 새로 읽습니다. 다른 탭에 가려지면 멈춥니다.
+
 ## 정리
 
 터미널은 앱을 꺼도 남습니다. 끝내려면 다음을 실행합니다.
