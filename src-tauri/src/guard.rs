@@ -49,7 +49,13 @@ impl Guard {
         let herdr_dir = herdr_config_dir(home);
         let own_session = herdr_dir.join("sessions").join(own.space.session());
         let other_session = herdr_dir.join("sessions").join(other.space.session());
-        for dir in [&own.root, &own_session, &other_session, &other.root] {
+        for dir in [
+            &own.root,
+            &own_session,
+            &other_session,
+            &other.root,
+            &other.sync,
+        ] {
             fs::create_dir_all(dir)?;
         }
         let profiles = home.join("Deskweave").join("profiles");
@@ -61,11 +67,24 @@ impl Guard {
             home,
             writable,
             // The kernel compares real paths, so symlinks have to be resolved first.
-            denied: vec![other.root.canonicalize()?, other_session.canonicalize()?],
+            denied: vec![
+                other.root.canonicalize()?,
+                other.sync.canonicalize()?,
+                other_session.canonicalize()?,
+            ],
             herdr_dir: herdr_dir.canonicalize()?,
             own_session: own_session.canonicalize()?,
             profile_path: profiles.join(format!("{}.sb", own.space.id())),
         })
+    }
+
+    /// Also lets the program write the space's git directory, which its terminals cannot. The profile
+    /// gets a file of its own, so that a terminal starting right now does not pick it up.
+    pub fn for_sync(mut self, own: &SpaceDirs) -> io::Result<Self> {
+        fs::create_dir_all(&own.sync)?;
+        self.writable.push(own.sync.canonicalize()?);
+        self.profile_path = self.profile_path.with_extension("sync.sb");
+        Ok(self)
     }
 
     pub fn command(&self, program: impl AsRef<OsStr>) -> io::Result<Command> {
