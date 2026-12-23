@@ -13,6 +13,7 @@ pub mod layout;
 pub mod lead;
 pub mod links;
 pub mod login;
+pub mod models;
 mod notify;
 pub mod records;
 pub mod runs;
@@ -40,8 +41,8 @@ use accounts::{AccountStatus, Connections};
 use desk::Desks;
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
-use layout::Layout;
 use login::{Agent, LoginEvent, Logins};
+use models::Models;
 use space::{Space, SpaceDirs};
 
 /// One terminal shown in one window. The ID belongs to the view and not to the terminal, so closing
@@ -125,13 +126,13 @@ fn space_info(window: WebviewWindow) -> Result<SpaceInfo, String> {
 }
 
 #[tauri::command]
-fn load_layout(window: WebviewWindow) -> Result<Option<Layout>, String> {
+fn load_layout(window: WebviewWindow) -> Result<Option<serde_json::Value>, String> {
     layout::load(&dirs_of(&window)?.root)
 }
 
 /// Runs on the main thread on purpose: async commands could save an older layout last.
 #[tauri::command]
-fn save_layout(window: WebviewWindow, layout: Layout) -> Result<(), String> {
+fn save_layout(window: WebviewWindow, layout: serde_json::Value) -> Result<(), String> {
     layout::save(&dirs_of(&window)?.root, &layout)
 }
 
@@ -216,8 +217,12 @@ fn close_terminal(
 #[tauri::command(async)]
 fn list_terminals(window: WebviewWindow) -> Result<Vec<RunningTerminal>, String> {
     let herdr = herdr_of(&window)?;
-    herdr
-        .panes()?
+    let panes = match herdr.panes() {
+        // The server starts with the first terminal, so there are none yet.
+        Err(err) if err.contains("server_not_running") => return Ok(Vec::new()),
+        panes => panes?,
+    };
+    panes
         .into_iter()
         .map(|terminal| {
             let program = herdr.running(&terminal)?;
@@ -268,6 +273,12 @@ fn account_connections(
 ) -> Result<Connections, String> {
     let (own, other) = prepared_dirs(&window, &views)?;
     Ok(accounts::connections(&own, &other))
+}
+
+#[tauri::command(async)]
+fn agent_models(window: WebviewWindow, views: State<'_, Views>) -> Result<Models, String> {
+    let (own, _) = prepared_dirs(&window, &views)?;
+    Ok(models::models(&own))
 }
 
 #[tauri::command(async)]
@@ -373,6 +384,7 @@ pub fn run() {
             account_status,
             attention::attention,
             account_connections,
+            agent_models,
             start_login,
             send_login_code,
             cancel_login,

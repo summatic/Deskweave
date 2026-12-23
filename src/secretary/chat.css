@@ -1,0 +1,222 @@
+.chat {
+  grid-area: chat;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.chat > * {
+  width: 100%;
+  max-width: 760px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.chat :is(h1, h2, p) {
+  margin: 0;
+}
+
+.look-now {
+  flex: none;
+  max-height: 40%;
+  padding-block: 12px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.look-now h2 {
+  padding-bottom: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.look-now p {
+  padding: 2px 8px;
+  color: var(--muted);
+}
+
+.look-row {
+  display: flex;
+}
+
+.look-now button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+}
+
+.look-now button:hover {
+  background: var(--raised);
+}
+
+.look-now button > span:not([class]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.look-row > button:first-child {
+  min-width: 0;
+}
+
+.look-row > button:last-child {
+  flex: none;
+  color: var(--muted);
+}
+
+.chat-turns {
+  flex: 1;
+  min-height: 0;
+  /* The scrollbar belongs at the edge of the chat, not of its column. */
+  max-width: none;
+  padding-inline: max(20px, calc(50% - 360px));
+  overflow-y: auto;
+  user-select: text;
+}
+
+.chat-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 100%;
+  text-align: center;
+  color: var(--muted);
+}
+
+.chat-start .icon {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+  stroke-width: 1;
+}
+
+.chat-start h1 {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.chat-day {
+  padding: 14px 0 4px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.turn {
+  padding: 8px 0;
+}
+
+.turn > header {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.turn > header strong {
+  color: var(--text);
+}
+
+.turn time {
+  font-variant-numeric: tabular-nums;
+}
+
+.turn > p {
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.turn[data-from="user"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.turn[data-from="user"] > p:not(.turn-state) {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.turn > .turn-state {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chrome);
+}
+
+.task-card > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-card > div:empty {
+  display: none;
+}
+
+.task-card strong {
+  flex: 1;
+}
+
+.task-error,
+.composer p {
+  color: var(--error);
+}
+
+.composer {
+  flex: none;
+  padding-block: 10px 14px;
+}
+
+.composer > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--chrome);
+}
+
+.composer > div:focus-within {
+  border-color: var(--accent);
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  resize: none;
+  field-sizing: content;
+}
+
+.composer textarea:focus-visible {
+  outline: none;
+}
+
+.composer button {
+  padding: 7px;
+}

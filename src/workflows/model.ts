@@ -1,5 +1,6 @@
 /** Workflows as src-tauri/src/workflows.rs keeps them, and what the screens work out from them. */
 
+import { type State, STATES } from "../states.ts";
 import type { Agent, Attempt, Mission, Mode } from "../panes/agents-model.ts";
 
 export type AgentName = Exclude<Agent, "auto">;
@@ -84,9 +85,7 @@ const named = (...names: string[]): Model[] => names.map((name) => ({ name, labe
 const withEfforts = (name: string, label: string, ...efforts: string[]): Model[] =>
   efforts.map((effort) => ({ name: `${name}-${effort}`, label: `${label} · ${effort}` }));
 
-/** The day the lists below were read from the signed-in tools. They differ per account, so any other name can be typed. */
-export const MODELS_READ_ON = "2026년 12월 23일";
-
+/** Shown until the agents have answered, or if they do not. Read from the signed-in tools in December 2026. */
 export const MODELS: Record<AgentName, Model[]> = {
   claude: [
     // These names follow the newest version, so the number is the one of that day.
@@ -207,37 +206,27 @@ export function addNode(nodes: FlowNode[], after: FlowNode | undefined): FlowNod
 const COLUMN = 210;
 const ROW = 120;
 
-export type Phase = "doing" | "waiting" | "asking" | "done" | "failed";
-
-const PHASES: Record<string, Phase> = {
-  running: "doing",
-  verifying: "doing",
-  routing: "doing",
-  retry_pending: "doing",
-  waiting_input: "asking",
+const PHASES: Record<string, State> = {
+  running: "running",
+  verifying: "running",
+  routing: "running",
+  retry_pending: "running",
+  waiting_input: "feedback",
   succeeded: "done",
   skipped_by_condition: "done",
   failed: "failed",
   upstream_failed: "failed",
 };
 
-export const PHASE_NAMES: Record<Phase, string> = {
-  doing: "하는 중",
-  waiting: "대기 중",
-  asking: "내 답 기다림",
-  done: "완료",
-  failed: "멈춤",
-};
-
 /** A step that never started because the run was stopped is not waiting for anything any more. */
-export function phaseOf(step: Pick<RunStep, "status">, mission: Pick<Mission, "finished_at">): Phase {
+export function phaseOf(step: Pick<RunStep, "status">, mission: Pick<Mission, "finished_at">): State {
   return PHASES[step.status] ?? (mission.finished_at === null ? "waiting" : "failed");
 }
 
-export function countPhases(detail: RunDetail): [Phase, number][] {
+export function countPhases(detail: RunDetail): [State, number][] {
   const phases = detail.steps.map((step) => phaseOf(step, detail.mission));
-  return (Object.keys(PHASE_NAMES) as Phase[])
-    .map((phase): [Phase, number] => [phase, phases.filter((other) => other === phase).length])
+  return (STATES)
+    .map((phase): [State, number] => [phase, phases.filter((other) => other === phase).length])
     .filter(([, count]) => count > 0);
 }
 

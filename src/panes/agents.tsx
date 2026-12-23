@@ -17,11 +17,13 @@ import {
   fetchCommand,
   type MissionDetail,
   type MissionSummary,
+  missionState,
   missionStatus,
   type Mode,
 } from "./agents-model.ts";
 import { withoutScheduleTag } from "./schedules-model.ts";
 import { ModelSelect } from "../workflows/ModelSelect.tsx";
+import "../state.css";
 import "./agents.css";
 
 interface Params {
@@ -146,7 +148,7 @@ function BlockedAgent({ agent, notify, onChecked }: { agent: string; notify: Pro
 
 function StatusBadge({ mission }: { mission: MissionSummary | MissionDetail["mission"] }) {
   return (
-    <span className="agents-status" data-status={mission.status}>
+    <span className="state" data-state={missionState(mission.status)}>
       {missionStatus(mission)}
     </span>
   );
@@ -328,4 +330,4 @@ function AgentsHost(props: Props) {
   );
 }
 
-export default definePane<Params>({ title: "에이전트 작업", area: "main", component: AgentsHost });
+export default definePane<Params>({ title: "에이전트 작업", component: AgentsHost });

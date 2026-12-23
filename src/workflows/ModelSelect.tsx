@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { type AgentName, MODELS } from "./model.ts";
+import type { AgentName } from "./model.ts";
+import { useModels } from "./models-store.ts";
 
 /** No model has this name. */
 const TYPED = "*";
@@ -15,7 +16,8 @@ interface ModelSelectProps {
 /** One of the agent's known models, its default, or a typed name. Give it the agent as its key. */
 export function ModelSelect({ label, agent, model, onChange }: ModelSelectProps) {
   const [typing, setTyping] = useState(false);
-  const typed = typing || (model !== "" && !MODELS[agent].some(({ name }) => name === model));
+  const models = useModels()[agent];
+  const typed = typing || (model !== "" && !models.some(({ name }) => name === model));
   return (
     <>
       <select
@@ -28,7 +30,7 @@ export function ModelSelect({ label, agent, model, onChange }: ModelSelectProps)
         }}
       >
         <option value="">기본 모델</option>
-        {MODELS[agent].map(({ name, label }) => (
+        {models.map(({ name, label }) => (
           <option key={name} value={name}>
             {label}
           </option>

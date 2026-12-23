@@ -1,19 +1,33 @@
 import { type Agent, agentsOf, isHigh, whenText } from "./accounts.ts";
+import type { SpaceInfo } from "./pane.ts";
 import { Popover } from "./popover.tsx";
+import type { Secretary } from "./secretary/model.ts";
+import { StateMark } from "./state.tsx";
 import type { Accounts } from "./use-accounts.ts";
 import "./status-bar.css";
 
 interface StatusBarProps {
+  space: SpaceInfo;
+  secretary: Secretary;
+  /** How many things wait for the user's decision. */
+  waiting: number;
   accounts: Accounts;
+  onFeedback(): void;
   onOpenSettings(): void;
 }
 
-/** Which accounts this window's agents use, and how much of their plans is used up. */
-export function StatusBar({ accounts, onOpenSettings }: StatusBarProps) {
+/** Which window this is, what waits, which accounts its agents use and how much of their plans is used up. */
+export function StatusBar({ space, secretary, waiting, accounts, onFeedback, onOpenSettings }: StatusBarProps) {
   const { status, error, checking, checkedAt, check } = accounts;
   const warnings = status?.warnings ?? [];
   return (
     <footer className="status-bar">
+      <span className="status-space">{space.title} 창</span>
+      {waiting > 0 && (
+        <button className="state" data-state="feedback" onClick={onFeedback}>
+          <StateMark state="feedback" /> 피드백 대기 {waiting}
+        </button>
+      )}
       {status &&
         agentsOf(status).map((agent) => (
           <AgentStatus key={agent.id} agent={agent} onOpenSettings={onOpenSettings} />
@@ -24,6 +38,7 @@ export function StatusBar({ accounts, onOpenSettings }: StatusBarProps) {
         </Popover>
       )}
       <span className="spacer" />
+      {secretary.model && <span>비서 {secretary.model}</span>}
       {error && <span className="high">{error}</span>}
       <button onClick={check} disabled={checking} title="계정과 사용량을 다시 확인합니다">
         {checking ? "확인하는 중…" : checkedAt ? `${whenText(checkedAt)} 확인` : "다시 확인"}

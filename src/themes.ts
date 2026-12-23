@@ -196,6 +196,45 @@ export const THEMES: Theme[] = [
   },
 ];
 
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** What CSS's color-mix does in sRGB. */
+function mix(a: string, b: string, share: number): string {
+  const channels = [1, 3, 5].map((at) => {
+    const [x, y] = [a, b].map((hex) => Number.parseInt(hex.slice(at, at + 2), 16));
+    return Math.round(x * share + y * (1 - share)).toString(16).padStart(2, "0");
+  });
+  return `#${channels.join("")}`;
+}
+
+/**
+ * The colours of the states, from the theme's terminal green, yellow and cyan. Those are not made for
+ * small text, so each moves towards the text colour until it can be read everywhere.
+ */
+export function stateColors({ colors, ansi }: Theme): Record<"running" | "feedback" | "done", string> {
+  const palette = ansi.split(" ");
+  const readable = (color: string) => {
+    for (let share = 1; share > 0; share -= 0.05) {
+      const ink = mix(color, colors.text, share);
+      const least = Math.min(contrast(ink, colors.bg), contrast(ink, colors.chrome));
+      if (least >= 4.5 && contrast(ink, colors.raised) >= 3.5) return ink;
+    }
+    return colors.text;
+  };
+  return { running: readable(palette[6]), feedback: readable(palette[3]), done: readable(palette[2]) };
+}
+
 const DEFAULTS = { dark: "ink", light: "cotton" };
 
 /** The theme for a saved choice. Anything unknown, such as "system", follows the system. */
