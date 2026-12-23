@@ -103,7 +103,7 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
           ))}
         </>
       )}
-      {notes > 0 && <p className="feedback-meta">결과에 단 코멘트 {notes}개가 함께 전달됩니다.</p>}
+      {notes > 0 && <p className="feedback-meta">결과에 단 코멘트 {notes}개는 수정 지시나 답과 함께 전달됩니다.</p>}
       <textarea
         aria-label="피드백"
         placeholder={feedback ? "직접 답하거나 고칠 점을 적어 주세요" : "고칠 점이나 덧붙일 말"}

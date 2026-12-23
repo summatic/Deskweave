@@ -16,7 +16,7 @@ type Step = { kind: "same" | "removed" | "added"; text: string };
 /** Two texts without any common part would need a table of this many cells. Beyond it, all counts as changed. */
 const MOST_CELLS = 4_000_000;
 /** How much of two lines has to be the same for one to be a new wording of the other. */
-const ALIKE = 0.4;
+const ALIKE = 0.3;
 
 /** The shortest way from `before` to `after`, removed ones first. */
 function steps(before: string[], after: string[]): Step[] {
@@ -64,7 +64,8 @@ function middle(old: string[], next: string[]): Step[] {
   return result;
 }
 
-const words = (line: string) => line.match(/[\p{L}\p{N}]+|\s+|./gu) ?? [];
+// Numbers apart from letters, because Korean writes units and endings right after them.
+const words = (line: string) => line.match(/\p{N}+|\p{L}+|\s+|./gu) ?? [];
 
 /** The parts of both lines, or null if they have too little in common. */
 function reworded(before: string, after: string): { removed: Part[]; added: Part[] } | null {

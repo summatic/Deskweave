@@ -146,11 +146,15 @@
   color: var(--removed-ink);
 }
 
+.result aside section > * + button.primary {
+  margin-top: 6px;
+}
+
 .result aside form {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-top: 8px;
+  margin: 8px 0;
 }
 
 .result aside form > div {
@@ -180,7 +184,6 @@
 }
 
 .result aside button.primary {
-  margin-top: 4px;
   border-color: transparent !important;
   background: var(--accent);
   color: var(--bg);

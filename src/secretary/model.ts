@@ -55,6 +55,8 @@ export interface Task {
   run: string | null;
   /** Null while a node of the run asks. That question is answered like any other of a run. */
   result: TaskResult | null;
+  /** How many results its passes came to, also while the next one is made. */
+  versions: number;
   created: number;
   updated: number;
 }

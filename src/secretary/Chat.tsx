@@ -134,8 +134,10 @@ function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatPr
                 워크플로우 보기
               </button>
             )}
-            {task.result && (
-              <button onClick={() => onOpen("task-result", { task: task.id })}>결과 보기</button>
+            {task.versions > 0 && (
+              <button onClick={() => onOpen("task-result", { task: task.id })}>
+                {task.result ? "결과 보기" : "이전 결과 보기"}
+              </button>
             )}
             {task.result?.applied && task.folder && (
               <button onClick={() => onOpen("changes", { folder: task.folder })}>적용한 변경 보기</button>

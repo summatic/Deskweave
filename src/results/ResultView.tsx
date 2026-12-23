@@ -248,8 +248,10 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
             ))}
           </ul>
           {!open && notes.length === 0 && <p className="result-muted">이 버전에 단 코멘트가 없습니다.</p>}
-          {open && !picked && !compared && (
-            <p className="result-muted">글에서 부분을 끌어서 고르면 코멘트를 달 수 있습니다.</p>
+          {open && !picked && (
+            <p className="result-muted">
+              {compared ? "비교를 끄면 코멘트를 달 수 있습니다." : "글에서 부분을 끌어서 고르면 코멘트를 달 수 있습니다."}
+            </p>
           )}
           {open && picked && (
             <form

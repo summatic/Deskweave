@@ -200,6 +200,8 @@ pub struct TaskView {
     pub workflows: Vec<String>,
     pub run: Option<String>,
     pub result: Option<ResultView>,
+    /// How many passes came to a result. See `task_versions`.
+    pub versions: usize,
     pub created: u64,
     pub updated: u64,
 }
@@ -284,6 +286,7 @@ impl Task {
                 changes: self.work(self.passes.len()).is_some(),
                 applied: pass.applied,
             }),
+            versions: self.passes.iter().filter(|it| it.report.is_some()).count(),
             created: self.created,
             updated: self.updated,
         }

@@ -22,6 +22,12 @@ test("a lead's result is listed once, under its title, among the other files", (
   );
 });
 
+test("the last version stays listed while the next one is made", () => {
+  const files = [file("결과 보고 t4a3070 v1.md", 1), file("결과 보고 t4a3070 v2.md", 2)];
+  const rows = artifactRows([{ ...task, result: null }], files);
+  assert.deepEqual(rows.map(({ path, task }) => [path, task]), [["결과 보고 t4a3070 v2.md", task.id]]);
+});
+
 test("documents are found by name, folder or task, however the Mac wrote the name", () => {
   const rows = brainRows([file("회의/첫 회의.md".normalize("NFD"), 1), file("계획.md", 2)]);
   assert.deepEqual(rows.map(({ title }) => title), ["계획.md", "첫 회의.md"]);

@@ -15,9 +15,16 @@ const show = (before: string, after: string) =>
 test("a reworded line shows only the words that differ", () => {
   assert.deepEqual(show("# 제목\n\n값은 3만 원입니다.\n\n끝", "# 제목\n\n값은 5만 원입니다.\n\n끝"), [
     "=2",
-    "-값은 [3만] 원입니다.",
-    "+값은 [5만] 원입니다.",
+    "-값은 [3]만 원입니다.",
+    "+값은 [5]만 원입니다.",
     "=2",
+  ]);
+});
+
+test("a Korean sentence with another ending is still the same sentence", () => {
+  assert.deepEqual(show("요금은 월 900원입니다.", "요금은 월 900원이고 첫 달은 무료입니다."), [
+    "-요금은 월 900[원입니다].",
+    "+요금은 월 900[원이고 첫 달은 무료입니다].",
   ]);
 });
 
