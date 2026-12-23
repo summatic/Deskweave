@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod github;
 pub mod guard;
 pub mod herdr;
 pub mod links;
@@ -113,7 +114,10 @@ pub fn run() {
             send_terminal,
             read_history,
             account_status,
-            links::open_link
+            links::open_link,
+            github::github_inbox,
+            github::github_connect,
+            github::github_disconnect
         ])
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
