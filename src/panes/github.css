@@ -53,7 +53,7 @@
 
 .github-item:hover,
 .github-item:focus-visible {
-  background: #232b37;
+  background: var(--raised);
 }
 
 .github-title {
@@ -64,12 +64,12 @@
 }
 
 .github-muted {
-  color: #8b95a5;
+  color: var(--muted);
 }
 
 .github-error {
   padding: 6px 8px;
-  background: #4a2630;
+  color: var(--error);
 }
 
 .github-token input {
