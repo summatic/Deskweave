@@ -32,20 +32,23 @@ CREATE TABLE tasks (
   error TEXT
 ) STRICT;
 
--- One pass of the lead over a task. Everything here is filled in once.
+-- One pass of the lead over a task. What can still change is in `progress`, by name.
 CREATE TABLE passes (
   task TEXT NOT NULL REFERENCES tasks(id),
   number INTEGER NOT NULL,
-  plan TEXT CHECK (json_valid(plan)),
-  workflow TEXT UNIQUE,
-  run TEXT,
-  workspace TEXT,
-  -- With the whole text of the artifact, because agents can change the file.
-  report TEXT CHECK (json_valid(report)),
-  artifact TEXT,
-  remark TEXT CHECK (json_valid(remark)),
-  cancelled INTEGER NOT NULL DEFAULT 0 CHECK (cancelled IN (0, 1)),
+  progress TEXT NOT NULL CHECK (json_valid(progress)),
   PRIMARY KEY (task, number)
+) STRICT;
+
+-- What a pass came to, such as its plan, report and the user's remark. Written once. The report has
+-- the whole text of the artifact, because agents can change the file.
+CREATE TABLE outcomes (
+  task TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  value TEXT NOT NULL CHECK (json_valid(value)),
+  PRIMARY KEY (task, number, name),
+  FOREIGN KEY (task, number) REFERENCES passes(task, number)
 ) STRICT;
 
 CREATE TABLE events (
@@ -70,17 +73,12 @@ CREATE TRIGGER tasks_keep BEFORE UPDATE OF seq, id, "order", created ON tasks
 BEGIN SELECT RAISE(ABORT, 'a task keeps its order'); END;
 CREATE TRIGGER tasks_stay BEFORE DELETE ON tasks
 BEGIN SELECT RAISE(ABORT, 'tasks are only added'); END;
-CREATE TRIGGER passes_keep BEFORE UPDATE ON passes
-WHEN old.task IS NOT new.task OR old.number IS NOT new.number
-  OR (old.plan IS NOT NULL AND old.plan IS NOT new.plan)
-  OR (old.workflow IS NOT NULL AND old.workflow IS NOT new.workflow)
-  OR (old.run IS NOT NULL AND old.run IS NOT new.run)
-  OR (old.workspace IS NOT NULL AND old.workspace IS NOT new.workspace)
-  OR (old.report IS NOT NULL AND old.report IS NOT new.report)
-  OR (old.artifact IS NOT NULL AND old.artifact IS NOT new.artifact)
-  OR (old.remark IS NOT NULL AND old.remark IS NOT new.remark)
-  OR old.cancelled > new.cancelled
-BEGIN SELECT RAISE(ABORT, 'a pass is filled in once'); END;
+CREATE TRIGGER passes_keep BEFORE UPDATE OF task, number ON passes
+BEGIN SELECT RAISE(ABORT, 'a pass keeps its place'); END;
+CREATE TRIGGER outcomes_keep BEFORE UPDATE ON outcomes
+BEGIN SELECT RAISE(ABORT, 'outcomes are only added'); END;
+CREATE TRIGGER outcomes_stay BEFORE DELETE ON outcomes
+BEGIN SELECT RAISE(ABORT, 'outcomes are only added'); END;
 CREATE TRIGGER passes_stay BEFORE DELETE ON passes
 BEGIN SELECT RAISE(ABORT, 'passes are only added'); END;
 CREATE TRIGGER events_keep BEFORE UPDATE ON events

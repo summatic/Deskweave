@@ -107,6 +107,7 @@ pub struct Remark {
 
 /// One pass of the lead over a task: a plan, its run and the result.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)] // For passes recorded before a field was added.
 pub struct Pass {
     pub plan: Option<Plan>,
     /// The workflow made from the plan. Each pass has its own, so its run can be found again.

@@ -114,6 +114,11 @@ fn a_task_and_its_history_survive_a_restart() {
     work.passes[0].workflow = Some("t1r1".into());
     work.passes[0].run = Some("m_1".into());
     store.save_task(&work).unwrap();
+    // The commit that the work starts from may be found again, and is not an outcome.
+    for base in ["aaa", "bbb"] {
+        work.passes[0].base = Some(base.into());
+        store.save_task(&work).unwrap();
+    }
     work.state = TaskState::Feedback;
     work.stage = None;
     work.passes[0].report = Some(report("본문"));
@@ -150,9 +155,11 @@ fn a_task_and_its_history_survive_a_restart() {
             "pass.begun",
             "turn.answered",
             "pass.plan",
-            "pass.workflow",
             "pass.run",
+            "pass.workflow",
             "task.state",
+            "pass.base",
+            "pass.base",
             "pass.report",
             "task.state",
             "pass.remark",
@@ -166,11 +173,11 @@ fn a_task_and_its_history_survive_a_restart() {
             task: Some("t1"),
             ..Span::default()
         }),
-        12
+        14
     );
     assert_eq!(
         page(Span {
-            after: events[13].seq,
+            after: events[15].seq,
             ..Span::default()
         }),
         2
@@ -187,7 +194,7 @@ fn a_task_and_its_history_survive_a_restart() {
             since: Some(events[0].at),
             ..Span::default()
         }),
-        16
+        18
     );
 }
 
@@ -240,8 +247,9 @@ fn what_was_written_stays_and_a_correction_names_it() {
         "DELETE FROM turns",
         r#"UPDATE tasks SET "order" = '{}'"#,
         "DELETE FROM tasks",
-        "UPDATE passes SET report = '{}'",
-        "UPDATE passes SET report = NULL",
+        "UPDATE outcomes SET value = '{}'",
+        "DELETE FROM outcomes",
+        "UPDATE passes SET number = 9",
         "DELETE FROM passes",
     ] {
         assert!(direct.execute(change, []).is_err(), "{change}");

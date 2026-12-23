@@ -15,7 +15,7 @@ use rusqlite::types::Type;
 use rusqlite::{params, Connection, OptionalExtension, Params, Row, Transaction};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::desk::{From as Speaker, Pass, Records, Task, Turn, TurnState};
 use crate::space::SpaceDirs;
@@ -23,6 +23,10 @@ use crate::space::SpaceDirs;
 /// Each entry takes the database one version up. Entries are only added, at the end.
 const MIGRATIONS: &[&str] = &[include_str!("records.sql")];
 const MAX_EVENTS: usize = 500;
+/// The fields of a `Pass` that are written once. The others can change, and each change is an event.
+const OUTCOMES: &[&str] = &[
+    "plan", "workflow", "run", "commit", "report", "remark", "applied",
+];
 
 pub struct Store(Mutex<Connection>);
 
@@ -198,10 +202,7 @@ impl Records for Store {
                 return refuse(CHANGED);
             }
             for (index, pass) in task_.passes.iter().enumerate() {
-                match known.passes.get(index) {
-                    Some(known) => fill_pass(db, id, index, known, pass)?,
-                    None => add_pass(db, id, index, pass)?,
-                }
+                save_pass(db, id, index, known.passes.get(index), pass)?;
             }
             db.execute(
                 "UPDATE tasks SET updated = ?2, state = ?3, stage = ?4, error = ?5 WHERE id = ?1",
@@ -387,108 +388,93 @@ fn add_task(db: &Transaction, task: &Task) -> Result<(), Failure> {
     let body = json!({"title": task.order.title});
     event(db, "task.begun", None, Some(&task.id), &body)?;
     for (index, pass) in task.passes.iter().enumerate() {
-        add_pass(db, &task.id, index, pass)?;
+        save_pass(db, &task.id, index, None, pass)?;
     }
     Ok(())
 }
 
 fn passes(db: &Transaction, task: &str) -> Result<Vec<Pass>, Failure> {
-    all(
+    let mut passes: Vec<Map<String, Value>> = all(
         db,
-        "SELECT plan, workflow, run, workspace, report, artifact, remark, cancelled FROM passes
-         WHERE task = ?1 ORDER BY number",
+        "SELECT progress FROM passes WHERE task = ?1 ORDER BY number",
+        [task],
+        |row| from_json(row, 0),
+    )?;
+    let outcomes = all(
+        db,
+        "SELECT number, name, value FROM outcomes WHERE task = ?1",
         [task],
         |row| {
-            Ok(Pass {
-                plan: from_json_if_any(row, 0)?,
-                workflow: row.get(1)?,
-                run: row.get(2)?,
-                workspace: row.get(3)?,
-                report: from_json_if_any(row, 4)?,
-                artifact: row.get(5)?,
-                remark: from_json_if_any(row, 6)?,
-                cancelled: row.get(7)?,
-            })
+            let value: Value = from_json(row, 2)?;
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, value))
         },
-    )
-}
-
-fn add_pass(db: &Transaction, task: &str, index: usize, pass: &Pass) -> Result<(), Failure> {
-    let number = index as i64 + 1;
-    db.execute(
-        "INSERT INTO passes (task, number) VALUES (?1, ?2)",
-        params![task, number],
     )?;
-    let body = json!({"pass": number});
-    event(db, "pass.begun", None, Some(task), &body)?;
-    fill_pass(db, task, index, &Pass::default(), pass)
+    for (number, name, value) in outcomes {
+        passes[number as usize - 1].insert(name, value);
+    }
+    passes
+        .into_iter()
+        .map(|fields| serde_json::from_value(Value::Object(fields)))
+        .collect::<Result<_, _>>()
+        .map_err(|err| Failure::Refused(format!("기록을 읽지 못했습니다: {err}")))
 }
 
-/// Saves what is new in `pass`, each with an event. The long texts are in the row and not in the
-/// event as well.
-fn fill_pass(
+/// Saves what is new in a pass, with an event for each field.
+fn save_pass(
     db: &Transaction,
     task: &str,
     index: usize,
-    known: &Pass,
+    known: Option<&Pass>,
     pass: &Pass,
 ) -> Result<(), Failure> {
     let number = index as i64 + 1;
-    let fill = |column: &str, value: &str, body: Value| {
+    if known.is_none() {
         db.execute(
-            &format!("UPDATE passes SET {column} = ?3 WHERE task = ?1 AND number = ?2"),
-            params![task, number, value],
-        )?;
-        let mut body = body;
-        body["pass"] = json!(number);
-        event(db, &format!("pass.{column}"), None, Some(task), &body)
-    };
-    if let Some(plan) = new(&known.plan, &pass.plan)? {
-        let nodes: Vec<_> = plan.nodes.iter().map(|node| &node.name).collect();
-        fill("plan", &to_json(plan), json!({"nodes": nodes}))?;
-    }
-    if let Some(workflow) = new(&known.workflow, &pass.workflow)? {
-        fill("workflow", workflow, json!({"workflow": workflow}))?;
-    }
-    if let Some(run) = new(&known.run, &pass.run)? {
-        fill("run", run, json!({"run": run}))?;
-    }
-    if let Some(workspace) = new(&known.workspace, &pass.workspace)? {
-        fill("workspace", workspace, json!({"workspace": workspace}))?;
-    }
-    if let Some(report) = new(&known.report, &pass.report)? {
-        let body = json!({"status": report.status, "conclusion": report.conclusion});
-        fill("report", &to_json(report), body)?;
-    }
-    if let Some(artifact) = new(&known.artifact, &pass.artifact)? {
-        fill("artifact", artifact, json!({"artifact": artifact}))?;
-    }
-    if let Some(remark) = new(&known.remark, &pass.remark)? {
-        fill("remark", &to_json(remark), json!(remark))?;
-    }
-    if known.cancelled && !pass.cancelled {
-        return refuse(CHANGED);
-    }
-    if pass.cancelled && !known.cancelled {
-        db.execute(
-            "UPDATE passes SET cancelled = 1 WHERE task = ?1 AND number = ?2",
+            "INSERT INTO passes (task, number, progress) VALUES (?1, ?2, '{}')",
             params![task, number],
         )?;
         let body = json!({"pass": number});
-        event(db, "pass.cancelled", None, Some(task), &body)?;
+        event(db, "pass.begun", None, Some(task), &body)?;
     }
+    let before = fields(known.unwrap_or(&Pass::default()));
+    let mut progress = Map::new();
+    for (name, value) in fields(pass) {
+        let same = before.get(&name) == Some(&value);
+        let is_outcome = OUTCOMES.contains(&name.as_str());
+        if !same {
+            if is_outcome {
+                if !before[&name].is_null() {
+                    return refuse(CHANGED);
+                }
+                db.execute(
+                    "INSERT INTO outcomes (task, number, name, value) VALUES (?1, ?2, ?3, ?4)",
+                    params![task, number, name, value.to_string()],
+                )?;
+            }
+            // The long texts are in `outcomes` and not here as well.
+            let value = match name.as_str() {
+                "plan" => json!({"nodes": value["nodes"].as_array().map(Vec::len)}),
+                "report" => json!({"status": value["status"], "conclusion": value["conclusion"]}),
+                _ => value.clone(),
+            };
+            let body = json!({"pass": number, "value": value});
+            event(db, &format!("pass.{name}"), None, Some(task), &body)?;
+        }
+        if !is_outcome {
+            progress.insert(name, value);
+        }
+    }
+    db.execute(
+        "UPDATE passes SET progress = ?3 WHERE task = ?1 AND number = ?2",
+        params![task, number, Value::Object(progress).to_string()],
+    )?;
     Ok(())
 }
 
-/// The value to save, if there is one. It is an error if another one is there already.
-fn new<'a, T: PartialEq>(
-    known: &Option<T>,
-    given: &'a Option<T>,
-) -> Result<Option<&'a T>, Failure> {
-    match (known, given) {
-        (None, given) => Ok(given.as_ref()),
-        (Some(known), Some(given)) if known == given => Ok(None),
-        _ => refuse(CHANGED),
+fn fields(pass: &Pass) -> Map<String, Value> {
+    match json!(pass) {
+        Value::Object(fields) => fields,
+        other => unreachable!("a pass is an object: {other}"),
     }
 }
 
@@ -531,13 +517,6 @@ fn from_json<T: DeserializeOwned>(row: &Row, index: usize) -> rusqlite::Result<T
     let text: String = row.get(index)?;
     serde_json::from_str(&text)
         .map_err(|err| rusqlite::Error::FromSqlConversionFailure(index, Type::Text, err.into()))
-}
-
-fn from_json_if_any<T: DeserializeOwned>(row: &Row, index: usize) -> rusqlite::Result<Option<T>> {
-    match row.get_ref(index)?.data_type() {
-        Type::Null => Ok(None),
-        _ => from_json(row, index).map(Some),
-    }
 }
 
 /// The name of an enum's value, as in the JSON that the page gets.
