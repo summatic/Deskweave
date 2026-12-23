@@ -15,7 +15,7 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 6px 10px;
-  border-bottom: 1px solid #2a3240;
+  border-bottom: 1px solid var(--line);
 }
 
 .slack nav button[aria-pressed="true"] {
@@ -63,7 +63,7 @@
   max-height: 50%;
   overflow-y: auto;
   padding: 6px 12px;
-  background: #1c222c;
+  background: var(--chrome);
 }
 
 .slack-manage label {
@@ -76,7 +76,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 8px;
-  color: #8b95a5;
+  color: var(--muted);
 }
 
 .slack-manage footer span {
@@ -85,7 +85,7 @@
 
 .slack-error {
   padding: 0 12px;
-  color: #f2a0a0;
+  color: var(--error);
 }
 
 /* Reversed so that it starts at the newest message and stays there as messages arrive. */
@@ -124,14 +124,14 @@
 .slack code {
   padding: 1px 4px;
   border-radius: 3px;
-  background: #2a3240;
+  background: var(--raised);
 }
 
 .slack-link {
   padding: 0;
   border: 0;
   background: none;
-  color: #8fb8f0;
+  color: var(--accent);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -139,7 +139,7 @@
 }
 
 .slack article header .slack-link {
-  color: #8b95a5;
+  color: var(--muted);
 }
 
 .slack-replies {
@@ -149,5 +149,5 @@
 .slack-replies article {
   margin-left: 6px;
   padding: 6px 0 6px 10px;
-  border-left: 2px solid #2a3240;
+  border-left: 2px solid var(--line);
 }
