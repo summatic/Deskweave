@@ -3,6 +3,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { asPaste, trimSelection } from "./copy.ts";
 import { HangulInput } from "./hangul-input.ts";
+import { onThemeChange, terminalTheme } from "./theme.ts";
 import { WheelLines } from "./wheel.ts";
 
 type HerdrEvent =
@@ -38,12 +39,13 @@ export class TerminalView {
     scrollback: 0,
     fontFamily: 'Menlo, "Apple SD Gothic Neo", "Noto Sans Mono CJK KR", monospace',
     fontSize: 13,
-    theme: { background: "#14181f" },
+    ...terminalTheme(),
   });
   private fit = new FitAddon();
   private wheel = new WheelLines();
   private previewElement = document.createElement("div");
   private resizing: ResizeObserver;
+  private stopTheme = onThemeChange(() => Object.assign(this.term.options, terminalTheme()));
   private hangul: HangulInput;
   /** The core's ID for this view while it is connected. */
   private view: number | undefined;
@@ -114,6 +116,7 @@ export class TerminalView {
     this.hangul.flush();
     this.disposed = true;
     this.resizing.disconnect();
+    this.stopTheme();
     this.leave();
     this.term.dispose();
     this.previewElement.remove();

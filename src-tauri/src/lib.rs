@@ -298,13 +298,19 @@ pub fn run() {
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
-                WebviewWindowBuilder::new(app, space.id(), WebviewUrl::default())
+                let window = WebviewWindowBuilder::new(app, space.id(), WebviewUrl::default())
                     .title(format!("Deskweave · {}", space.title()))
                     .inner_size(1200.0, 760.0)
                     // Tauri's own file drop handling would swallow the drags that move panes.
                     .disable_drag_drop_handler()
-                    .position(80.0 + offset, 80.0 + offset)
-                    .build()?;
+                    .position(80.0 + offset, 80.0 + offset);
+                // The page's header takes the place of the title bar and leaves room for its buttons.
+                #[cfg(target_os = "macos")]
+                let window = window
+                    .title_bar_style(tauri::TitleBarStyle::Overlay)
+                    .hidden_title(true)
+                    .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
+                window.build()?;
             }
             Ok(())
         })
