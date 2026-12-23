@@ -29,6 +29,9 @@ jobs:
       - name: Test spaces against the real Herdr
         working-directory: src-tauri
         run: cargo test
+      - name: Check that other programs cannot read the tokens
+        working-directory: src-tauri
+        run: cargo test --test keychain -- --ignored
       - name: Check that agents cannot read the other space
         run: cargo run --quiet --manifest-path src-tauri/Cargo.toml --example in_space -- personal scripts/check-agents.sh
 

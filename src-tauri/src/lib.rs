@@ -1,6 +1,8 @@
 pub mod accounts;
 pub mod guard;
 pub mod herdr;
+pub mod links;
+pub mod secrets;
 pub mod space;
 
 use std::collections::HashMap;
@@ -110,7 +112,8 @@ pub fn run() {
             open_terminal,
             send_terminal,
             read_history,
-            account_status
+            account_status,
+            links::open_link
         ])
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
