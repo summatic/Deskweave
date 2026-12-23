@@ -402,8 +402,7 @@ fn agents_for(space: Space, mode: Mode, agent: Agent) -> Result<Vec<&'static str
         (Agent::Agy, _, Space::Work) => return Err(AGY_IS_PERSONAL.into()),
         (Agent::Agy, ..) => vec!["agy"],
         // Codex is taken to have a personal account only.
-        // Antigravity comes last because headless `agy` may refuse shell commands and still
-        // report success.
+        // Antigravity comes last because headless `agy` ends at its first shell command.
         (Agent::Auto, Mode::Ask, Space::Personal) => vec!["claude", "agy"],
         (Agent::Auto, _, Space::Work) => vec!["claude"],
         (Agent::Auto, Mode::Change, Space::Personal) => vec!["claude", "codex", "agy"],

@@ -123,7 +123,7 @@ scripts/measure-memory.py "위 상태에 Android VM 추가"
 - 한 시간에 6개까지 맡길 수 있습니다. `~/Deskweave/<창>/evoroute/config.json`의 `limits`로 바꿉니다([설명](https://github.com/summatic/Evoroute#운영-설정-파일-evoroute_homeconfigjson)).
 - 창 안의 터미널에서 `evoroute list`를 실행하면 그 창의 작업이 보입니다.
 - Codex는 자체 샌드박스를 끄고 실행하므로 읽기 전용을 보장하지 못합니다. 그래서 수정 작업에만 쓰고, 개인 창에서만 고를 수 있습니다.
-- Antigravity는 Mac에 로그인이 하나뿐이라 회사 창에서도 개인 계정으로 실행됩니다. 그래서 개인 창에서만 고를 수 있습니다. 맡긴 작업에서 셸 명령을 거부할 수 있어 개인 창에서도 마지막 순서입니다.
+- Antigravity는 Mac에 로그인이 하나뿐이라 회사 창에서도 개인 계정으로 실행됩니다. 그래서 개인 창에서만 고를 수 있습니다. 맡긴 작업에서는 셸 명령을 거부하고 실패로 끝나므로 개인 창에서도 마지막 순서입니다.
 
 ### 다른 컴퓨터의 Evoroute 쓰기
 
