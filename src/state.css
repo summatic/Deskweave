@@ -1,0 +1,62 @@
+[data-state="waiting"] {
+  --state: var(--muted);
+}
+
+[data-state="running"] {
+  --state: var(--state-running);
+}
+
+[data-state="feedback"] {
+  --state: var(--state-feedback);
+}
+
+[data-state="done"] {
+  --state: var(--state-done);
+}
+
+[data-state="failed"] {
+  --state: var(--error);
+}
+
+.state {
+  color: var(--state);
+  white-space: nowrap;
+}
+
+.state-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--state);
+  border-radius: 50%;
+}
+
+.state-mark:is([data-state="done"], [data-state="feedback"], [data-state="failed"]) {
+  background: var(--state);
+}
+
+.state-mark[data-state="feedback"] {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+.state-mark[data-state="failed"] {
+  border-radius: 1px;
+}
+
+.state-mark[data-state="running"] {
+  border-right-color: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .state-mark[data-state="running"] {
+    animation: state-turn 1.2s linear infinite;
+  }
+}
+
+@keyframes state-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}

@@ -1,144 +1,135 @@
 import {
   type DockviewApi,
+  DockviewDefaultTab,
   type DockviewGroupPanel,
   DockviewReact,
   type IDockviewHeaderActionsProps,
-  type IDockviewPanel,
+  type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
   type SerializedDockview,
   themeDark,
 } from "dockview-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { PlusIcon, SplitBelowIcon, SplitRightIcon } from "./icons.tsx";
-import { newId, type PaneState, type Profile, shows } from "./layout.ts";
-import type { SpaceInfo } from "./pane.ts";
+import { newId } from "./ids.ts";
+import type { PaneState, Zone } from "./layout.ts";
+import type { CloseQuestion, SpaceInfo } from "./pane.ts";
 import { PANES } from "./registry.ts";
 
-const SIDE = "side";
-const SIDE_WIDTH = 380;
-
-export interface Workbench {
-  open(kind: string, params?: object): void;
-  toggleSide(): void;
-}
-
-interface WorkbenchProps {
+interface Services {
   space: SpaceInfo;
-  profile: Profile;
+  /** False while the zone is folded. Its panes stay, so that terminals can tell that they have new output. */
+  shown: boolean;
   notify(message: string): void;
-  /** Like the workbench's own, but in any profile. */
-  reveal(kind: string, params: object): void;
-  onChange(panes: SerializedDockview): void;
-  onReady(workbench: Workbench): void;
+  open(kind: string, params?: object): void;
+  /** Resolves to whether the pane may be closed. */
+  ask(question: CloseQuestion): Promise<boolean>;
 }
 
-const Services = createContext<Pick<WorkbenchProps, "space" | "notify" | "reveal"> | null>(null);
-
-function isSide(group: DockviewGroupPanel): boolean {
-  return group.api.location.type === "edge";
+interface WorkbenchProps extends Services {
+  zone: Pick<Zone, "panes" | "queue">;
+  /** Whether new terminals can be opened next to the others. */
+  splits: boolean;
+  onChange(panes: SerializedDockview | null): void;
+  onOpened(panes: PaneState[]): void;
+  /** The user closed the last pane. */
+  onEmpty(): void;
 }
 
-function openPane(api: DockviewApi, kind: string, params: object = {}, group?: DockviewGroupPanel) {
-  const pane = PANES.get(kind);
-  if (!pane) throw new Error(`없는 창 종류입니다: ${kind}`);
-  const same = Object.keys(params).length > 0 && api.panels.find((panel) => shows(panel.params as PaneState, kind, params));
-  if (same) {
-    if (isSide(same.group)) same.group.api.expand();
-    same.api.setActive();
-    return;
-  }
-  const main = [api.activeGroup, ...api.groups].find((group) => group && !isSide(group));
-  const target = group?.id ?? (pane.area === "side" ? SIDE : main?.id);
+const Services = createContext<Services | null>(null);
+
+const stateOf = (panel: { params?: object }) => panel.params as PaneState;
+/** Now, and not at the last render. The panel's own `getParameters` holds only its last change. */
+const latest = (api: DockviewApi, id: string) => stateOf(api.getPanel(id)!);
+
+function addPane(api: DockviewApi, { kind, params }: PaneState, group = api.activeGroup ?? api.groups[0]) {
   api.addPanel<PaneState>({
     id: newId(),
     component: "pane",
-    title: pane.title,
+    title: PANES.get(kind)?.title ?? kind,
     params: { kind, params },
-    // Without a position, dockview would use the side group when it is the active one.
-    position: target ? { referenceGroup: target } : { direction: "left" },
+    position: group ? { referenceGroup: group } : undefined,
   });
-  if (target === SIDE) api.getEdgeGroup("right")?.expand();
 }
 
-function addSide(api: DockviewApi) {
-  if (api.getEdgeGroup("right")) return;
-  api.addEdgeGroup("right", { id: SIDE, initialSize: SIDE_WIDTH, minimumSize: 200 });
+/** Whether `pane` is the one to use for what is asked. Terminals are the only kind that a new request always adds. */
+function fits(pane: PaneState, { kind, params }: PaneState): boolean {
+  if (pane.kind !== kind) return false;
+  const key = PANES.get(kind)?.key;
+  const wanted = key && (params as Record<string, unknown>)[key];
+  if (wanted === undefined) return kind !== "terminal";
+  return (pane.params as Record<string, unknown>)[key!] === wanted;
 }
 
-function openDefaults(api: DockviewApi) {
-  addSide(api);
-  const side = [...PANES].filter(([, pane]) => pane.area === "side");
-  for (const [kind] of side) openPane(api, kind);
-  if (side.length === 0) api.getEdgeGroup("right")?.collapse();
-  openPane(api, "terminal");
+function openPane(api: DockviewApi, wanted: PaneState) {
+  const panel = api.panels.find((panel) => fits(stateOf(panel), wanted));
+  if (!panel) return addPane(api, wanted);
+  panel.api.updateParameters({ params: { ...stateOf(panel).params, ...wanted.params } });
+  panel.api.setActive();
 }
 
-function isShown({ api, group }: IDockviewPanel): boolean {
-  return api.isVisible && !(isSide(group) && group.api.isCollapsed());
-}
-
-function PaneHost({ api, containerApi, params: state }: IDockviewPanelProps<PaneState>) {
-  const { space, notify, reveal } = useContext(Services)!;
-  const [params, setParams] = useState(state.params);
-  const [visible, setVisible] = useState(true);
+function PaneHost({ api, containerApi, params: { kind, params } }: IDockviewPanelProps<PaneState>) {
+  const { space, shown, notify, open } = useContext(Services)!;
+  const [visible, setVisible] = useState(api.isVisible);
   const [active, setActive] = useState(api.isActive);
 
   useEffect(() => {
-    const update = () => {
-      const panel = containerApi.getPanel(api.id);
-      if (panel) setVisible(isShown(panel));
-    };
+    const update = () => setVisible(api.isVisible);
     update();
     const listeners = [
       api.onDidVisibilityChange(update),
       api.onDidGroupChange(update),
-      containerApi.getEdgeGroup("right")?.onDidCollapsedChange(update),
       api.onDidActiveChange((event) => setActive(event.isActive)),
     ];
-    return () => listeners.forEach((listener) => listener?.dispose());
-  }, [api, containerApi]);
+    return () => listeners.forEach((listener) => listener.dispose());
+  }, [api]);
 
   // The same functions on every render, so that panes can list them as effect dependencies.
-  const actions = useMemo(() => {
-    let latest = state.params;
-    return {
-      setParams(change: object) {
-        latest = { ...latest, ...change };
-        setParams(latest);
-        api.updateParameters({ params: latest });
-      },
+  const actions = useMemo(
+    () => ({
+      setParams: (change: object) =>
+        api.updateParameters({ params: { ...latest(containerApi, api.id).params, ...change } }),
       setTitle: (title: string) => api.setTitle(title),
-      open: (kind: string, params?: object) => openPane(containerApi, kind, params),
-    };
-  }, [api, containerApi]);
+    }),
+    [api, containerApi],
+  );
 
-  const pane = PANES.get(state.kind);
-  if (!pane) return <p className="empty">이 버전에 없는 창입니다: {state.kind}</p>;
+  const pane = PANES.get(kind);
+  if (!pane) return <p className="empty">이 버전에 없는 창입니다: {kind}</p>;
   return (
     <pane.component
       space={space}
-      visible={visible}
-      active={active}
+      visible={visible && shown}
+      active={active && shown}
       params={params}
       notify={notify}
-      reveal={reveal}
+      open={open}
       {...actions}
     />
   );
 }
 
-function GroupActions({ containerApi, group }: IDockviewHeaderActionsProps) {
-  if (isSide(group)) return null;
+function Tab(props: IDockviewPanelHeaderProps<PaneState>) {
+  const { ask, notify } = useContext(Services)!;
+  const close = async () => {
+    const { kind, params } = latest(props.containerApi, props.api.id);
+    try {
+      const question = await PANES.get(kind)?.beforeClose?.(params);
+      if (!question || (await ask(question))) props.api.close();
+    } catch (error) {
+      notify(String(error));
+    }
+  };
+  return <DockviewDefaultTab {...props} closeActionOverride={close} />;
+}
+
+function TerminalActions({ containerApi, group }: IDockviewHeaderActionsProps) {
+  const terminal = { kind: "terminal", params: {} };
   const split = (direction: "right" | "below") =>
-    openPane(
-      containerApi,
-      "terminal",
-      {},
-      containerApi.addGroup({ referenceGroup: group, direction }),
-    );
+    addPane(containerApi, terminal, containerApi.addGroup({ referenceGroup: group, direction }) as DockviewGroupPanel);
   return (
     <div className="group-actions">
-      <button title="새 터미널 탭" onClick={() => openPane(containerApi, "terminal", {}, group)}>
+      <button title="새 터미널 탭" onClick={() => addPane(containerApi, terminal, group)}>
         <PlusIcon />
       </button>
       <button title="오른쪽에 새 터미널" onClick={() => split("right")}>
@@ -152,58 +143,46 @@ function GroupActions({ containerApi, group }: IDockviewHeaderActionsProps) {
 }
 
 const components = { pane: PaneHost };
-const Empty = () => <p className="empty">위쪽 '창 추가'에서 터미널이나 다른 창을 여세요.</p>;
+const Empty = () => null;
 
-/** The panes of one profile. Mount it with the profile's ID as its key. */
-export function WorkbenchView({ space, profile, notify, reveal, onChange, onReady }: WorkbenchProps) {
+/** The panes of one zone of the window. */
+export function WorkbenchView({ zone, splits, onChange, onOpened, onEmpty, ...services }: WorkbenchProps) {
   const [api, setApi] = useState<DockviewApi>();
+  const { space, shown, notify, open, ask } = services;
 
   // An effect and not dockview's onReady, so that listeners are gone before dockview is taken down.
   useEffect(() => {
     if (!api) return;
     try {
-      if (profile.panes) api.fromJSON(profile.panes);
-      else openDefaults(api);
+      if (zone.panes) api.fromJSON(zone.panes);
     } catch (error) {
-      notify(`저장된 배치를 열지 못해 기본 배치로 엽니다: ${error}`);
+      notify(`저장된 배치를 열지 못했습니다. 실행 중인 터미널은 왼쪽 작업 목록에 있습니다. ${error}`);
       api.clear();
-      openDefaults(api);
     }
-    addSide(api);
-    const save = () => onChange(api.toJSON());
-    save();
     const listeners = [
-      api.onDidLayoutChange(save),
-      api.getEdgeGroup("right")!.onDidCollapsedChange(save),
-      api.onDidMovePanel(({ panel }) => {
-        if (isSide(panel.group)) panel.group.api.expand();
-      }),
-      api.onDidRemovePanel((panel) => {
-        const { kind, params } = panel.params as PaneState;
-        PANES.get(kind)
-          ?.onClose?.(params)
-          .then((message) => message && notify(message))
-          .catch((error) => notify(String(error)));
+      api.onDidLayoutChange(() => onChange(api.panels.length > 0 ? api.toJSON() : null)),
+      api.onDidRemovePanel(() => {
+        if (api.panels.length === 0) onEmpty();
       }),
     ];
-    onReady({
-      open: (kind, params) => openPane(api, kind, params),
-      toggleSide: () => {
-        const side = api.getEdgeGroup("right");
-        if (side?.isCollapsed()) side.expand();
-        else side?.collapse();
-      },
-    });
     return () => listeners.forEach((listener) => listener.dispose());
   }, [api]);
 
+  useEffect(() => {
+    if (!api || zone.queue.length === 0) return;
+    zone.queue.forEach((pane) => openPane(api, pane));
+    onOpened(zone.queue);
+  }, [api, zone.queue]);
+
+  const provided = useMemo(() => ({ space, shown, notify, open, ask }), [space, shown, notify, open, ask]);
   return (
-    <Services value={{ space, notify, reveal }}>
+    <Services value={provided}>
       <DockviewReact
         theme={themeDark}
         components={components}
+        defaultTabComponent={Tab}
         watermarkComponent={Empty}
-        rightHeaderActionsComponent={GroupActions}
+        rightHeaderActionsComponent={splits ? TerminalActions : undefined}
         // WebKit's native drag and drop would also accept files and text from other apps.
         dndStrategy="pointer"
         disableFloatingGroups

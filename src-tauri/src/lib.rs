@@ -40,7 +40,6 @@ use accounts::{AccountStatus, Connections};
 use desk::Desks;
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
-use layout::Layout;
 use login::{Agent, LoginEvent, Logins};
 use space::{Space, SpaceDirs};
 
@@ -125,13 +124,13 @@ fn space_info(window: WebviewWindow) -> Result<SpaceInfo, String> {
 }
 
 #[tauri::command]
-fn load_layout(window: WebviewWindow) -> Result<Option<Layout>, String> {
+fn load_layout(window: WebviewWindow) -> Result<Option<serde_json::Value>, String> {
     layout::load(&dirs_of(&window)?.root)
 }
 
 /// Runs on the main thread on purpose: async commands could save an older layout last.
 #[tauri::command]
-fn save_layout(window: WebviewWindow, layout: Layout) -> Result<(), String> {
+fn save_layout(window: WebviewWindow, layout: serde_json::Value) -> Result<(), String> {
     layout::save(&dirs_of(&window)?.root, &layout)
 }
 
@@ -216,8 +215,12 @@ fn close_terminal(
 #[tauri::command(async)]
 fn list_terminals(window: WebviewWindow) -> Result<Vec<RunningTerminal>, String> {
     let herdr = herdr_of(&window)?;
-    herdr
-        .panes()?
+    let panes = match herdr.panes() {
+        // The server starts with the first terminal, so there are none yet.
+        Err(err) if err.contains("server_not_running") => return Ok(Vec::new()),
+        panes => panes?,
+    };
+    panes
         .into_iter()
         .map(|terminal| {
             let program = herdr.running(&terminal)?;

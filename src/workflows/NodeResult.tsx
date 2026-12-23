@@ -2,7 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { AGENT_NAMES, type AttemptDetail, describeLog, duration, failureName } from "../panes/agents-model.ts";
 import { usePolling } from "../polling.ts";
-import { type FlowNode, phaseOf, PHASE_NAMES, type RunDetail, waitReason } from "./model.ts";
+import { StateName } from "../state.tsx";
+import { type FlowNode, phaseOf, type RunDetail, waitReason } from "./model.ts";
 
 interface NodeResultProps {
   node: FlowNode;
@@ -50,9 +51,7 @@ export function NodeResult({ node, detail, names, visible, onCopied, onShowChang
     <div className="flow-form">
       <h3>{node.name}</h3>
       <p>
-        <span className="flow-phase" data-phase={phase}>
-          {PHASE_NAMES[phase]}
-        </span>{" "}
+        <StateName state={phase} />{" "}
         {duration(step.started_at, step.finished_at, Date.now())}
       </p>
       {reason && <p className="flow-hint">{reason}</p>}
@@ -78,7 +77,7 @@ export function NodeResult({ node, detail, names, visible, onCopied, onShowChang
           바뀐 코드 보기
         </button>
       )}
-      {answer?.text && phase !== "asking" && (
+      {answer?.text && phase !== "feedback" && (
         <>
           <h4>
             결과{" "}
@@ -97,7 +96,7 @@ export function NodeResult({ node, detail, names, visible, onCopied, onShowChang
         </>
       )}
       {log && (
-        <details open={phase === "doing"}>
+        <details open={phase === "running"}>
           <summary>진행 기록</summary>
           <pre>{log}</pre>
         </details>

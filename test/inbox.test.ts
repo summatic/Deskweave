@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { elapsed, type Item, sectionsOf, seenAfter } from "../src/inbox/items.ts";
+import { elapsed, type Item, questionsOf, seenAfter } from "../src/inbox/items.ts";
 
 const item = (id: string, turn: Item["turn"], since: number | null = 1): Item => ({
   id,
@@ -12,21 +12,15 @@ const item = (id: string, turn: Item["turn"], since: number | null = 1): Item =>
   open: { kind: "terminal", params: { terminal: `w1:${id}` } },
 });
 
-test("what waits for the user comes first, the longest wait on top", () => {
+test("the question that waits longest comes first", () => {
   const items = [item("a", "working"), item("b", "answer", 9), item("c", "done"), item("d", "answer", null), item("e", "answer", 5)];
-  const sections = sectionsOf(items, new Set());
-  assert.deepEqual(sections.map(({ turn, items }) => [turn, items.map(({ id }) => id).join("")]), [
-    ["answer", "deb"],
-    ["done", "c"],
-    ["working", "a"],
-  ]);
+  assert.equal(questionsOf(items).map(({ id }) => id).join(""), "deb");
 });
 
-test("finished work disappears once seen, a question does not", () => {
+test("finished work counts as seen once shown, a question does not", () => {
   const items = [item("a", "done"), item("b", "answer")];
   const seen = seenAfter(new Set(), { items, errors: [] }, ["w1:a", "w1:b"]);
   assert.deepEqual([...seen], ["a"]);
-  assert.deepEqual(sectionsOf(items, seen).map(({ turn }) => turn), ["answer"]);
 });
 
 test("seen work is forgotten when it is gone, but not when the list could not be read", () => {

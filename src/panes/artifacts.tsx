@@ -3,7 +3,6 @@ import { definePane } from "../pane.ts";
 
 export default definePane<DocumentParams>({
   title: "Artifacts",
-  area: "side",
   component: (props) => (
     <DocumentPane
       {...props}

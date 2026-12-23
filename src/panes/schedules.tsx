@@ -311,4 +311,4 @@ function ScheduleForm({ space, workflows, draft, setDraft, onCancel, onSave }: F
   );
 }
 
-export default definePane({ title: "예약 실행", area: "main", component: SchedulesPane });
+export default definePane({ title: "예약 실행", component: SchedulesPane });

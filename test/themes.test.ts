@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { terminalColors, THEMES, themeFor } from "../src/themes.ts";
+import { stateColors, terminalColors, THEMES, themeFor } from "../src/themes.ts";
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((at) => {
@@ -24,7 +24,8 @@ function mix(a: string, b: string, share: number): string {
   return `#${channels.join("")}`;
 }
 
-for (const { name, colors, ansi } of THEMES) {
+for (const theme of THEMES) {
+  const { name, colors, ansi } = theme;
   test(`${name} keeps text readable`, () => {
     for (const ground of ["bg", "chrome", "raised"] as const) {
       for (const ink of ["text", "muted", "personal", "work", "error"] as const) {
@@ -33,6 +34,15 @@ for (const { name, colors, ansi } of THEMES) {
         const least = ground === "raised" && ink !== "text" ? 3.5 : 4.5;
         assert.ok(ratio >= least, `${ink} on ${ground}: ${ratio.toFixed(2)}`);
       }
+    }
+  });
+
+  test(`${name} keeps the states readable and apart`, () => {
+    const states = Object.values(stateColors(theme));
+    assert.equal(new Set([...states, colors.error, colors.muted]).size, 5);
+    for (const ink of states) {
+      assert.ok(contrast(ink, colors.bg) >= 4.5 && contrast(ink, colors.chrome) >= 4.5, ink);
+      assert.ok(contrast(ink, colors.raised) >= 3.5, ink);
     }
   });
 

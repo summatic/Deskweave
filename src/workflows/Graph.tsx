@@ -12,10 +12,12 @@ import {
   useViewportStore,
 } from "@xyflow/react";
 import { useEffect, useState } from "react";
-import { canConnect, type FlowNode, type Phase, PHASE_NAMES } from "./model.ts";
+import { canConnect, type FlowNode } from "./model.ts";
+import { StateName } from "../state.tsx";
+import type { State } from "../states.ts";
 import "@xyflow/react/dist/base.css";
 
-type Card = Node<{ name: string; who: string; phase?: Phase }, "card">;
+type Card = Node<{ name: string; who: string; phase?: State }, "card">;
 
 interface GraphProps {
   nodes: FlowNode[];
@@ -23,7 +25,7 @@ interface GraphProps {
   /** Who does the node's work, as shown on it. */
   who(node: FlowNode): string;
   /** Set for a run. */
-  phase?(node: FlowNode): Phase;
+  phase?(node: FlowNode): State;
   onSelect(id: string): void;
   /** Left out for a run, which cannot be edited. */
   edit?: {
@@ -36,11 +38,11 @@ interface GraphProps {
 
 function CardNode({ data, isConnectable }: NodeProps<Card>) {
   return (
-    <div className="flow-node" data-phase={data.phase}>
+    <div className="flow-node" data-state={data.phase}>
       <Handle type="target" position={Position.Top} isConnectable={isConnectable} />
       <strong>{data.name}</strong>
       <span>{data.who}</span>
-      {data.phase && <span className="flow-phase">{PHASE_NAMES[data.phase]}</span>}
+      {data.phase && <StateName state={data.phase} />}
       <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} />
     </div>
   );
@@ -96,7 +98,7 @@ export function Graph({ nodes, selected, who, phase, onSelect, edit }: GraphProp
           source: from,
           target: node.id,
           markerEnd: { type: MarkerType.ArrowClosed, color: "var(--muted)" },
-          animated: phase?.(node) === "doing",
+          animated: phase?.(node) === "running",
         })),
       );
     });
