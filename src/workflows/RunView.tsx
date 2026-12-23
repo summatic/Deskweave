@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useState } from "react";
 import { duration, fetchFrom, type MissionSummary, statusName } from "../panes/agents-model.ts";
+import { useShown } from "../inbox/store.ts";
 import { usePolling } from "../polling.ts";
 import { Graph } from "./Graph.tsx";
 import { countPhases, type FlowNode, phaseOf, PHASE_NAMES, type Question, type RunDetail, type Workflow } from "./model.ts";
@@ -123,6 +124,7 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState("");
   const finished = detail !== null && detail.mission.finished_at !== null;
+  useShown(id, visible);
 
   usePolling(visible && !(finished && graph), id, async (isCurrent) => {
     try {

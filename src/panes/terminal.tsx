@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { inputSettings } from "../input-settings.ts";
-import { useShownTerminal } from "../inbox/store.ts";
+import { useShown } from "../inbox/store.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { TerminalView } from "../terminal.ts";
 
@@ -21,7 +21,7 @@ function TerminalPane({ params, setParams, setTitle, open, visible, active, noti
   const view = useRef<TerminalView>(null);
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState(false);
-  useShownTerminal(params.terminal, visible);
+  useShown(params.terminal, visible);
 
   useEffect(() => {
     setEnded(false);

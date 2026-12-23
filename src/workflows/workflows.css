@@ -245,6 +245,7 @@
 }
 
 .flow-question p {
+  margin: 0;
   white-space: pre-wrap;
 }
 

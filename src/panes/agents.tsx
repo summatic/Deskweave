@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useState } from "react";
 import { definePane, type PaneProps } from "../pane.ts";
+import { useShown } from "../inbox/store.ts";
 import { usePolling } from "../polling.ts";
 import {
   type Agent,
@@ -228,6 +229,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
   const [error, setError] = useState("");
   const [canceling, setCanceling] = useState(false);
   const finished = detail !== null && detail.mission.finished_at !== null;
+  useShown(id, visible);
 
   usePolling(visible && !finished, id, async (isCurrent) => {
     try {
