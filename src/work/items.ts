@@ -3,6 +3,7 @@
 import type { Item } from "../inbox/items.ts";
 import type { PaneState } from "../layout.ts";
 import { missionState, type MissionSummary } from "../panes/agents-model.ts";
+import { withoutScheduleTag } from "../panes/schedules-model.ts";
 import type { Task } from "../secretary/model.ts";
 import type { State } from "../states.ts";
 
@@ -91,7 +92,7 @@ export function workItems({ tasks, workflows, missions, terminals, agents, docum
       .map((mission): WorkItem => ({
         key: `mission:${mission.id}`,
         kind: "agent",
-        title: mission.title || mission.id,
+        title: withoutScheduleTag(mission.title || mission.id),
         state: stateOf(mission),
         detail: "맡긴 작업",
         at: lastChange(mission),
