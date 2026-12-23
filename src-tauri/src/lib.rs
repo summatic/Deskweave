@@ -1,7 +1,10 @@
 pub mod accounts;
+pub mod github;
 pub mod guard;
 pub mod herdr;
 pub mod layout;
+pub mod links;
+pub mod secrets;
 pub mod space;
 
 use std::collections::HashMap;
@@ -229,7 +232,11 @@ pub fn run() {
             close_terminal,
             list_terminals,
             read_history,
-            account_status
+            account_status,
+            links::open_link,
+            github::github_inbox,
+            github::github_connect,
+            github::github_disconnect
         ])
         .setup(|app| {
             for (index, space) in Space::ALL.into_iter().enumerate() {
