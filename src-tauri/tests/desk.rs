@@ -6,13 +6,14 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use deskweave_lib::desk::{Action, Desk, From, Records, Stage, Task, TaskState, Turn, TurnState};
+use deskweave_lib::desk::{Action, Desk, From, Records, TaskState, TurnState};
 use deskweave_lib::evoroute::Evoroute;
 use deskweave_lib::lead::Status;
+use deskweave_lib::records::Store;
 use deskweave_lib::space::{Space, SpaceDirs};
 use deskweave_lib::workflows::Workflows;
 
@@ -65,54 +66,6 @@ const report = (status, feedback) => ({
 if (again) answer(report("done", null));
 answer(report("needs_feedback", { question: "어느 쪽?", options: [{ label: "A", consequence: "a" }], blocks: "마무리" }));
 "###;
-
-#[derive(Default)]
-struct Memory {
-    turns: Mutex<Vec<(String, Turn)>>,
-    tasks: Mutex<Vec<Task>>,
-}
-
-impl Records for Memory {
-    fn turns(&self) -> Result<Vec<Turn>, String> {
-        let turns = self.turns.lock().unwrap();
-        Ok(turns.iter().map(|(_, turn)| turn.clone()).collect())
-    }
-
-    fn say(&self, request: &str, turn: Turn) -> Result<(Turn, bool), String> {
-        let mut turns = self.turns.lock().unwrap();
-        if let Some((_, known)) = turns.iter().find(|(known, _)| known == request) {
-            return Ok((known.clone(), false));
-        }
-        turns.push((request.to_string(), turn.clone()));
-        Ok((turn, true))
-    }
-
-    fn set_turn(&self, id: &str, state: TurnState, error: Option<&str>) -> Result<(), String> {
-        let mut turns = self.turns.lock().unwrap();
-        let (_, turn) = turns.iter_mut().find(|(_, turn)| turn.id == id).unwrap();
-        turn.state = state;
-        turn.error = error.map(str::to_string);
-        Ok(())
-    }
-
-    fn reply(&self, to: &str, reply: &Turn, task: Option<&Task>) -> Result<(), String> {
-        self.set_turn(to, TurnState::Done, None)?;
-        let mut turns = self.turns.lock().unwrap();
-        turns.push((String::new(), reply.clone()));
-        self.tasks.lock().unwrap().extend(task.cloned());
-        Ok(())
-    }
-
-    fn tasks(&self) -> Result<Vec<Task>, String> {
-        Ok(self.tasks.lock().unwrap().clone())
-    }
-
-    fn save_task(&self, task: &Task) -> Result<(), String> {
-        let mut tasks = self.tasks.lock().unwrap();
-        *tasks.iter_mut().find(|known| known.id == task.id).unwrap() = task.clone();
-        Ok(())
-    }
-}
 
 struct Home(PathBuf);
 
@@ -195,7 +148,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "first"]);
 
-    let records = Arc::new(Memory::default());
+    let records = Arc::new(Store::open(&dirs).unwrap());
     let open = || Desk::open(&home.0, Space::Personal, records.clone(), || {}).unwrap();
     let desk = open();
     let settled = || {
@@ -269,12 +222,15 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert!(calls.contains(r#"\"feedback\":\"A로\""#), "{calls}");
 
     // The app closed after the run had ended and before the report. The next start writes it.
-    let mut task = last_task();
-    let run = task.passes[1].run.clone();
-    task.passes[1].report = None;
-    task.state = TaskState::Running;
-    task.stage = Some(Stage::Reporting);
-    records.save_task(&task).unwrap();
+    let run = last_task().passes[1].run.clone();
+    rusqlite::Connection::open(dirs.records.join("records.db"))
+        .unwrap()
+        .execute_batch(
+            "DROP TRIGGER outcomes_stay;
+             DELETE FROM outcomes WHERE number = 2 AND name IN ('commit', 'report');
+             UPDATE tasks SET state = 'running', stage = 'reporting';",
+        )
+        .unwrap();
     let again = open();
     assert_eq!(ended(&again, &id).state, TaskState::Feedback);
     assert_eq!(last_task().passes[1].run, run);
@@ -343,7 +299,13 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     task.id = "t0".into();
     task.passes.truncate(1);
     task.passes[0].run = None;
-    records.tasks.lock().unwrap().push(task);
+    let mut turn = desk.chat().unwrap().turns.pop().unwrap();
+    (turn.id, turn.from, turn.state) = ("c0".into(), From::User, TurnState::Waiting);
+    turn.task = None;
+    records.say("r0", turn.clone()).unwrap();
+    (turn.id, turn.from, turn.state) = ("c00".into(), From::Secretary, TurnState::Done);
+    turn.task = Some("t0".into());
+    records.reply("c0", &turn, Some(&task)).unwrap();
     desk.cancel(&id).unwrap();
     ended(&desk, &id);
     let again = open();

@@ -121,6 +121,8 @@ pub struct SpaceDirs {
     pub sync: PathBuf,
     /// Workflows made in the app. Outside `root`, so agents cannot change what they are told to do.
     pub workflows: PathBuf,
+    /// The database of `records`. Outside `root`, and closed to the agents of both spaces.
+    pub records: PathBuf,
 }
 
 impl SpaceDirs {
@@ -136,6 +138,7 @@ impl SpaceDirs {
             artifacts: root.join("artifacts"),
             sync: home.join("Deskweave").join("sync").join(space.id()),
             workflows: home.join("Deskweave").join("workflows").join(space.id()),
+            records: home.join("Deskweave").join("records").join(space.id()),
             root,
         }
     }

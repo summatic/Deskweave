@@ -14,6 +14,7 @@ pub mod lead;
 pub mod links;
 pub mod login;
 mod notify;
+pub mod records;
 pub mod secretary;
 pub mod secrets;
 pub mod slack;
