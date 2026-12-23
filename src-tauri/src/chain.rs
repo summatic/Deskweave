@@ -431,15 +431,15 @@ impl Workflows {
     /// keeps the graph that it started with.
     pub fn pause(&self, run: &str, paused: bool) -> Result<(), String> {
         let _continuing = CONTINUING.lock().unwrap_or_else(|err| err.into_inner());
-        let mut chain = self.chain_of(run)?;
+        let chain = self.chain_of(run)?;
         let last = chain.last()["id"].as_str().unwrap_or_default().to_string();
         if paused || !is_paused(chain.last()) || !self.can_restart_edited(&chain) {
             return self.engine.hold(&last, paused).map(|_| ());
         }
-        self.engine.cancel(&last)?;
-        chain = self.chain_of(run)?;
+        // The new part first, so that the run never looks cancelled to those who follow it.
         self.save_decisions(&chain)?;
-        self.carry_on(&chain)
+        self.carry_on(&chain)?;
+        self.engine.cancel(&last).map(|_| ())
     }
 
     /// Whether the user changed a node that has not started. A node in the middle of its tries, as

@@ -53,6 +53,7 @@ const again = prompt.includes("# 앞선 1회차");
 const node = (id, mode, prompt, after = []) => ({ id, name: "노드 " + id, prompt, mode, level: "med", after, check: "" });
 if (role.includes("계획을 만듭니다")) {
   if (prompt.includes("물어봐")) answer({ nodes: [node("ask", "ask", "ASK")] });
+  if (prompt.includes("멈췄다가")) answer({ nodes: [node("first", "ask", "$ sleep 3"), node("then", "ask", "$ echo old", ["first"])] });
   if (prompt.includes("느리게")) answer({ nodes: [node("slow", "ask", "$ sleep 60")] });
   if (prompt.includes('"lost_changes":"')) answer({ nodes: [node("edit", "change", "$ grep -q newer a.txt && echo after > a.txt")] });
   if (again) answer({ nodes: [node("look", "ask", "$ cat a.txt")] });
@@ -282,6 +283,25 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert_eq!(ended(&desk, &id).state, TaskState::Feedback);
     desk.remark(&id, Action::Reject, "").unwrap();
     assert_eq!(ended(&desk, &id).state, TaskState::Failed);
+
+    // Edits during a pause lead to a new Evoroute run, and the task follows it.
+    desk.say("r7", "맡겨: 멈췄다가").unwrap();
+    let id = settled().last().unwrap().task.clone().unwrap();
+    let run = until(|| last_task().passes[0].run.clone());
+    let detail = || flows.run_detail(&run).unwrap();
+    until(|| (detail()["steps"][0]["status"] == "running").then_some(()));
+    flows.pause(&run, true).unwrap();
+    until(|| (detail()["mission"]["status"] == "paused").then_some(()));
+    let flow = last_task().passes[0].workflow.clone().unwrap();
+    let mut saved = flows.library().unwrap().workflows.into_iter();
+    let mut flow = saved.find(|other| other.id == flow).unwrap();
+    flow.nodes[1].prompt = "$ echo new".into();
+    assert_eq!(flows.save(&flow).unwrap(), None);
+    flows.pause(&run, false).unwrap();
+    let task = ended(&desk, &id);
+    assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
+    let written = dirs.artifacts.join(task.result.unwrap().artifact.path);
+    assert!(fs::read_to_string(written).unwrap().contains("ran: new"));
 
     // Stopping ends the run and nothing starts by itself. Trying again is a new pass.
     desk.say("r5", "맡겨: 느리게").unwrap();

@@ -887,12 +887,17 @@ impl Desk {
     fn follow(&self, id: &str, stopped: &AtomicBool) -> Result<Value, String> {
         let engine = self.engine()?;
         let run = self.task(id)?.pass().run.clone().unwrap_or_default();
+        // The Evoroute run it stands at. Edits during a pause lead to a new one.
+        let mut part = run.clone();
         self.enter(id, Stage::Running)?;
         let mut reached = Instant::now();
         let mut cancelled: Option<Instant> = None;
         loop {
-            let detail = match engine.mission(&run) {
+            let detail = match self.workflows()?.run_detail(&run) {
                 Ok(detail) => {
+                    if let Some(last) = detail["mission"]["id"].as_str() {
+                        part = last.to_string();
+                    }
                     reached = Instant::now();
                     Some(detail)
                 }
@@ -934,7 +939,9 @@ impl Desk {
                     Ok(())
                 })?;
             }
-            if stopped.load(Ordering::Relaxed) && cancelled.is_none() && engine.cancel(&run).is_ok()
+            if stopped.load(Ordering::Relaxed)
+                && cancelled.is_none()
+                && engine.cancel(&part).is_ok()
             {
                 cancelled = Some(Instant::now());
                 continue;
