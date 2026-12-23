@@ -19,13 +19,22 @@ export interface Zone {
 
 export type ZoneName = "work" | "terminal";
 
+export type SideSection = "feedback" | "artifacts" | "brain";
+
+/** The panel at the right that gathers what waits for the user and the documents. */
+export interface Side {
+  open: boolean;
+  /** Its width in pixels. */
+  size: number;
+  folded: SideSection[];
+}
+
 export interface Layout {
   version: 2;
   /** Workflows, documents and everything else but terminals. */
   work: Zone;
   terminal: Zone;
-  /** Whether the list of what waits for the user is open. */
-  feedback: boolean;
+  side: Side;
 }
 
 export function defaultLayout(): Layout {
@@ -33,7 +42,7 @@ export function defaultLayout(): Layout {
     version: 2,
     work: { open: false, size: 400, panes: null, queue: [] },
     terminal: { open: false, size: 260, panes: null, queue: [] },
-    feedback: false,
+    side: { open: true, size: 320, folded: [] },
   };
 }
 
@@ -50,6 +59,12 @@ export function opened(layout: Layout, kind: string, params: object = {}): Layou
   return { ...layout, [name]: { ...zone, open: true, queue: [...zone.queue, { kind, params }] } };
 }
 
+/** Shows what waits for the user, also if that section was folded. */
+export function showFeedback(layout: Layout): Layout {
+  const folded = layout.side.folded.filter((section) => section !== "feedback");
+  return { ...layout, side: { ...layout.side, open: true, folded } };
+}
+
 interface OldLayout {
   profiles: { panes: SerializedDockview | null }[];
 }
@@ -61,7 +76,10 @@ interface OldLayout {
  */
 export function readLayout(saved: unknown): Layout | null {
   if (typeof saved !== "object" || saved === null) return null;
-  if ((saved as Layout).version === 2) return saved as Layout;
+  if ((saved as Layout).version === 2) {
+    const { version, work, terminal, side = defaultLayout().side } = saved as Layout;
+    return { version, work, terminal, side };
+  }
   const { profiles } = saved as OldLayout;
   if (!Array.isArray(profiles)) return null;
   const layout = defaultLayout();

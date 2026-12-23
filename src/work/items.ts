@@ -70,10 +70,14 @@ const runOf = ({ open }: Item) => String(open.params.run ?? open.params.selected
 const newestFirst = (a: MissionSummary, b: MissionSummary) => b.created_at - a.created_at;
 const lastChange = (mission: MissionSummary) => mission.finished_at ?? mission.started_at ?? mission.created_at;
 
+export function isReportOf(tasks: Task[], path: string): boolean {
+  const task = REPORT.exec(path)?.[1];
+  return task !== undefined && tasks.some(({ id }) => id.slice(0, SHORT_ID) === task);
+}
+
 export function workItems({ tasks, workflows, missions, terminals, agents, documents, listing }: Sources): WorkItem[] {
   const listed = new Map(listing.map((entry) => [entry.item, entry]));
   const ofTask = new Set(tasks.flatMap((task) => task.workflows));
-  const reports = new Set(tasks.map(({ id }) => id.slice(0, SHORT_ID)));
   const sorted = [...missions].sort(newestFirst);
   // While one node asks, others may go on, and Evoroute then calls the whole run running.
   const asking = new Set(agents.filter(({ turn }) => turn === "answer").map(runOf));
@@ -134,7 +138,7 @@ export function workItems({ tasks, workflows, missions, terminals, agents, docum
       };
     }),
     ...documents
-      .filter(({ path }) => !reports.has(REPORT.exec(path)?.[1] ?? ""))
+      .filter(({ path }) => !isReportOf(tasks, path))
       .filter(({ path, modified_ms }) => modified_ms > (listed.get(`document:${path}`)?.hidden ?? 0))
       .sort((a, b) => b.modified_ms - a.modified_ms)
       .slice(0, DOCUMENTS)

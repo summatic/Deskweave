@@ -1,18 +1,29 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { CloseDialog } from "./close-dialog.tsx";
-import { FeedbackPanel } from "./feedback/FeedbackPanel.tsx";
 import { ChevronIcon, CloseIcon, ExpandIcon, Logo, SettingsIcon, SessionIcon, ShrinkIcon } from "./icons.tsx";
 import { questionsOf } from "./inbox/items.ts";
 import { markSeen, startInbox, useInbox } from "./inbox/store.ts";
 import { inputSettings } from "./input-settings.ts";
-import { defaultLayout, type Layout, loadLayout, opened, panesOf, saveLayout, type Zone, type ZoneName } from "./layout.ts";
+import {
+  defaultLayout,
+  type Layout,
+  loadLayout,
+  opened,
+  panesOf,
+  saveLayout,
+  showFeedback,
+  type Side,
+  type Zone,
+  type ZoneName,
+} from "./layout.ts";
 import type { CloseQuestion, SpaceInfo } from "./pane.ts";
 import { Resizer } from "./resizer.tsx";
 import { Chat } from "./secretary/Chat.tsx";
 import { tasksToReview } from "./secretary/model.ts";
 import { startChat, useChat } from "./secretary/store.ts";
 import { Settings } from "./settings.tsx";
+import { SidePanel } from "./side/SidePanel.tsx";
 import { StateMark } from "./state.tsx";
 import { StatusBar } from "./status-bar.tsx";
 import { useUnreadTerminals } from "./terminal-output.ts";
@@ -25,6 +36,7 @@ import { WorkbenchView } from "./workbench.tsx";
 
 const SAVE_DELAY_MS = 200;
 const LEAST_SIZE = 140;
+const LEAST_WIDTH = 260;
 
 export function App() {
   const [space, setSpace] = useState<SpaceInfo>();
@@ -97,7 +109,7 @@ export function App() {
       startInbox(({ open: { kind, params }, turn }) => {
         if (kind !== "task") open(kind, params);
         // The conversation, which is always there, shows what has ended.
-        else if (turn === "answer") change((layout) => ({ ...layout, feedback: true }));
+        else if (turn === "answer") change(showFeedback);
       }),
     [change, open],
   );
@@ -108,7 +120,13 @@ export function App() {
   const questions = questionsOf(inbox.items);
   const reviews = tasksToReview(chat.tasks);
   const waiting = questions.length + reviews.length;
-  const setFeedback = (feedback: boolean) => change((layout) => ({ ...layout, feedback }));
+  const changeSide = ({ size = layout.side.size, ...next }: Partial<Side>) => {
+    const most = Math.round(window.innerWidth * 0.5);
+    change(({ side, ...layout }) => ({
+      ...layout,
+      side: { ...side, ...next, size: Math.min(most, Math.max(LEAST_WIDTH, size)) },
+    }));
+  };
   const resize = (name: ZoneName) => (size: number) => {
     const most = Math.round(window.innerHeight * 0.7);
     changeZone(name, () => ({ size: Math.min(most, Math.max(LEAST_SIZE, size)) }));
@@ -147,8 +165,8 @@ export function App() {
         <button aria-pressed={layout.work.open} onClick={() => changeZone("work", ({ open }) => ({ open: !open }))}>
           작업면
         </button>
-        <button aria-pressed={layout.feedback} onClick={() => setFeedback(!layout.feedback)}>
-          피드백 {waiting > 0 && <span className="count">{waiting}</span>}
+        <button aria-pressed={layout.side.open} title="피드백, Artifacts, Second brain" onClick={() => changeSide({ open: !layout.side.open })}>
+          모아보기 {waiting > 0 && <span className="count">{waiting}</span>}
         </button>
         <button aria-label="환경설정" title="환경설정 (⌘,)" onClick={() => setSettingsOpen(true)}>
           <SettingsIcon />
@@ -183,11 +201,20 @@ export function App() {
             waiting={waiting}
             failed={failedRuns(inbox.items, inbox.seen, work.missions)}
             onOpen={open}
-            onFeedback={() => setFeedback(true)}
+            onFeedback={() => change(showFeedback)}
             notify={setNotice}
           />
-          {layout.feedback && (
-            <FeedbackPanel questions={questions} tasks={reviews} onOpen={open} onClose={() => setFeedback(false)} />
+          {layout.side.open && (
+            <SidePanel
+              side={layout.side}
+              questions={questions}
+              tasks={chat.tasks}
+              reviews={reviews}
+              artifacts={work.documents}
+              brain={work.brain}
+              onChange={changeSide}
+              onOpen={open}
+            />
           )}
           {layout.work.open && (
             <section className="drawer" aria-label="작업면" style={{ height: layout.work.size }}>
@@ -229,7 +256,7 @@ export function App() {
         secretary={chat.secretary}
         waiting={waiting}
         accounts={accounts}
-        onFeedback={() => setFeedback(true)}
+        onFeedback={() => change(showFeedback)}
         onOpenSettings={() => setSettingsOpen(true)}
       />
       {settingsOpen && (

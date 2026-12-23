@@ -1,46 +1,13 @@
 .feedback {
-  grid-area: feedback;
-  width: 320px;
-  box-sizing: border-box;
-  min-height: 0;
-  padding: 0 12px 12px;
-  overflow-y: auto;
-  border-left: 1px solid var(--line);
-  background: var(--chrome);
   user-select: text;
 }
 
-.feedback > header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 0 6px;
-  background: inherit;
-}
-
-.feedback > header button {
-  padding: 4px;
-  border-color: transparent;
-  background: none;
-}
-
-.feedback :is(h2, h3, p, ul) {
+.feedback :is(h3, p, ul) {
   margin: 0;
-}
-
-.feedback h2 {
-  font-size: 13px;
 }
 
 .feedback h3 {
   font-size: 13px;
-}
-
-.feedback .empty {
-  padding: 12px 0;
 }
 
 .feedback article {
@@ -66,6 +33,11 @@
 
 .feedback h3 + .feedback-meta {
   margin-top: -6px;
+}
+
+.feedback ul {
+  padding-left: 18px;
+  list-style: disc;
 }
 
 .feedback pre {
