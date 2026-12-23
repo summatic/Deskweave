@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use deskweave_lib::desk::{Action, Desk, From, Records, Stage, TaskState, TurnState};
+use deskweave_lib::desk::{Action, Desk, From, Records, TaskState, TurnState};
 use deskweave_lib::evoroute::Evoroute;
 use deskweave_lib::lead::Status;
 use deskweave_lib::records::Store;
@@ -221,12 +221,15 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert!(calls.contains(r#"\"feedback\":\"A로\""#), "{calls}");
 
     // The app closed after the run had ended and before the report. The next start writes it.
-    let mut task = last_task();
-    let run = task.passes[1].run.clone();
-    task.passes[1].report = None;
-    task.state = TaskState::Running;
-    task.stage = Some(Stage::Reporting);
-    records.save_task(&task).unwrap();
+    let run = last_task().passes[1].run.clone();
+    rusqlite::Connection::open(dirs.records.join("records.db"))
+        .unwrap()
+        .execute_batch(
+            "DROP TRIGGER outcomes_stay;
+             DELETE FROM outcomes WHERE number = 2 AND name IN ('commit', 'report');
+             UPDATE tasks SET state = 'running', stage = 'reporting';",
+        )
+        .unwrap();
     let again = open();
     assert_eq!(ended(&again, &id).state, TaskState::Feedback);
     assert_eq!(last_task().passes[1].run, run);
