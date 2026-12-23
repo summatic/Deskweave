@@ -11,7 +11,7 @@ use std::{env, fs};
 
 use deskweave_lib::call::Caller;
 use deskweave_lib::lead::{Lead, Outcome};
-use deskweave_lib::secretary::{reply, Said};
+use deskweave_lib::secretary::{reply, Known, Said};
 use deskweave_lib::space::{Space, SpaceDirs};
 use deskweave_lib::workflows::Assistants;
 use serde_json::json;
@@ -48,7 +48,19 @@ fn main() -> Result<(), String> {
             }];
             let projects = [project.clone()];
             let choice = &assistants.secretary;
-            let answer = reply(&caller, &own, choice, &said, &[], &projects, &never)?;
+            let answer = reply(
+                &caller,
+                &own,
+                choice,
+                &Known {
+                    said: &said,
+                    tasks: &[],
+                    projects: &projects,
+                    agents: &[],
+                    sends: &[],
+                },
+                &never,
+            )?;
             println!("\n[{:.1?}] {text}\n{answer:#?}", started.elapsed());
             Ok::<_, String>(answer)
         };

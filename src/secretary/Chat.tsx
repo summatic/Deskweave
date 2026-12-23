@@ -1,8 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { AgentIcon, CloseIcon, SendIcon } from "../icons.tsx";
 import type { Item } from "../inbox/items.ts";
 import { markSeen } from "../inbox/store.ts";
 import { StateMark, StateName } from "../state.tsx";
+import { SEND_NAMES, SEND_STATES, type Send, sendsOfTurn } from "../slack/model.ts";
 import { canCancel, STAGE_NAMES, type Task, type Turn } from "./model.ts";
 import { cancelTask, retryTask, retryTurn, send, useChat } from "./store.ts";
 import "./chat.css";
@@ -22,7 +24,7 @@ const day = new Intl.DateTimeFormat("ko", { month: "long", day: "numeric", weekd
 
 /** The conversation with the secretary. It stays mounted, whatever else is open. */
 export function Chat(props: ChatProps) {
-  const { secretary, turns, tasks } = useChat();
+  const { secretary, turns, tasks, sends } = useChat();
   const end = useRef<HTMLDivElement>(null);
   const last = turns.at(-1);
   useEffect(() => {
@@ -53,7 +55,7 @@ export function Chat(props: ChatProps) {
               {day.format(turn.at) !== (index > 0 && day.format(turns[index - 1].at)) && (
                 <div className="chat-day">{day.format(turn.at)}</div>
               )}
-              <TurnView turn={turn} task={tasks.find(({ id }) => id === turn.task)} {...props} />
+              <TurnView turn={turn} task={tasks.find(({ id }) => id === turn.task)} sends={sendsOfTurn(sends, turn.id)} {...props} />
             </div>
           ))}
           <div ref={end} />
@@ -100,7 +102,7 @@ function LookNow({ waiting, failed, onOpen, onFeedback }: ChatProps) {
   );
 }
 
-function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatProps) {
+function TurnView({ turn, task, sends, ...props }: { turn: Turn; task?: Task; sends: Send[] } & ChatProps) {
   const { onOpen, onFeedback, notify } = props;
   const run = (action: Promise<void>) => void action.catch((error) => notify(String(error)));
   return (
@@ -148,6 +150,24 @@ function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatPr
           </div>
         </div>
       )}
+      {sends.map((send) => (
+        <div key={send.id} className="task-card" data-state={SEND_STATES[send.state]}>
+          <div>
+            <StateMark state={SEND_STATES[send.state]} />
+            <strong>{send.agent_name}에게</strong>
+            <span>
+              {SEND_NAMES[send.state]}
+              {send.automatic && " · 자동"}
+            </span>
+          </div>
+          <p className="send-text">{send.text}</p>
+          {send.reason && send.state !== "dropped" && <p>{send.reason}</p>}
+          <div>
+            {["feedback", "failed", "unknown"].includes(send.state) && <button onClick={onFeedback}>확인하기</button>}
+            {send.link && <button onClick={() => run(invoke("open_link", { url: send.link }))}>Slack에서 보기</button>}
+          </div>
+        </div>
+      ))}
     </article>
   );
 }

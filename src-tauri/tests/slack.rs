@@ -1,11 +1,17 @@
 //! Runs the Slack client against a local stand-in for the Slack API with made-up messages.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use deskweave_lib::slack::{settings_folder, Client, Settings, SlackChannel};
+use deskweave_lib::desk::{From, Records, Turn, TurnState};
+use deskweave_lib::records::{Send, SendState, Span, Step, Store};
+use deskweave_lib::slack::{
+    settings_folder, ChannelAgent, Client, Connection, Decision, Post, Sender, Settings,
+    SlackChannel, Watch,
+};
 use deskweave_lib::space::{Space, SpaceDirs};
 use serde_json::{json, Value};
 
@@ -15,6 +21,8 @@ struct FakeSlack {
     url: String,
     /// Each request line, such as `GET /auth.test`.
     requests: Arc<Mutex<Vec<String>>>,
+    /// The bodies of the messages that were posted.
+    posted: Arc<Mutex<Vec<Value>>>,
 }
 
 impl FakeSlack {
@@ -23,10 +31,13 @@ impl FakeSlack {
         let url = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
         let log = requests.clone();
+        let posted = Arc::new(Mutex::new(Vec::new()));
+        let posts = posted.clone();
         thread::spawn(move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
-                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut lines = reader.by_ref().lines();
                 let request = lines.next().unwrap().unwrap();
                 let headers: Vec<String> = lines
                     .map(|line| line.unwrap())
@@ -34,8 +45,27 @@ impl FakeSlack {
                     .collect();
                 let authorized = headers
                     .iter()
-                    .any(|line| line.eq_ignore_ascii_case("authorization: bearer xoxb-test"));
+                    .map(|line| line.to_ascii_lowercase())
+                    .any(|line| {
+                        line == "authorization: bearer xoxb-test"
+                            || line == "authorization: bearer xoxp-test"
+                    });
+                let length = headers.iter().find_map(|line| {
+                    let (name, value) = line.split_once(": ")?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.parse().unwrap())
+                });
+                let mut body = vec![0; length.unwrap_or(0)];
+                reader.read_exact(&mut body).unwrap();
                 let target = request.trim_end_matches(" HTTP/1.1").to_string();
+                if target.starts_with("POST") {
+                    let body: Value = serde_json::from_slice(&body).unwrap();
+                    let words = body["text"].as_str().unwrap().to_string();
+                    posts.lock().unwrap().push(body);
+                    if words.contains("끊김") {
+                        continue; // Closes the connection without an answer.
+                    }
+                }
                 let (status, body) = if authorized {
                     answer(&target)
                 } else {
@@ -52,7 +82,11 @@ impl FakeSlack {
                 .unwrap();
             }
         });
-        Self { url, requests }
+        Self {
+            url,
+            requests,
+            posted,
+        }
     }
 
     fn connect(&self) -> Client {
@@ -69,7 +103,15 @@ fn answer(target: &str) -> (&'static str, Value) {
     let ok = |body| ("200 OK", body);
     let has = |part: &str| target.contains(part);
     if has("/auth.test") {
-        return ok(json!({"ok": true, "team": "테스트 팀", "url": "https://example.slack.com/"}));
+        return ok(
+            json!({"ok": true, "team": "테스트 팀", "team_id": "T1", "user": "han", "user_id": "USELF", "bot_id": "BSELF", "url": "https://example.slack.com/"}),
+        );
+    }
+    if has("/chat.postMessage") {
+        return ok(json!({"ok": true, "ts": "9.000001"}));
+    }
+    if has("/conversations.members") {
+        return ok(json!({"ok": true, "members": ["U1", "UBOT", "USELF"]}));
     }
     if has("/users.conversations") {
         return ok(if has("cursor=next") {
@@ -107,7 +149,7 @@ fn answer(target: &str) -> (&'static str, Value) {
             {"ts": "4.000000", "user": "U1", "bot_id": "B1", "bot_profile": {"name": "Muse"},
                 "text": "내 이름으로 올린 글"},
             {"ts": "3.000000", "user": "UBOT", "bot_id": "B2", "bot_profile": {"name": "Muse 봇"},
-                "text": "요약", "reply_count": 2, "blocks": [
+                "text": "요약", "reply_count": 2, "reply_users": ["U1", "UBOT"], "latest_reply": "6.000000", "blocks": [
                     {"type": "header", "text": {"type": "plain_text", "text": "보고"}},
                     {"type": "section", "text": {"type": "mrkdwn", "text": "<@U1> 확인"}}]},
             {"ts": "2.000000", "user": "U1", "text": "<@UBOT> &lt;안녕&gt; <@UGONE>",
@@ -215,6 +257,7 @@ fn settings_survive_a_restart_and_name_the_allowed_channels() {
             id: "C1".to_string(),
             name: "muse".to_string(),
         }],
+        ..Settings::default()
     };
     settings.save(&root).unwrap();
     let loaded = Settings::load(&root).unwrap();
@@ -240,4 +283,304 @@ fn settings_of_earlier_versions_move_out_of_the_agents_reach() {
     let kept = std::fs::read_to_string(dirs.settings.join("slack.json")).unwrap();
     assert_eq!(kept, "{}");
     std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn finds_the_bots_of_a_channel_and_when_they_last_wrote() {
+    let mut client = FakeSlack::start(READ_ONLY).connect();
+    let posters = json_of(client.posters("C1").unwrap());
+    // Muse posts under a person's name, so only its app can tell it apart.
+    let expected = json!([{"id": "UBOT", "name": "Muse 봇"}, {"id": "B1", "name": "Muse"}]);
+    assert_eq!(posters, expected);
+
+    let last = client.last_written("C1").unwrap();
+    assert_eq!(last["UBOT"], "6.000000", "an answer in a thread counts");
+    assert_eq!(last["B1"], "4.000000");
+}
+
+const WRITE: &str = "identify,chat:write";
+
+#[test]
+fn a_sending_token_can_do_nothing_else() {
+    let refuse = |scopes, token| {
+        let slack = FakeSlack::start(scopes);
+        Sender::connect_to(&slack.url, token).err().unwrap()
+    };
+    let reads = "identify,chat:write,channels:history";
+    assert!(refuse(reads, "xoxp-test").contains("channels:history"));
+    assert!(refuse("identify", "xoxp-test").contains("chat:write"));
+    assert!(refuse(WRITE, "xoxb-test").contains("xoxp-"));
+}
+
+/// A window with one added agent, whose messages go to a stand-in for Slack.
+struct Window {
+    home: PathBuf,
+    settings: Settings,
+    slack: FakeSlack,
+    store: Arc<Store>,
+    post: Post,
+    broken: Arc<Mutex<Option<String>>>,
+}
+
+impl Window {
+    fn new(name: &str) -> Self {
+        let home = std::env::temp_dir().join(format!("dw-send-{name}-{}", std::process::id()));
+        let dirs = SpaceDirs::new(&home, Space::Personal);
+        let settings = Settings {
+            enabled: true,
+            team: Some("팀".into()),
+            team_id: Some("T1".into()),
+            channels: vec![SlackChannel {
+                id: "C1".into(),
+                name: "agents".into(),
+            }],
+            agents: vec![ChannelAgent {
+                id: "UBOT".into(),
+                name: "Pickle".into(),
+                channel: "C1".into(),
+                automatic: false,
+            }],
+            sender: Some("han".into()),
+        };
+        settings.save(&dirs.settings).unwrap();
+        let slack = FakeSlack::start(WRITE);
+        let store = Arc::new(Store::open(&dirs).unwrap());
+        let broken = Arc::new(Mutex::new(None));
+        let (url, problem) = (slack.url.clone(), broken.clone());
+        let post = Post::new(
+            store.clone(),
+            dirs.settings,
+            move || Sender::connect_to(&url, "xoxp-test"),
+            move |_| problem.lock().unwrap().clone(),
+        )
+        .unwrap();
+        Self {
+            home,
+            settings,
+            slack,
+            store,
+            post,
+            broken,
+        }
+    }
+
+    fn allow(&mut self, automatic: bool) {
+        self.settings.agents[0].automatic = automatic;
+        let folder = SpaceDirs::new(&self.home, Space::Personal).settings;
+        self.settings.save(&folder).unwrap();
+    }
+
+    /// The secretary answers the user with a message to `agent`. Returns it after the app looked.
+    fn written(&self, id: &str, agent: &str, text: &str) -> Send {
+        let turn = |id: &str, from, state| Turn {
+            id: id.into(),
+            from,
+            text: "말".into(),
+            at: 1,
+            state,
+            error: None,
+            task: None,
+        };
+        let (said, answer) = (format!("u{id}"), format!("a{id}"));
+        let user = turn(&said, From::User, TurnState::Waiting);
+        self.store.say(&said, user).unwrap();
+        let send = Send {
+            id: id.into(),
+            author: From::Secretary,
+            turn: Some(answer.clone()),
+            replaces: None,
+            channel: "C1".into(),
+            channel_name: "agents".into(),
+            agent: agent.into(),
+            agent_name: "Pickle".into(),
+            text: text.into(),
+            at: 1,
+            state: SendState::New,
+            automatic: false,
+            reason: None,
+            link: None,
+        };
+        let answer = turn(&answer, From::Secretary, TurnState::Done);
+        self.store.reply(&said, &answer, None, &[send]).unwrap();
+        self.post.look_at_new().unwrap();
+        self.store.send(id).unwrap()
+    }
+
+    fn posted(&self) -> usize {
+        self.slack.posted.lock().unwrap().len()
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.home);
+    }
+}
+
+#[test]
+fn the_secretary_s_message_waits_for_the_user_and_goes_out_once() {
+    let window = Window::new("wait");
+    let send = window.written("s1", "UBOT", "<!channel> A & B");
+    assert_eq!((send.state, window.posted()), (SendState::Feedback, 0));
+
+    let sent = window
+        .post
+        .decide("s1", Decision::Send, &send.text)
+        .unwrap();
+    assert_eq!((sent.state, sent.automatic), (SendState::Sent, false));
+    let link = "https://example.slack.com/archives/C1/p9000001";
+    assert_eq!(sent.link.as_deref(), Some(link));
+    let posted = window.slack.posted.lock().unwrap()[0].clone();
+    assert_eq!(posted["channel"], "C1");
+    // Nobody but the recipient is called.
+    assert_eq!(posted["text"], "<@UBOT> &lt;!channel&gt; A &amp; B");
+
+    for decision in [Decision::Send, Decision::Drop] {
+        assert!(window.post.decide("s1", decision, &send.text).is_err());
+    }
+    assert_eq!(window.posted(), 1);
+
+    let events = window.store.events(&Span::default()).unwrap();
+    let states: Vec<_> = events
+        .iter()
+        .filter(|event| event.kind.starts_with("send."))
+        .map(|event| event.body["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, ["new", "feedback", "sending", "sent"]);
+}
+
+#[test]
+fn changed_words_are_a_new_message_and_the_old_ones_stay() {
+    let window = Window::new("edit");
+    window.written("s1", "UBOT", "처음");
+    let sent = window.post.decide("s1", Decision::Send, "고침").unwrap();
+    assert_eq!((sent.state, sent.author), (SendState::Sent, From::User));
+    assert_eq!(sent.replaces.as_deref(), Some("s1"));
+    let old = window.store.send("s1").unwrap();
+    assert_eq!((old.state, &*old.text), (SendState::Dropped, "처음"));
+
+    window.written("s2", "UBOT", "그만");
+    window.post.decide("s2", Decision::Drop, "").unwrap();
+    assert!(window.post.decide("s2", Decision::Send, "그만").is_err());
+    assert_eq!(window.posted(), 1);
+}
+
+#[test]
+fn a_rule_covers_its_recipient_only_and_until_it_is_taken_back() {
+    let mut window = Window::new("rule");
+    window.allow(true);
+    let send = window.written("s1", "UBOT", "하나");
+    assert_eq!((send.state, send.automatic), (SendState::Sent, true));
+    // Somebody else in the same channel.
+    assert_eq!(
+        window.written("s2", "UOTHER", "둘").state,
+        SendState::Feedback
+    );
+    let secret = window.written("s3", "UBOT", "xoxb-1234567890-abcdefghij");
+    assert_eq!(secret.state, SendState::Feedback);
+    assert!(secret.reason.unwrap().contains("토큰"));
+
+    window.allow(false);
+    assert_eq!(
+        window.written("s4", "UBOT", "넷").state,
+        SendState::Feedback
+    );
+    assert_eq!(window.posted(), 1);
+}
+
+#[test]
+fn after_five_in_a_row_the_user_decides_again() {
+    let mut window = Window::new("row");
+    window.allow(true);
+    for index in 0..5 {
+        let send = window.written(&format!("s{index}"), "UBOT", "글");
+        assert_eq!(send.state, SendState::Sent);
+    }
+    let held = window.written("s5", "UBOT", "글");
+    assert_eq!(held.state, SendState::Feedback);
+    assert!(held.reason.unwrap().contains("5번"));
+    window.post.decide("s5", Decision::Send, "글").unwrap();
+    assert_eq!(window.written("s6", "UBOT", "글").state, SendState::Sent);
+}
+
+#[test]
+fn a_lost_answer_is_not_sent_again_by_itself() {
+    let window = Window::new("lost");
+    let send = window.post.send("r1", "C1", "UBOT", "끊김").unwrap();
+    assert_eq!(send.state, SendState::Unknown);
+    window.post.send("r1", "C1", "UBOT", "끊김").unwrap();
+    window.post.look_at_new().unwrap();
+    assert_eq!(window.posted(), 1);
+
+    let again = window
+        .post
+        .decide(&send.id, Decision::Send, "다시")
+        .unwrap();
+    assert_eq!(again.state, SendState::Sent);
+}
+
+#[test]
+fn what_was_being_sent_when_the_app_closed_is_unknown() {
+    let window = Window::new("closed");
+    window.written("s1", "UBOT", "글");
+    let sending = Step::to(SendState::Sending);
+    let from = [SendState::Feedback];
+    window.store.step_send("s1", &from, &sending).unwrap();
+    let never = || Err::<Sender, _>("부르면 안 됩니다".to_string());
+    Post::new(window.store.clone(), window.home.clone(), never, |_| None).unwrap();
+    assert_eq!(window.store.send("s1").unwrap().state, SendState::Unknown);
+}
+
+#[test]
+fn nothing_is_sent_to_a_lost_channel_or_to_somebody_not_added() {
+    let mut window = Window::new("broken");
+    window.allow(true);
+    *window.broken.lock().unwrap() = Some("이유".into());
+    let error = window.post.send("r1", "C1", "UBOT", "글").unwrap_err();
+    assert!(error.contains("끊겨") && error.contains("이유"), "{error}");
+    assert!(window.store.sends().unwrap().is_empty());
+    assert_eq!(
+        window.written("s1", "UBOT", "글").state,
+        SendState::Feedback
+    );
+    assert!(window.post.decide("s1", Decision::Send, "글").is_err());
+    assert_eq!(window.store.send("s1").unwrap().state, SendState::Feedback);
+
+    *window.broken.lock().unwrap() = None;
+    assert!(window.post.send("r2", "C1", "UOTHER", "글").is_err());
+    assert!(window.post.send("r3", "C2", "UBOT", "글").is_err());
+    assert_eq!(window.posted(), 0);
+}
+
+#[test]
+fn the_watch_tells_a_lost_connection_from_a_lost_channel() {
+    let mut settings = Settings {
+        enabled: true,
+        team: Some("팀".into()),
+        ..Settings::default()
+    };
+    for (channel, id) in [("C1", "B1"), ("BUSY", "UBOT")] {
+        settings.set_agent(ChannelAgent {
+            id: id.into(),
+            name: id.into(),
+            channel: channel.into(),
+            automatic: false,
+        });
+    }
+    let watch = Watch::default();
+    watch.reset(&settings);
+    assert_eq!(watch.status().connection, Connection::Checking);
+    assert!(watch.problem("C1").is_some(), "not looked yet");
+
+    let mut client = FakeSlack::start(READ_ONLY).connect();
+    assert!(watch.look(&settings, Ok(&mut client)));
+    assert_eq!(watch.problem("C1"), None);
+    assert!(watch.problem("BUSY").unwrap().contains("한도"));
+    assert_eq!(watch.status().channels["C1"].last["B1"], "4.000000");
+
+    assert!(!watch.look(&settings, Err("끊김".into())));
+    assert_eq!(watch.status().connection, Connection::Lost);
+    assert_eq!(watch.problem("C1").as_deref(), Some("끊김"));
+    // The times are still true.
+    assert_eq!(watch.status().channels["C1"].last["B1"], "4.000000");
 }

@@ -1,14 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ComponentType, useState } from "react";
-import { AgentIcon, ChannelIcon, DocumentIcon, PlusIcon, SessionIcon, WorkflowIcon } from "../icons.tsx";
+import { AgentIcon, DocumentIcon, PlusIcon, SessionIcon, WorkflowIcon } from "../icons.tsx";
 import { elapsed } from "../inbox/items.ts";
 import { Popover } from "../popover.tsx";
 import { PANES } from "../registry.ts";
 import type { Secretary } from "../secretary/model.ts";
 import { StateMark } from "../state.tsx";
+import { ChannelBots } from "../slack/ChannelBots.tsx";
 import { type State, STATE_NAMES, STATES } from "../states.ts";
 import { filterWork, type WorkItem, type WorkKind } from "./items.ts";
-import type { SlackState, Work } from "./use-work.ts";
+import type { Work } from "./use-work.ts";
 import "./work.css";
 
 const ICONS: Record<WorkKind, ComponentType> = {
@@ -50,11 +51,7 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, notify }
         <span className="work-title">비서</span>
         <span className="work-meta">{secretary.ready ? (secretary.model ?? "준비됨") : "연결 안 됨"}</span>
       </button>
-      <button className="work-row" onClick={() => onOpen("slack")}>
-        <ChannelIcon />
-        <span className="work-title">Slack</span>
-        <span className="work-meta">{describeSlack(work.slack)}</span>
-      </button>
+      <ChannelBots slack={work.slack} onOpen={onOpen} />
 
       <div className="work-head">
         <h2>작업</h2>
@@ -128,9 +125,4 @@ function Row({ item, onOpen }: { item: WorkItem; onOpen(): void }) {
       {item.state && <StateMark state={item.state} />}
     </button>
   );
-}
-
-function describeSlack(slack: SlackState | null): string {
-  if (!slack?.team) return "연결 안 됨";
-  return slack.enabled ? `채널 ${slack.channels.length}개` : "꺼짐";
 }

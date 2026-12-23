@@ -12,6 +12,7 @@ import { Resizer } from "./resizer.tsx";
 import { Chat } from "./secretary/Chat.tsx";
 import { tasksToReview } from "./secretary/model.ts";
 import { startChat, useChat } from "./secretary/store.ts";
+import { sendsToReview } from "./slack/model.ts";
 import { Settings } from "./settings.tsx";
 import { StateMark } from "./state.tsx";
 import { StatusBar } from "./status-bar.tsx";
@@ -92,7 +93,7 @@ export function App() {
   useEffect(
     () =>
       startInbox(({ open: { kind, params }, turn }) => {
-        if (kind !== "task") open(kind, params);
+        if (kind !== "task" && kind !== "send") open(kind, params);
         // The conversation, which is always there, shows what has ended.
         else if (turn === "answer") change((layout) => ({ ...layout, feedback: true }));
       }),
@@ -104,7 +105,8 @@ export function App() {
 
   const questions = questionsOf(inbox.items);
   const reviews = tasksToReview(chat.tasks);
-  const waiting = questions.length + reviews.length;
+  const sends = sendsToReview(chat.sends);
+  const waiting = questions.length + reviews.length + sends.length;
   const setFeedback = (feedback: boolean) => change((layout) => ({ ...layout, feedback }));
   const resize = (name: ZoneName) => (size: number) => {
     const most = Math.round(window.innerHeight * 0.7);
@@ -180,7 +182,7 @@ export function App() {
             notify={setNotice}
           />
           {layout.feedback && (
-            <FeedbackPanel questions={questions} tasks={reviews} onOpen={open} onClose={() => setFeedback(false)} />
+            <FeedbackPanel questions={questions} tasks={reviews} sends={sends} onOpen={open} onClose={() => setFeedback(false)} />
           )}
           {layout.work.open && (
             <section className="drawer" aria-label="작업면" style={{ height: layout.work.size }}>

@@ -1,5 +1,6 @@
 /** What src-tauri/src/desk.rs answers. Times are Unix milliseconds. */
 
+import type { Send } from "../slack/model.ts";
 import type { State } from "../states.ts";
 import type { Choice } from "../workflows/model.ts";
 
@@ -72,6 +73,8 @@ export interface Chat {
   secretary: Secretary;
   turns: Turn[];
   tasks: Task[];
+  /** To agents outside, by the secretary and by the user. */
+  sends: Send[];
 }
 
 export const STAGE_NAMES = { planning: "계획하는 중", running: "작업하는 중", reporting: "결과 정리하는 중" };
