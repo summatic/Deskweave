@@ -36,6 +36,16 @@ open src-tauri/target/release/bundle/macos/Deskweave.app
 
 에이전트가 만든 HTML은 스크립트를 실행할 수 있지만, 앱의 명령, second brain, 인터넷에는 접근하지 못합니다. 그래서 CDN이나 웹 글꼴을 쓰는 HTML은 제대로 보이지 않습니다.
 
+### second brain을 GitHub와 동기화하기 (선택)
+
+기본은 꺼져 있고 창마다 따로 켭니다.
+
+1. GitHub에서 비공개 저장소를 만듭니다. 공개 저장소는 연결하지 않습니다.
+2. [fine-grained 토큰](https://github.com/settings/personal-access-tokens/new)을 만듭니다. 그 저장소 하나만 고르고 **Contents**를 **Read and write**로 둡니다.
+3. Second brain 창의 **GitHub 동기화**에 저장소와 토큰을 넣습니다. 토큰은 macOS 키체인에 저장됩니다.
+
+**지금 동기화**를 누를 때만 동기화합니다. 폴더의 숨김 파일도 올라가므로 제외할 것은 `.gitignore`에 적으세요. 같은 문서가 양쪽에서 바뀌어 합칠 수 없으면 저장소의 내용이 남고, 이 Mac에서 쓴 내용은 저장소의 이전 커밋에 남습니다. 그런 문서는 동기화가 끝난 뒤 이름을 보여 줍니다.
+
 ## Mac에서 확인할 것
 
 ### 1. 한글 입력

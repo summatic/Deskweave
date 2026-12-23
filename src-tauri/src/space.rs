@@ -80,6 +80,8 @@ pub struct SpaceDirs {
     pub codex: PathBuf,
     pub brain: PathBuf,
     pub artifacts: PathBuf,
+    /// The git directory of the second brain's sync. Outside `root`, so agents cannot change it.
+    pub sync: PathBuf,
 }
 
 impl SpaceDirs {
@@ -91,12 +93,14 @@ impl SpaceDirs {
             codex: root.join("accounts").join("codex"),
             brain: root.join("second-brain"),
             artifacts: root.join("artifacts"),
+            sync: home.join("Deskweave").join("sync").join(space.id()),
             root,
         }
     }
 
     /// Creates the folders and the per-agent settings. Existing user settings are kept.
     pub fn prepare(&self, other: &SpaceDirs) -> io::Result<()> {
+        let first_time = !self.brain.exists();
         for dir in [
             &self.claude,
             &self.codex,
@@ -107,10 +111,13 @@ impl SpaceDirs {
             fs::create_dir_all(dir)?;
         }
         restrict_to_owner(&self.root)?;
-        write_if_missing(
-            &self.brain.join("README.md"),
-            &format!("# {} second brain\n", self.space.title()),
-        )?;
+        // Only once: a README deleted later, here or in the synced repository, stays deleted.
+        if first_time {
+            write_if_missing(
+                &self.brain.join("README.md"),
+                &format!("# {} second brain\n", self.space.title()),
+            )?;
+        }
         // The file names each agent reads its user-wide instructions from.
         write_if_missing(&self.claude.join("CLAUDE.md"), AGENT_GUIDE)?;
         write_if_missing(&self.codex.join("AGENTS.md"), AGENT_GUIDE)?;

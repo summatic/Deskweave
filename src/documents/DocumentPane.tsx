@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type MouseEvent, useEffect, useMemo, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import type { PaneProps } from "../pane.ts";
 import "./documents.css";
 import { documentUrl, renderMarkdown, resolveLink, type Source } from "./markdown.ts";
@@ -24,6 +24,8 @@ interface Props extends PaneProps<DocumentParams> {
   order: (a: Entry, b: Entry) => number;
   /** Shown when the folder has no documents. */
   empty: string;
+  /** Shown under the list. */
+  footer?: ReactNode;
 }
 
 const REFRESH_MS = 3000;
@@ -64,7 +66,7 @@ function useListing(source: Source, visible: boolean) {
 }
 
 /** Lists one folder of the window's space and shows the chosen file, rendered or as written. */
-export function DocumentPane({ source, order, empty, visible, params, setParams, notify }: Props) {
+export function DocumentPane({ source, order, empty, footer, visible, params, setParams, notify }: Props) {
   const { listing, error } = useListing(source, visible);
   const [filter, setFilter] = useState("");
   const entries = useMemo(() => [...(listing?.entries ?? [])].sort(order), [listing, order]);
@@ -114,6 +116,7 @@ export function DocumentPane({ source, order, empty, visible, params, setParams,
               </li>
             ))}
           </ul>
+          {footer}
         </nav>
         <section>
           {current ? (

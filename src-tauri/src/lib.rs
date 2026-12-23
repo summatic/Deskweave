@@ -5,6 +5,7 @@ pub mod herdr;
 pub mod links;
 pub mod secrets;
 pub mod space;
+pub mod sync;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -155,6 +156,10 @@ pub fn run() {
             account_status,
             list_documents,
             read_document,
+            sync::sync_status,
+            sync::connect_sync,
+            sync::run_sync,
+            sync::disconnect_sync,
             links::open_link
         ])
         .setup(|app| {

@@ -196,3 +196,24 @@
   padding: 4px 10px;
   border: 1px solid #2a3240;
 }
+
+.documents-sync {
+  border-top: 1px solid #2a3240;
+}
+
+.documents-sync summary {
+  padding: 6px 12px;
+  color: #8b95a5;
+  cursor: pointer;
+}
+
+.documents-sync input {
+  position: static;
+}
+
+.documents-sync button {
+  margin: 6px 0 6px 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #2a3240;
+}
