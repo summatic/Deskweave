@@ -175,66 +175,63 @@ impl Order {
     }
 }
 
-pub fn plan(
-    caller: &Caller,
-    choice: &Choice,
-    order: &Order,
-    rounds: &[Round],
-    folder: &Path,
-    stopped: &AtomicBool,
-) -> Result<Plan, String> {
-    let project = match &order.folder {
-        Some(folder) => folder.as_str(),
-        None => "없음. `ask` 노드만 쓸 수 있습니다.",
-    };
-    let request = Request {
-        choice,
-        role: PLANNER,
-        prompt: format!(
-            "# 프로젝트\n{project}\n\n# 지시\n{}{}\n\n계획을 내세요.",
-            order.text(),
-            history(rounds)
-        ),
-        schema: plan_schema(),
-        folder,
-        timeout: TIMEOUT,
-        stopped,
-    };
-    caller.ask(&request, |plan: &Plan| plan.check(order.folder.is_some()))
+/// One lead at work on one task.
+pub struct Lead<'a> {
+    pub caller: &'a Caller,
+    pub choice: &'a Choice,
+    pub order: &'a Order,
+    pub rounds: &'a [Round],
+    /// What the lead can read.
+    pub folder: &'a Path,
+    pub stopped: &'a AtomicBool,
 }
 
-/// `succeeded` is Evoroute's word on the run. The lead cannot call a failed run done.
-pub fn report(
-    caller: &Caller,
-    choice: &Choice,
-    order: &Order,
-    rounds: &[Round],
-    outcomes: &[Outcome],
-    succeeded: bool,
-    folder: &Path,
-    stopped: &AtomicBool,
-) -> Result<Report, String> {
-    let mut results = String::new();
-    for outcome in outcomes {
-        let mut outcome = outcome.clone();
-        outcome.output = shortened(&outcome.output, MOST_CHARS_PER_NODE);
-        results += &format!("\n{}", json!(outcome));
+impl Lead<'_> {
+    pub fn plan(&self) -> Result<Plan, String> {
+        let project = match &self.order.folder {
+            Some(folder) => folder.as_str(),
+            None => "없음. `ask` 노드만 쓸 수 있습니다.",
+        };
+        let prompt = format!("# 프로젝트\n{project}\n\n{}\n\n계획을 내세요.", self.task());
+        let request = self.request(PLANNER, prompt, plan_schema());
+        self.caller.ask(&request, |plan: &Plan| {
+            plan.check(self.order.folder.is_some())
+        })
     }
-    let request = Request {
-        choice,
-        role: REPORTER,
-        prompt: format!(
-            "# 지시\n{}{}\n\n# 실행 결과\n전체: {}{results}\n\n보고하세요.",
-            order.text(),
-            history(rounds),
+
+    /// `succeeded` is Evoroute's word on the run. The lead cannot call a failed run done.
+    pub fn report(&self, outcomes: &[Outcome], succeeded: bool) -> Result<Report, String> {
+        let mut results = String::new();
+        for outcome in outcomes {
+            let mut outcome = outcome.clone();
+            outcome.output = shortened(&outcome.output, MOST_CHARS_PER_NODE);
+            results += &format!("\n{}", json!(outcome));
+        }
+        let prompt = format!(
+            "{}\n\n# 실행 결과\n전체: {}{results}\n\n보고하세요.",
+            self.task(),
             if succeeded { "성공" } else { "실패" }
-        ),
-        schema: report_schema(),
-        folder,
-        timeout: TIMEOUT,
-        stopped,
-    };
-    caller.ask(&request, |report: &Report| report.check(succeeded))
+        );
+        let request = self.request(REPORTER, prompt, report_schema());
+        self.caller
+            .ask(&request, |report: &Report| report.check(succeeded))
+    }
+
+    fn task(&self) -> String {
+        format!("# 지시\n{}{}", self.order.text(), history(self.rounds))
+    }
+
+    fn request(&self, role: &'static str, prompt: String, schema: Value) -> Request<'_> {
+        Request {
+            choice: self.choice,
+            role,
+            prompt,
+            schema,
+            folder: self.folder,
+            timeout: TIMEOUT,
+            stopped: self.stopped,
+        }
+    }
 }
 
 fn history(rounds: &[Round]) -> String {

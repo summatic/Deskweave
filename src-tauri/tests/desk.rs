@@ -237,7 +237,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let result = task.result.unwrap();
     assert_eq!(result.status, Status::NeedsFeedback);
     assert_eq!(result.verification[0].result, "after\n");
-    let written = dirs.artifacts.join(result.artifact.path.unwrap());
+    let written = dirs.artifacts.join(result.artifact.path);
     assert_eq!(written.parent().unwrap(), dirs.artifacts);
     let written = fs::read_to_string(written).unwrap();
     for part in ["ran: after", "원문 그대로", "- 조심", "하지 않을 것"] {
@@ -265,6 +265,8 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let again = open();
     assert_eq!(ended(&again, &id).state, TaskState::Done);
     assert_eq!(last_task().passes[1].run, run);
+    let view = desk.chat().unwrap().tasks.pop().unwrap();
+    assert_eq!(view.workflows, [format!("{id}r1"), format!("{id}r2")]);
 
     // Stopping ends the run and nothing starts by itself. Trying again is a new pass.
     desk.say("r5", "맡겨: 느리게").unwrap();

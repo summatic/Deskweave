@@ -13,15 +13,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, EventTarget, State, WebviewWindow};
 
 use crate::accounts;
 use crate::call::{readable, Caller};
 use crate::changes::Projects;
 use crate::evoroute::{Evoroute, Status as EngineStatus};
-use crate::lead::{self, Order, Outcome, Plan, Report, Round, Status};
+use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
 use crate::secretary::{self, Said, Underway};
 use crate::space::{Space, SpaceDirs};
-use crate::workflows::{Assistants, Workflows};
+use crate::workflows::{Assistants, Choice, Workflows};
 
 const POLL: Duration = Duration::from_secs(2);
 /// How long Evoroute may be out of reach before a task stops waiting for it.
@@ -160,7 +161,7 @@ pub struct Chat {
 pub struct Secretary {
     pub ready: bool,
     pub model: Option<String>,
-    /// Why it is not ready. Missing while the app is still looking.
+    /// Why it is not ready.
     pub problem: Option<String>,
 }
 
@@ -173,7 +174,10 @@ pub struct TaskView {
     pub state: TaskState,
     pub stage: Option<Stage>,
     pub error: Option<String>,
+    /// Of the current pass.
     pub workflow: Option<String>,
+    /// Of all passes, so that the page can leave them out of the user's own workflows.
+    pub workflows: Vec<String>,
     pub run: Option<String>,
     pub result: Option<ResultView>,
     pub created: u64,
@@ -194,7 +198,7 @@ pub struct ResultView {
 #[derive(Debug, Serialize)]
 pub struct ArtifactView {
     pub title: String,
-    pub path: Option<String>,
+    pub path: String,
 }
 
 impl Task {
@@ -230,13 +234,18 @@ impl Task {
             stage: self.stage,
             error: self.error.clone(),
             workflow: pass.workflow.clone(),
+            workflows: self
+                .passes
+                .iter()
+                .filter_map(|pass| pass.workflow.clone())
+                .collect(),
             run: pass.run.clone(),
             result: pass.report.clone().map(|report| ResultView {
                 status: report.status,
                 conclusion: report.conclusion,
                 artifact: ArtifactView {
                     title: report.artifact.title,
-                    path: pass.artifact.clone(),
+                    path: pass.artifact.clone().unwrap_or_default(),
                 },
                 verification: report.verification,
                 feedback: report.feedback,
@@ -316,7 +325,6 @@ struct Inner {
     looked: Mutex<Looked>,
 }
 
-#[derive(Default)]
 struct Looked {
     secretary: Secretary,
     at: Option<Instant>,
@@ -343,7 +351,15 @@ impl Desk {
             talking: Mutex::default(),
             writing: Mutex::default(),
             working: Mutex::default(),
-            looked: Mutex::default(),
+            looked: Mutex::new(Looked {
+                secretary: Secretary {
+                    ready: false,
+                    model: None,
+                    problem: Some("Claude Code에 로그인되어 있는지 확인하고 있습니다.".into()),
+                },
+                at: None,
+                looking: false,
+            }),
         }));
         for turn in desk.0.records.turns()? {
             if turn.state == TurnState::Waiting {
@@ -613,14 +629,15 @@ impl Desk {
 
         if task.pass().plan.is_none() {
             self.enter(id, Stage::Planning)?;
-            let plan = lead::plan(
-                &self.caller(),
-                &lead,
-                &task.order,
-                &task.history(),
-                &folder,
+            let plan = Lead {
+                caller: &self.caller(),
+                choice: &lead,
+                order: &task.order,
+                rounds: &task.history(),
+                folder: &folder,
                 stopped,
-            )?;
+            }
+            .plan()?;
             self.update(id, |task| {
                 task.pass_mut().plan = Some(plan);
                 Ok(())
@@ -647,16 +664,15 @@ impl Desk {
             self.enter(id, Stage::Reporting)?;
             let outcomes = self.outcomes(&task, &detail)?;
             let changed = detail["mission"]["workspace"].as_str();
-            let report = lead::report(
-                &self.caller(),
-                &lead,
-                &task.order,
-                &task.history(),
-                &outcomes,
-                detail["mission"]["status"] == "succeeded",
-                &changed.map_or(folder, |changed| readable(changed, &dirs)),
+            let report = Lead {
+                caller: &self.caller(),
+                choice: &lead,
+                order: &task.order,
+                rounds: &task.history(),
+                folder: &changed.map_or(folder, |changed| readable(changed, &dirs)),
                 stopped,
-            )?;
+            }
+            .report(&outcomes, detail["mission"]["status"] == "succeeded")?;
             let artifact = write_artifact(&dirs, &task, &report)?;
             self.update(id, |task| {
                 let pass = task.pass_mut();
@@ -680,7 +696,7 @@ impl Desk {
         &self,
         id: &str,
         flows: &Workflows,
-        lead: &crate::workflows::Choice,
+        lead: &Choice,
         folder: &Path,
     ) -> Result<String, String> {
         self.reach_engine()?;
@@ -915,6 +931,107 @@ impl Desk {
     fn workflows(&self) -> Result<Workflows, String> {
         Ok(Workflows::new(self.engine()?))
     }
+}
+
+/// Both windows' desks. Opened once, when the app starts.
+pub struct Desks(HashMap<Space, Desk>);
+
+impl Desks {
+    pub fn open(
+        app: &AppHandle,
+        home: &Path,
+        records: impl Fn(Space) -> Result<Arc<dyn Records>, String>,
+    ) -> Result<Self, String> {
+        let open = |space: Space| {
+            let app = app.clone();
+            let changed = move || {
+                let window = EventTarget::webview_window(space.id());
+                let _ = app.emit_to(window, "chat-changed", ());
+            };
+            Ok((space, Desk::open(home, space, records(space)?, changed)?))
+        };
+        Space::ALL
+            .into_iter()
+            .map(open)
+            .collect::<Result<_, String>>()
+            .map(Self)
+    }
+
+    fn of(&self, window: &WebviewWindow) -> Result<&Desk, String> {
+        Space::from_label(window.label())
+            .and_then(|space| self.0.get(&space))
+            .ok_or_else(|| "알 수 없는 창입니다.".to_string())
+    }
+}
+
+#[tauri::command(async)]
+pub fn chat_open(window: WebviewWindow, desks: State<'_, Desks>) -> Result<Chat, String> {
+    desks.of(&window)?.chat()
+}
+
+#[tauri::command(async)]
+pub fn chat_send(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    request_id: String,
+    text: String,
+) -> Result<Turn, String> {
+    desks.of(&window)?.say(&request_id, &text)
+}
+
+#[tauri::command(async)]
+pub fn chat_retry(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    turn: String,
+) -> Result<(), String> {
+    desks.of(&window)?.say_again(&turn)
+}
+
+#[tauri::command(async)]
+pub fn chat_assistants(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+) -> Result<Assistants, String> {
+    desks.of(&window)?.assistants()
+}
+
+#[tauri::command(async)]
+pub fn chat_save_assistants(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    assistants: Assistants,
+) -> Result<(), String> {
+    desks.of(&window)?.save_assistants(&assistants)
+}
+
+#[tauri::command(async)]
+pub fn task_retry(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    task: String,
+) -> Result<(), String> {
+    desks.of(&window)?.retry(&task)
+}
+
+#[tauri::command(async)]
+pub fn task_cancel(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    task: String,
+) -> Result<(), String> {
+    desks.of(&window)?.cancel(&task)
+}
+
+#[tauri::command(async)]
+pub fn task_feedback(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    task: String,
+    action: Action,
+    comment: String,
+) -> Result<(), String> {
+    desks.of(&window)?.remark(&task, action, &comment)
 }
 
 /// Another thread that panicked leaves nothing half-done in these.
