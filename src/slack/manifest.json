@@ -1,0 +1,19 @@
+{
+  "display_information": {
+    "name": "Deskweave",
+    "description": "Deskweave에서 고른 채널을 읽기만 합니다."
+  },
+  "features": {
+    "bot_user": { "display_name": "Deskweave" }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": ["channels:read", "channels:history", "groups:read", "groups:history", "users:read"]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}
