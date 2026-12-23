@@ -331,7 +331,12 @@ impl Drop for Controller {
 }
 
 /// Apps opened from Finder get a minimal PATH, so the usual install folders are searched too.
-pub(crate) fn find_program(name: &str, home: &Path) -> Option<PathBuf> {
+fn find_program(name: &str, home: &Path) -> Option<PathBuf> {
+    find_programs(name, home).into_iter().next()
+}
+
+/// Every installed copy, in the order a shell would try them.
+pub(crate) fn find_programs(name: &str, home: &Path) -> Vec<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)
         .chain([
@@ -341,5 +346,6 @@ pub(crate) fn find_program(name: &str, home: &Path) -> Option<PathBuf> {
             home.join(".local/share/mise/shims"),
         ])
         .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
+        .filter(|candidate| candidate.is_file())
+        .collect()
 }

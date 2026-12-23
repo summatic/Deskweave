@@ -42,8 +42,8 @@ struct View {
 struct Views {
     next_id: AtomicU32,
     open: Mutex<HashMap<u32, View>>,
-    /// Held while starting a server or creating a terminal, so that panes opening together
-    /// do not start two servers.
+    /// Held while preparing a space, starting a server or creating a terminal, so that panes opening
+    /// together do not start two servers.
     starting: Mutex<()>,
 }
 
@@ -224,8 +224,15 @@ fn read_history(
 }
 
 #[tauri::command(async)]
-fn account_status(window: WebviewWindow) -> Result<AccountStatus, String> {
-    accounts::status(&dirs_of(&window)?)
+fn account_status(window: WebviewWindow, views: State<'_, Views>) -> Result<AccountStatus, String> {
+    let dirs = dirs_of(&window)?;
+    {
+        // A terminal that is opening prepares the same files.
+        let _starting = views.starting.lock().unwrap();
+        dirs.prepare(&SpaceDirs::new(&home_of(&window)?, dirs.space.other()))
+            .map_err(|err| format!("폴더 준비 실패: {err}"))?;
+    }
+    Ok(accounts::status(&dirs))
 }
 
 fn dirs_for(app: &AppHandle, label: &str) -> Result<SpaceDirs, String> {
