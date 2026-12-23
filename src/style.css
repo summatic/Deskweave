@@ -1,4 +1,5 @@
 @import "@xterm/xterm/css/xterm.css";
+@import "dockview-react/dist/styles/dockview.css";
 
 :root {
   color-scheme: dark;
@@ -10,8 +11,16 @@
   --accent: #f2b866;
 }
 
+button,
+input {
+  font: inherit;
+}
+
 body {
   margin: 0;
+}
+
+#app {
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -29,11 +38,11 @@ header {
   white-space: nowrap;
 }
 
-#space {
+.space {
   color: var(--accent);
 }
 
-#root {
+.root {
   overflow: hidden;
   text-overflow: ellipsis;
   color: #8b95a5;
@@ -43,18 +52,193 @@ header {
   flex: 1;
 }
 
-#notice {
+.notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   padding: 6px 12px;
   background: #2a3240;
   white-space: pre-wrap;
   user-select: text;
 }
 
-#terminal {
-  position: relative;
+main {
   flex: 1;
   min-height: 0;
-  margin: 8px;
+  display: flex;
+}
+
+.sidebar {
+  width: 132px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 6px;
+  overflow-y: auto;
+  background: #181d26;
+}
+
+.sidebar button,
+.group-actions button,
+.menu button,
+.notice button {
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.sidebar input {
+  min-width: 0;
+  padding: 4px 8px;
+}
+
+.profile {
+  display: flex;
+  border-radius: 5px;
+}
+
+.profile:hover,
+.profile-add:hover,
+.menu button:hover,
+.group-actions button:hover {
+  background: #2a3240;
+}
+
+.profile.active {
+  background: #2a3240;
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.profile-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 8px;
+}
+
+.profile-remove {
+  opacity: 0;
+}
+
+.profile:hover .profile-remove,
+.profile-remove:focus-visible {
+  opacity: 1;
+}
+
+.sidebar .profile-add {
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: #8b95a5;
+}
+
+.workbench {
+  flex: 1;
+  min-width: 0;
+}
+
+.workbench .dockview-theme-dark {
+  --dv-background-color: #14181f;
+  --dv-group-view-background-color: #14181f;
+  --dv-tabs-and-actions-container-background-color: #1c222c;
+  --dv-activegroup-visiblepanel-tab-background-color: #14181f;
+  --dv-activegroup-hiddenpanel-tab-background-color: #1c222c;
+  --dv-inactivegroup-visiblepanel-tab-background-color: #14181f;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: #1c222c;
+  --dv-separator-border: #2a3240;
+  --dv-tabs-and-actions-container-height: 30px;
+}
+
+.group-actions {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.empty {
+  padding: 12px;
+  color: #8b95a5;
+}
+
+.add-menu {
+  position: relative;
+}
+
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  z-index: 1001;
+  min-width: 200px;
+  margin-top: 4px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #3a4454;
+  border-radius: 6px;
+  background: #1c222c;
+}
+
+.menu button {
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.menu-title {
+  padding: 8px 8px 2px;
+  color: #8b95a5;
+}
+
+.menu-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.terminal {
+  position: relative;
+  height: 100%;
+  background: #14181f;
+}
+
+.terminal-screen {
+  position: absolute;
+  inset: 6px;
+}
+
+.terminal .xterm-viewport {
+  background: none;
+}
+
+.terminal-copy {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  z-index: 6;
+  opacity: 0;
+}
+
+.terminal:hover .terminal-copy,
+.terminal-copy:focus-visible {
+  opacity: 0.85;
+}
+
+.terminal-ended {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgb(20 24 31 / 85%);
 }
 
 .hangul-preview {
