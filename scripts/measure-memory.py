@@ -157,6 +157,9 @@ def main() -> None:
     for group, size in sorted(medians.items(), key=lambda item: -item[1]):
         print(f"  {size / MB:8.0f} MB  {group}")
     print(f"  {sum(medians.values()) / MB:8.0f} MB  합계")
+    if "Android VM" in medians:
+        # Seen on an M1 Pro: 5.1 to 5.7 GB here, while stopping the emulator freed about 3.2 GB.
+        print("  Android VM은 실제보다 크게 나옵니다. 끄기 전후의 Mac 전체 사용량 차이로 확인하세요.")
     print(f"  Mac: {json.dumps(system, ensure_ascii=False)}")
     with open(RESULTS, "a") as results:
         row = {"label": label, "time": int(time.time()), "bytes": medians, "system": system}
