@@ -6,17 +6,15 @@ import { chooseTheme, SYSTEM, useThemeChoice } from "./theme.ts";
 import { type Theme, THEMES } from "./themes.ts";
 
 interface SettingsMenuProps {
-  checking: boolean;
-  onCheckAccounts(): void;
   tracing: boolean;
   onTrace(on: boolean): void;
 }
 
-export function SettingsMenu({ checking, onCheckAccounts, tracing, onTrace }: SettingsMenuProps) {
+export function SettingsMenu({ tracing, onTrace }: SettingsMenuProps) {
   const [hangulFix, setHangulFix] = useState(inputSettings.hangulFix);
   return (
     <Popover label={<SettingsIcon />} title="설정">
-      {(close) => (
+      {() => (
         <div className="settings">
           <ThemePicker />
           <div className="menu-title">입력</div>
@@ -35,16 +33,6 @@ export function SettingsMenu({ checking, onCheckAccounts, tracing, onTrace }: Se
             <input type="checkbox" checked={tracing} onChange={(event) => onTrace(event.target.checked)} />
             입력 기록
           </label>
-          <div className="menu-title">계정</div>
-          <button
-            disabled={checking}
-            onClick={() => {
-              close();
-              onCheckAccounts();
-            }}
-          >
-            계정 확인
-          </button>
         </div>
       )}
     </Popover>
