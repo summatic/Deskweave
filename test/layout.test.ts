@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultLayout, opened, panesOf, type PaneState, readLayout } from "../src/layout.ts";
+import { defaultLayout, opened, panesOf, type PaneState, readLayout, showFeedback } from "../src/layout.ts";
 
 const pane = (kind: string, params: object = {}): PaneState => ({ kind, params });
 const terminal = (id: string) => pane("terminal", { terminal: id });
@@ -27,9 +27,20 @@ test("the terminals of all old profiles move to the terminal zone, which stays f
 });
 
 test("a saved layout comes back as it is, and anything unknown does not", () => {
-  const saved = { ...defaultLayout(), feedback: true };
-  assert.equal(readLayout(saved), saved);
+  const saved = { ...defaultLayout(), side: { open: false, size: 400, folded: ["brain" as const] } };
+  assert.deepEqual(readLayout(saved), saved);
   assert.deepEqual([null, "x", {}].map(readLayout), [null, null, null]);
+});
+
+test("a layout from before the side panel gets it, opened", () => {
+  const { side, ...rest } = defaultLayout();
+  assert.deepEqual(readLayout({ ...rest, feedback: false }), { ...rest, side });
+  assert.equal(side.open, true);
+});
+
+test("what waits for the user is shown even if it was folded away", () => {
+  const layout = { ...defaultLayout(), side: { open: false, size: 320, folded: ["feedback" as const, "brain" as const] } };
+  assert.deepEqual(showFeedback(layout).side, { open: true, size: 320, folded: ["brain"] });
 });
 
 test("opening a pane opens its zone only", () => {

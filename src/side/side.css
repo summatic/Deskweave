@@ -1,0 +1,94 @@
+.side {
+  grid-area: side;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* The conversation keeps room when the window gets small. */
+  max-width: 50vw;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+.side > header {
+  display: flex;
+  gap: 4px;
+  flex: none;
+  padding: 8px 8px 6px 12px;
+}
+
+.side > header input {
+  flex: 1;
+  min-width: 0;
+}
+
+.side > header button {
+  padding: 4px;
+  border-color: transparent;
+  background: none;
+}
+
+.side-sections {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px 12px;
+  overflow-y: auto;
+  container-type: size;
+}
+
+/* Many waiting things must not push the documents out of sight. */
+.side .feedback {
+  max-height: 65cqh;
+  overflow-y: auto;
+}
+
+.side-sections > section + section {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.side h2 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.side h2 button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 0 6px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+}
+
+.side h2 button[aria-expanded="false"] > .icon {
+  transform: rotate(-90deg);
+}
+
+.side ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side .empty {
+  margin: 0;
+  padding: 4px 0 8px;
+}
+
+.side-more {
+  margin: 4px 0 6px;
+  padding: 2px 8px;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.side-more:hover {
+  background: var(--raised);
+}
