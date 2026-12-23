@@ -1,19 +1,16 @@
 @import "@xterm/xterm/css/xterm.css";
 @import "dockview-react/dist/styles/dockview.css";
 
+/* The colours come from src/themes.ts. Panes use these variables and never fixed colours. */
 :root {
-  color-scheme: dark;
-  --accent: #7dd3c0;
-  font: 12px/1.5 -apple-system, "Apple SD Gothic Neo", sans-serif;
+  --accent: var(--personal);
+  /* A running stitch, on whatever is selected. */
+  --stitch: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 11px);
+  font: 13px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
 }
 
 :root[data-space="work"] {
-  --accent: #f2b866;
-}
-
-button,
-input {
-  font: inherit;
+  --accent: var(--work);
 }
 
 body {
@@ -24,18 +21,102 @@ body {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #14181f;
-  color: #d7dce4;
+  background: var(--bg);
+  color: var(--text);
 }
 
-header {
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--raised);
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+form button:not([type="button"]) {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+input:not([type="checkbox"]),
+select,
+textarea {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
+input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+:is(button, input, select, textarea, summary, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+
+.weave {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.titlebar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  border-top: 3px solid var(--accent);
-  background: #1c222c;
+  gap: 8px;
+  height: 40px;
+  box-sizing: border-box;
+  flex: none;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--chrome);
   white-space: nowrap;
+  user-select: none;
+}
+
+/* The header is the window's title bar there. This leaves room for the red, yellow and green buttons. */
+:root[data-platform="mac"] .titlebar {
+  padding-left: 84px;
+}
+
+/* So that the bar can be dragged by them. */
+.titlebar > :is(.weave, .space, .root) {
+  pointer-events: none;
 }
 
 .space {
@@ -45,19 +126,38 @@ header {
 .root {
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #8b95a5;
+  color: var(--muted);
 }
 
 .spacer {
   flex: 1;
+  align-self: stretch;
+}
+
+.titlebar > button,
+.popover > button {
+  border-color: transparent;
+  background: none;
+}
+
+.titlebar button:has(> .icon) {
+  padding: 5px 6px;
+}
+
+.titlebar > button:hover,
+.popover > button:hover,
+.popover > button[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--raised);
 }
 
 .notice {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 6px 12px;
-  background: #2a3240;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
   white-space: pre-wrap;
   user-select: text;
 }
@@ -69,14 +169,16 @@ main {
 }
 
 .sidebar {
-  width: 132px;
+  width: 156px;
   flex: none;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 6px;
+  padding: 8px;
   overflow-y: auto;
-  background: #181d26;
+  border-right: 1px solid var(--line);
+  background: var(--chrome);
 }
 
 .sidebar button,
@@ -85,30 +187,30 @@ main {
 .notice button {
   border: 0;
   background: none;
-  color: inherit;
   text-align: left;
 }
 
 .sidebar input {
   min-width: 0;
-  padding: 4px 8px;
 }
 
 .profile {
   display: flex;
+  align-items: center;
   border-radius: 5px;
+  color: var(--muted);
 }
 
-.profile:hover,
-.profile-add:hover,
-.menu button:hover,
-.group-actions button:hover {
-  background: #2a3240;
+.sidebar .profile-add:hover,
+.menu button:hover:not(:disabled),
+.group-actions button:hover,
+.profile:hover {
+  background: var(--raised);
 }
 
 .profile.active {
-  background: #2a3240;
-  box-shadow: inset 2px 0 var(--accent);
+  background: var(--raised);
+  color: var(--text);
 }
 
 .profile-name {
@@ -117,22 +219,37 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 5px 8px;
+}
+
+.profile.active .profile-name {
+  font-weight: 600;
+}
+
+.profile kbd {
+  padding-right: 10px;
+  font: 11px/1.5 -apple-system, sans-serif;
+  color: var(--muted);
 }
 
 .profile-remove {
-  opacity: 0;
+  display: none;
+  padding: 3px 8px;
 }
 
-.profile:hover .profile-remove,
-.profile-remove:focus-visible {
-  opacity: 1;
+.profile:is(:hover, :focus-within) .profile-remove {
+  display: block;
+}
+
+.profile:is(:hover, :focus-within):has(.profile-remove) kbd {
+  display: none;
 }
 
 .sidebar .profile-add {
-  padding: 5px 8px;
-  border-radius: 5px;
-  color: #8b95a5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 7px;
+  color: var(--muted);
 }
 
 .workbench {
@@ -141,29 +258,66 @@ main {
 }
 
 .workbench .dockview-theme-dark {
-  --dv-background-color: #14181f;
-  --dv-group-view-background-color: #14181f;
-  --dv-tabs-and-actions-container-background-color: #1c222c;
-  --dv-activegroup-visiblepanel-tab-background-color: #14181f;
-  --dv-activegroup-hiddenpanel-tab-background-color: #1c222c;
-  --dv-inactivegroup-visiblepanel-tab-background-color: #14181f;
-  --dv-inactivegroup-hiddenpanel-tab-background-color: #1c222c;
-  --dv-separator-border: #2a3240;
-  --dv-tabs-and-actions-container-height: 30px;
+  color-scheme: inherit;
+  --dv-background-color: var(--bg);
+  --dv-group-view-background-color: var(--bg);
+  --dv-tabs-and-actions-container-background-color: var(--chrome);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--chrome);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--chrome);
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--muted);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted);
+  --dv-tab-divider-color: var(--line);
+  --dv-separator-border: var(--line);
+  --dv-icon-hover-background-color: var(--raised);
+  --dv-tabs-container-scrollbar-color: var(--line);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  --dv-edge-dock-indicator-color: var(--accent);
+  --dv-active-sash-color: var(--accent);
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tabs-and-actions-container-height: 32px;
+}
+
+/* Marks the pane that gets the keys. */
+.workbench .dv-active-group .dv-tabs-container-vertical .dv-active-tab {
+  background-image: repeating-linear-gradient(var(--accent) 0 8px, transparent 8px 11px);
+  background-position: left;
+  background-repeat: no-repeat;
+  background-size: 2px 100%;
+}
+
+.workbench .dv-active-group .dv-tabs-container:not(.dv-tabs-container-vertical) .dv-active-tab {
+  background-image: var(--stitch);
+  background-position: bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 2px;
 }
 
 .group-actions {
   display: flex;
   align-items: center;
   height: 100%;
+  padding-right: 4px;
+}
+
+.group-actions button {
+  padding: 4px;
+  color: var(--muted);
+}
+
+.group-actions button:hover {
+  color: var(--text);
 }
 
 .empty {
   padding: 12px;
-  color: #8b95a5;
+  color: var(--muted);
 }
 
-.add-menu {
+.popover {
   position: relative;
 }
 
@@ -178,23 +332,27 @@ main {
   right: 0;
   z-index: 1001;
   min-width: 200px;
-  margin-top: 4px;
-  padding: 4px;
+  max-height: calc(100vh - 60px);
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
-  border: 1px solid #3a4454;
-  border-radius: 6px;
-  background: #1c222c;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chrome);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
 
 .menu button {
-  padding: 4px 8px;
-  border-radius: 4px;
+  padding: 4px 9px;
 }
 
 .menu-title {
-  padding: 8px 8px 2px;
-  color: #8b95a5;
+  padding: 10px 9px 3px;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .menu-row {
@@ -202,15 +360,59 @@ main {
   justify-content: space-between;
 }
 
+.settings {
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+}
+
+.settings .menu-title:first-child {
+  padding-top: 5px;
+}
+
+.settings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 9px;
+}
+
+.settings button[aria-pressed="true"] {
+  background: var(--raised);
+  font-weight: 600;
+}
+
+.themes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.themes button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+
+.swatch {
+  flex: none;
+  padding: 3px;
+  border: 1px solid;
+  border-radius: 5px;
+}
+
 .terminal {
   position: relative;
   height: 100%;
-  background: #14181f;
+  background: var(--bg);
 }
 
 .terminal-screen {
   position: absolute;
-  inset: 6px;
+  inset: 8px 6px 6px 10px;
 }
 
 .terminal .xterm-viewport {
@@ -219,7 +421,7 @@ main {
 
 .terminal-copy {
   position: absolute;
-  top: 4px;
+  top: 6px;
   right: 8px;
   z-index: 6;
   opacity: 0;
@@ -227,7 +429,7 @@ main {
 
 .terminal:hover .terminal-copy,
 .terminal-copy:focus-visible {
-  opacity: 0.85;
+  opacity: 1;
 }
 
 .terminal-ended {
@@ -238,14 +440,14 @@ main {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: rgb(20 24 31 / 85%);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
 }
 
 .hangul-preview {
   position: absolute;
   z-index: 5;
   pointer-events: none;
-  background: #14181f;
-  color: #ffffff;
+  background: var(--bg);
+  color: var(--text);
   text-decoration: underline;
 }

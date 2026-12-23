@@ -9,6 +9,7 @@ import {
   themeDark,
 } from "dockview-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { PlusIcon, SplitBelowIcon, SplitRightIcon } from "./icons.tsx";
 import { newId, type PaneState, type Profile } from "./layout.ts";
 import type { SpaceInfo } from "./pane.ts";
 import { PANES } from "./registry.ts";
@@ -129,13 +130,13 @@ function GroupActions({ containerApi, group }: IDockviewHeaderActionsProps) {
   return (
     <div className="group-actions">
       <button title="새 터미널 탭" onClick={() => openPane(containerApi, "terminal", {}, group)}>
-        ＋
+        <PlusIcon />
       </button>
       <button title="오른쪽에 새 터미널" onClick={() => split("right")}>
-        ◫
+        <SplitRightIcon />
       </button>
       <button title="아래에 새 터미널" onClick={() => split("below")}>
-        ⊟
+        <SplitBelowIcon />
       </button>
     </div>
   );
