@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod attention;
 pub mod changes;
 pub mod documents;
 pub mod evoroute;
@@ -8,6 +9,7 @@ pub mod herdr;
 pub mod layout;
 pub mod links;
 pub mod login;
+mod notify;
 pub mod schedules;
 pub mod secrets;
 pub mod slack;
@@ -345,6 +347,7 @@ pub fn run() {
         .manage(Views::default())
         .manage(Logins::default())
         .manage(slack::Connections::default())
+        .manage(attention::Attention::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
             load_layout,
@@ -360,6 +363,7 @@ pub fn run() {
             changes::project_changes,
             changes::file_patch,
             account_status,
+            attention::attention,
             account_connections,
             start_login,
             send_login_code,
@@ -431,6 +435,7 @@ pub fn run() {
                     }
                 });
             }
+            attention::start(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
