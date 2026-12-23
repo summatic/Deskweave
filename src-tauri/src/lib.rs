@@ -1,17 +1,23 @@
 pub mod accounts;
+pub mod apply;
 pub mod attention;
+pub mod call;
 pub mod changes;
+pub mod desk;
 pub mod documents;
 pub mod evoroute;
 pub mod github;
 pub mod guard;
 pub mod herdr;
 pub mod layout;
+pub mod lead;
 pub mod links;
 pub mod login;
 mod notify;
+pub mod records;
 pub mod runs;
 pub mod schedules;
+pub mod secretary;
 pub mod secrets;
 pub mod slack;
 pub mod space;
@@ -33,6 +39,7 @@ use tauri::{
 use tauri_plugin_window_state::StateFlags;
 
 use accounts::{AccountStatus, Connections};
+use desk::Desks;
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
 use login::{Agent, LoginEvent, Logins};
@@ -396,6 +403,16 @@ pub fn run() {
             workflows::workflow_drawn,
             workflows::workflow_questions,
             workflows::workflow_answer,
+            desk::chat_open,
+            desk::chat_send,
+            desk::chat_retry,
+            desk::chat_assistants,
+            desk::chat_save_assistants,
+            desk::task_retry,
+            desk::task_cancel,
+            desk::task_feedback,
+            desk::task_changes,
+            desk::task_patch,
             list_documents,
             read_document,
             sync::sync_status,
@@ -427,6 +444,8 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            // Before the windows, whose pages ask for the conversation at once.
+            app.manage(Desks::open(app.handle())?);
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
                 let window = WebviewWindowBuilder::new(app, space.id(), WebviewUrl::default())

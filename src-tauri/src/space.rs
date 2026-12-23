@@ -129,6 +129,8 @@ pub struct SpaceDirs {
     pub sync: PathBuf,
     /// Workflows made in the app. Outside `root`, so agents cannot change what they are told to do.
     pub workflows: PathBuf,
+    /// The database of `records`. Outside `root`, and closed to the agents of both spaces.
+    pub records: PathBuf,
 }
 
 impl SpaceDirs {
@@ -144,6 +146,7 @@ impl SpaceDirs {
             artifacts: root.join("artifacts"),
             sync: home.join("Deskweave").join("sync").join(space.id()),
             workflows: home.join("Deskweave").join("workflows").join(space.id()),
+            records: home.join("Deskweave").join("records").join(space.id()),
             root,
         }
     }
@@ -240,6 +243,9 @@ impl SpaceDirs {
             )
             // Nodes of one workflow that run together. The other window can run as many at the same time.
             .env("EVOROUTE_MAX_PARALLEL", "2")
+            // Every task of a lead is a run. Evoroute's own 6 an hour and 60 tries a day are too few.
+            .env("EVOROUTE_MAX_MISSIONS_PER_HOUR", "60")
+            .env("EVOROUTE_MAX_ATTEMPTS_PER_DAY", "600")
             // The guard is that sandbox, and macOS cannot start Codex's own one inside it.
             .env("EVOROUTE_EXTERNAL_SANDBOX", "1")
             .env("DESKWEAVE_ARTIFACTS", &self.artifacts)
