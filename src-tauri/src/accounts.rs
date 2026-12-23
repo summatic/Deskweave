@@ -1,11 +1,16 @@
 //! Reports which account each agent uses, as seen from a shell in the space's terminal.
 
+use std::fs;
 use std::io::Read;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::space::SpaceDirs;
 
@@ -33,7 +38,25 @@ pub fn status(dirs: &SpaceDirs) -> Result<AccountStatus, String> {
     dirs.apply_env(&mut command);
     command.args(["-l", "-i", "-c", &script]);
     let output = run(command)?;
-    parse(&output, dirs).ok_or_else(|| "계정 상태를 읽지 못했습니다.".to_string())
+    let mut status =
+        parse(&output, dirs).ok_or_else(|| "계정 상태를 읽지 못했습니다.".to_string())?;
+    if let Some(account) = codex_account(&dirs.codex) {
+        status.codex = format!("{} ({account})", status.codex);
+    }
+    Ok(status)
+}
+
+/// `codex login status` says only that someone is signed in, so the account comes from the sign-in
+/// file. Its ID token is shown, not trusted, so the signature is not checked.
+fn codex_account(codex_home: &Path) -> Option<String> {
+    let auth: Value = serde_json::from_slice(&fs::read(codex_home.join("auth.json")).ok()?).ok()?;
+    let payload = auth["tokens"]["id_token"].as_str()?.split('.').nth(1)?;
+    let claims: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+    let email = claims["email"].as_str()?;
+    match claims["https://api.openai.com/auth"]["chatgpt_plan_type"].as_str() {
+        Some(plan) => Some(format!("{email}, {plan}")),
+        None => Some(email.to_string()),
+    }
 }
 
 fn parse(output: &str, dirs: &SpaceDirs) -> Option<AccountStatus> {
@@ -101,7 +124,19 @@ fn run(mut command: Command) -> Result<String, String> {
 mod tests {
     use super::*;
     use crate::space::Space;
-    use std::path::Path;
+
+    #[test]
+    fn names_the_codex_account_from_its_sign_in_file() {
+        let home = std::env::temp_dir().join(format!("dw-codex-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        assert_eq!(codex_account(&home), None);
+        let claims = r#"{"email":"a@example.com","https://api.openai.com/auth":{"chatgpt_plan_type":"plus"}}"#;
+        let token = format!("x.{}.x", URL_SAFE_NO_PAD.encode(claims));
+        let auth = serde_json::json!({ "tokens": { "id_token": token } });
+        fs::write(home.join("auth.json"), auth.to_string()).unwrap();
+        assert_eq!(codex_account(&home).as_deref(), Some("a@example.com, plus"));
+        fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn warns_when_shell_files_override_the_space() {
