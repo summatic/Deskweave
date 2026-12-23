@@ -1,6 +1,11 @@
 //! Asks the real Claude Code and Codex, signed out, so that a change in their interfaces shows up.
 
-use deskweave_lib::accounts;
+use std::path::PathBuf;
+use std::sync::mpsc::channel;
+use std::time::Duration;
+
+use deskweave_lib::accounts::{self, Antigravity};
+use deskweave_lib::login::{Agent, LoginEvent, Logins};
 use deskweave_lib::space::{Space, SpaceDirs};
 
 fn installed(program: &str) -> bool {
@@ -30,4 +35,49 @@ fn signed_out_agents_say_so() {
             .is_some_and(|account| account.is_null()));
         assert_eq!(status.codex.limits, None);
     }
+}
+
+/// Neither page may ask for a code, which is how it looks when an agent no longer hands over the
+/// address it would give a browser.
+#[test]
+fn the_real_agents_hand_over_a_page_that_leads_back_to_them() {
+    let home = PathBuf::from(format!("/tmp/dw-page-{}", std::process::id()));
+    let [personal, work] = Space::ALL.map(|space| SpaceDirs::new(&home, space));
+    personal.prepare(&work).unwrap();
+    work.prepare(&personal).unwrap();
+    let logins = Logins::default();
+    for (program, agent) in [("claude", Agent::Claude), ("codex", Agent::Codex)] {
+        if !installed(program) {
+            continue;
+        }
+        let (sender, events) = channel();
+        logins
+            .start(&home, Space::Work, agent, move |event| {
+                drop(sender.send(event));
+            })
+            .unwrap();
+        let event = events.recv_timeout(Duration::from_secs(30)).unwrap();
+        let LoginEvent::Link { url, needs_code } = event else {
+            panic!("{program}: {event:?}");
+        };
+        assert!(!needs_code, "{program}: {url}");
+        assert!(
+            url.contains("localhost") || url.contains("127.0.0.1"),
+            "{program}: {url}"
+        );
+    }
+    drop(logins);
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn signed_out_windows_share_no_account() {
+    let home = std::env::temp_dir().join(format!("dw-shared-{}", std::process::id()));
+    let [personal, work] = Space::ALL.map(|space| SpaceDirs::new(&home, space));
+    personal.prepare(&work).unwrap();
+    work.prepare(&personal).unwrap();
+    let connections = accounts::connections(&work, &personal);
+    std::fs::remove_dir_all(&home).unwrap();
+    assert_eq!(connections.antigravity, Antigravity::Blocked);
+    assert_eq!(connections.shared, []);
 }

@@ -67,7 +67,11 @@ export interface Limit {
   main: boolean;
 }
 
+/** The names that the core knows the agents by. */
+export type AgentId = "claude" | "codex" | "antigravity";
+
 export interface Agent {
+  id: AgentId;
   name: string;
   signedIn: boolean;
   account?: string;
@@ -93,6 +97,7 @@ function claudeAgent({ auth, usage, error }: AccountStatus["claude"]): Agent {
   const signedIn = auth?.loggedIn === true;
   const limits = signedIn ? claudeLimits(usage) : [];
   return {
+    id: "claude",
     name: "Claude Code",
     signedIn,
     account: signedIn ? auth.email || "API 키" : undefined,
@@ -107,6 +112,7 @@ function codexAgent({ account: answer, limits: usage, error }: AccountStatus["co
   const account = answer?.account;
   const limits = account ? codexLimits(usage) : [];
   return {
+    id: "codex",
     name: "Codex",
     signedIn: Boolean(account),
     account: account ? account.email || "API 키" : undefined,
