@@ -19,6 +19,7 @@ use crate::space::Space;
 /// with it, whatever the workflow looks like by then.
 const DRAWN: &str = "# deskweave: ";
 const LEVELS_FILE: &str = "levels.json";
+const ASSISTANTS_FILE: &str = "assistants.json";
 const REGISTERED: &str = "registered";
 const MAX_NODES: usize = 30;
 /// A node that has a check command gets its failures back this many times in total.
@@ -90,6 +91,28 @@ pub struct Levels {
     pub easy: Option<Choice>,
 }
 
+/// Who the secretary and the leads are.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Assistants {
+    pub secretary: Choice,
+    pub lead: Choice,
+}
+
+impl Default for Assistants {
+    /// Claude Code with the model it uses by itself.
+    fn default() -> Self {
+        let choice = Choice {
+            agent: Agent::Claude,
+            model: String::new(),
+            effort: String::new(),
+        };
+        Self {
+            secretary: choice.clone(),
+            lead: choice,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Library {
     pub workflows: Vec<Workflow>,
@@ -105,7 +128,7 @@ pub struct Published {
 }
 
 impl Levels {
-    fn get(&self, level: Level) -> Option<&Choice> {
+    pub(crate) fn get(&self, level: Level) -> Option<&Choice> {
         match level {
             Level::High => self.high.as_ref(),
             Level::Med => self.med.as_ref(),
@@ -284,7 +307,8 @@ impl Workflows {
         for entry in entries {
             let path = entry.map_err(fail)?.path();
             let name = path.file_name().unwrap_or_default();
-            if path.extension().is_some_and(|kind| kind == "json") && name != LEVELS_FILE {
+            let settings = name == LEVELS_FILE || name == ASSISTANTS_FILE;
+            if path.extension().is_some_and(|kind| kind == "json") && !settings {
                 workflows.push(self.read(&name.to_string_lossy())?);
             }
         }
@@ -296,10 +320,29 @@ impl Workflows {
     }
 
     fn levels(&self) -> Result<Levels, String> {
-        if self.folder.join(LEVELS_FILE).exists() {
-            self.read(LEVELS_FILE)
+        self.read_or_default(LEVELS_FILE)
+    }
+
+    pub fn assistants(&self) -> Result<Assistants, String> {
+        self.read_or_default(ASSISTANTS_FILE)
+    }
+
+    pub fn save_assistants(&self, assistants: &Assistants) -> Result<(), String> {
+        let claude = |choice: &Choice| choice.agent == Agent::Claude;
+        if !claude(&assistants.secretary) || !claude(&assistants.lead) {
+            return Err("비서와 리드는 아직 Claude Code만 맡을 수 있습니다.".into());
+        }
+        self.write_json(ASSISTANTS_FILE, assistants)
+    }
+
+    fn read_or_default<T>(&self, name: &str) -> Result<T, String>
+    where
+        T: Default + for<'a> Deserialize<'a>,
+    {
+        if self.folder.join(name).exists() {
+            self.read(name)
         } else {
-            Ok(Levels::default())
+            Ok(T::default())
         }
     }
 

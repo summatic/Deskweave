@@ -1,0 +1,293 @@
+//! Talks to a stand-in secretary and lead, with the real Evoroute running the lead's workflows.
+//! The stand-in checks what a real Claude Code cannot be made to do on demand: a plan that breaks
+//! the rules, a sign-in that has ended, a question to the user.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use deskweave_lib::desk::{Action, Desk, From, Records, Stage, Task, TaskState, Turn, TurnState};
+use deskweave_lib::lead::Status;
+use deskweave_lib::space::{Space, SpaceDirs};
+
+const AGENT: &str = r###"#!/usr/bin/env node
+const { execSync } = require("node:child_process");
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] === "auth") { console.log(JSON.stringify({ loggedIn: true }, null, 2)); process.exit(0); }
+const prompt = fs.readFileSync(0, "utf8");
+const out = (result) => { console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, ...result })); process.exit(0); };
+const role = args[args.indexOf("--system-prompt") + 1];
+if (!args.includes("--json-schema")) {
+  const own = prompt.split("\n\n# ")[0];
+  let text = "";
+  for (const line of own.split("\n").filter((line) => line.startsWith("$ "))) {
+    try { text += "ran: " + execSync(line.slice(2), { encoding: "utf8", stdio: "pipe" }); }
+    catch (error) { out({ is_error: true, result: String(error.stderr) }); }
+  }
+  out({ result: text + "\nasked: " + prompt.split("# 전체 요청")[1].split("# 사용자에게")[0] });
+}
+const answer = (structured_output) => out({ result: "", structured_output });
+fs.appendFileSync(process.env.DESKWEAVE_ARTIFACTS + "/../calls.txt", JSON.stringify({ args, prompt, cwd: process.cwd() }) + "\n");
+if (role.includes("비서입니다")) {
+  const said = prompt.split("\n").filter((line) => line.startsWith('{"from"')).map((line) => JSON.parse(line));
+  const last = said.at(-1).text;
+  if (last === "로그인" && !fs.existsSync(process.env.DESKWEAVE_ARTIFACTS + "/../signed-in")) out({ is_error: true, result: "Not logged in" });
+  if (!last.startsWith("맡겨")) answer({ reply: said.length + "번째 말: " + last, task: null });
+  const [project] = JSON.parse(prompt.split("\n")[1]);
+  answer({ reply: "맡겼습니다.", task: { title: "a.txt 고치기", brief: "배경", constraints: ["조심"], exclusions: ["삭제"], folder: project } });
+}
+const again = prompt.includes("# 앞선 1회차");
+const node = (id, mode, prompt, after = []) => ({ id, name: "노드 " + id, prompt, mode, level: "med", after, check: "" });
+if (role.includes("계획을 만듭니다")) {
+  if (prompt.includes("느리게")) answer({ nodes: [node("slow", "ask", "$ sleep 60")] });
+  if (again) answer({ nodes: [node("look", "ask", "$ cat a.txt")] });
+  if (!prompt.includes("# 돌려받은 답")) answer({ nodes: [node("edit", "change", "x", ["edit"])] });
+  answer({ nodes: [node("edit", "change", "$ echo after > a.txt"), node("read", "ask", "$ cat a.txt", ["edit"])] });
+}
+const report = (status, feedback) => ({
+  status, feedback, conclusion: "바꿨습니다", artifact: { title: "결과/../보고", body: prompt },
+  verification: [{ what: "a.txt", criterion: "after", result: fs.existsSync("a.txt") ? fs.readFileSync("a.txt", "utf8") : "" }], next: "없음", limits: ["Mac"],
+});
+if (again) answer(report("done", null));
+answer(report("needs_feedback", { question: "어느 쪽?", options: [{ label: "A", consequence: "a" }], blocks: "마무리" }));
+"###;
+
+#[derive(Default)]
+struct Memory {
+    turns: Mutex<Vec<(String, Turn)>>,
+    tasks: Mutex<Vec<Task>>,
+}
+
+impl Records for Memory {
+    fn turns(&self) -> Result<Vec<Turn>, String> {
+        let turns = self.turns.lock().unwrap();
+        Ok(turns.iter().map(|(_, turn)| turn.clone()).collect())
+    }
+
+    fn say(&self, request: &str, turn: Turn) -> Result<(Turn, bool), String> {
+        let mut turns = self.turns.lock().unwrap();
+        if let Some((_, known)) = turns.iter().find(|(known, _)| known == request) {
+            return Ok((known.clone(), false));
+        }
+        turns.push((request.to_string(), turn.clone()));
+        Ok((turn, true))
+    }
+
+    fn set_turn(&self, id: &str, state: TurnState, error: Option<&str>) -> Result<(), String> {
+        let mut turns = self.turns.lock().unwrap();
+        let (_, turn) = turns.iter_mut().find(|(_, turn)| turn.id == id).unwrap();
+        turn.state = state;
+        turn.error = error.map(str::to_string);
+        Ok(())
+    }
+
+    fn reply(&self, to: &str, reply: &Turn, task: Option<&Task>) -> Result<(), String> {
+        self.set_turn(to, TurnState::Done, None)?;
+        let mut turns = self.turns.lock().unwrap();
+        turns.push((String::new(), reply.clone()));
+        self.tasks.lock().unwrap().extend(task.cloned());
+        Ok(())
+    }
+
+    fn tasks(&self) -> Result<Vec<Task>, String> {
+        Ok(self.tasks.lock().unwrap().clone())
+    }
+
+    fn save_task(&self, task: &Task) -> Result<(), String> {
+        let mut tasks = self.tasks.lock().unwrap();
+        *tasks.iter_mut().find(|known| known.id == task.id).unwrap() = task.clone();
+        Ok(())
+    }
+}
+
+struct Home(PathBuf);
+
+impl Home {
+    fn new() -> Self {
+        let path = PathBuf::from(format!("/tmp/dw-d-{}", std::process::id()));
+        let bin = path.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let path = path.canonicalize().unwrap();
+        let agent = bin.join("claude");
+        fs::write(&agent, AGENT).unwrap();
+        fs::set_permissions(&agent, fs::Permissions::from_mode(0o755)).unwrap();
+        let inherited = std::env::var("PATH").unwrap();
+        fs::write(
+            path.join(".bash_profile"),
+            format!("export PATH='{}:{inherited}'\n", bin.display()),
+        )
+        .unwrap();
+        std::env::set_var("SHELL", "/bin/bash");
+        std::env::set_var("HOME", &path);
+        std::env::remove_var("XDG_CONFIG_HOME");
+        Self(path)
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let space = Space::Personal;
+        let url = format!("http://127.0.0.1:{}/api/health", space.evoroute_port());
+        if let Ok(output) = Command::new("curl").args(["-s", &url]).output() {
+            let health: serde_json::Value =
+                serde_json::from_slice(&output.stdout).unwrap_or_default();
+            if let Some(pid) = health["pid"].as_u64() {
+                let _ = Command::new("kill").arg(pid.to_string()).status();
+            }
+        }
+        let _ = Command::new("tmux")
+            .args(["-L", "evoroute", "kill-server"])
+            .env("TMUX_TMPDIR", SpaceDirs::new(&self.0, space).run)
+            .output();
+        if thread::panicking() {
+            let log = self.0.join("Deskweave/personal-evoroute.log");
+            eprintln!("{}", fs::read_to_string(log).unwrap_or_default());
+        }
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn git(folder: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@localhost"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+fn until<T>(what: impl Fn() -> Option<T>) -> T {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        if let Some(found) = what() {
+            return found;
+        }
+        assert!(Instant::now() < deadline, "waited too long");
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// One test, because the environment and the port belong to the whole process.
+#[test]
+fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() {
+    let home = Home::new();
+    let dirs = SpaceDirs::new(&home.0, Space::Personal);
+    dirs.prepare(&SpaceDirs::new(&home.0, Space::Work)).unwrap();
+    let repo = dirs.root.join("repo");
+    fs::create_dir(&repo).unwrap();
+    fs::write(repo.join("a.txt"), "before\n").unwrap();
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "first"]);
+
+    let records = Arc::new(Memory::default());
+    let open = || Desk::open(&home.0, Space::Personal, records.clone(), || {}).unwrap();
+    let desk = open();
+    let settled = || {
+        until(|| {
+            let turns = desk.chat().unwrap().turns;
+            let waits = turns.iter().any(|turn| turn.state == TurnState::Waiting);
+            (!waits).then_some(turns)
+        })
+    };
+    let ended = |desk: &Desk, id: &str| {
+        until(|| {
+            let tasks = desk.chat().unwrap().tasks;
+            let task = tasks.into_iter().find(|task| task.id == id).unwrap();
+            let open = matches!(task.state, TaskState::Waiting | TaskState::Running);
+            (!open).then_some(task)
+        })
+    };
+    let last_task = || records.tasks().unwrap().last().unwrap().clone();
+
+    // A question is answered, once per request, in the order asked, and starts no lead.
+    desk.say("r1", "안녕?").unwrap();
+    desk.say("r1", "안녕?").unwrap();
+    desk.say("r2", "또?").unwrap();
+    let turns = settled();
+    assert_eq!(turns.len(), 4, "{turns:#?}");
+    assert_eq!(turns[2].text, "1번째 말: 안녕?");
+    assert_eq!(turns[3].text, "3번째 말: 또?");
+    assert!(records.tasks().unwrap().is_empty());
+    until(|| desk.chat().unwrap().secretary.ready.then_some(()));
+
+    // A failed call keeps the words, and the next try answers them.
+    let failed = desk.say("r3", "로그인").unwrap();
+    let turns = settled();
+    let turn = turns.iter().find(|turn| turn.id == failed.id).unwrap();
+    assert_eq!(turn.state, TurnState::Failed);
+    assert!(turn.error.as_ref().unwrap().contains("Not logged in"));
+    fs::write(dirs.root.join("signed-in"), "").unwrap();
+    desk.say_again(&failed.id).unwrap();
+    assert_eq!(settled().last().unwrap().from, From::Secretary);
+    assert!(desk.say_again(&failed.id).is_err());
+
+    // An instruction becomes a workflow. The stand-in's first plan goes in a circle and is refused.
+    desk.say("r4", "맡겨: 원문 그대로").unwrap();
+    let id = settled().last().unwrap().task.clone().unwrap();
+    let task = ended(&desk, &id);
+    assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
+    assert_eq!(task.instruction, "맡겨: 원문 그대로");
+    let result = task.result.unwrap();
+    assert_eq!(result.status, Status::NeedsFeedback);
+    assert_eq!(result.verification[0].result, "after\n");
+    let written = dirs.artifacts.join(result.artifact.path.unwrap());
+    assert_eq!(written.parent().unwrap(), dirs.artifacts);
+    let written = fs::read_to_string(written).unwrap();
+    for part in ["ran: after", "원문 그대로", "- 조심", "하지 않을 것"] {
+        assert!(written.contains(part), "{part}: {written}");
+    }
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "before\n");
+
+    // The answer starts a second pass that knows the first one and works on its copy.
+    assert!(desk.remark(&id, Action::Answer, " ").is_err());
+    desk.remark(&id, Action::Answer, "A로").unwrap();
+    assert!(desk.remark(&id, Action::Approve, "").is_err());
+    let task = ended(&desk, &id);
+    assert_eq!(task.state, TaskState::Done, "{task:#?}");
+    assert_eq!(task.result.unwrap().verification[0].result, "after\n");
+    let calls = fs::read_to_string(dirs.root.join("calls.txt")).unwrap();
+    assert!(calls.contains(r#"\"feedback\":\"A로\""#), "{calls}");
+
+    // The app closed after the run had ended and before the report. The next start writes it.
+    let mut task = last_task();
+    let run = task.passes[1].run.clone();
+    task.passes[1].report = None;
+    task.state = TaskState::Running;
+    task.stage = Some(Stage::Reporting);
+    records.save_task(&task).unwrap();
+    let again = open();
+    assert_eq!(ended(&again, &id).state, TaskState::Done);
+    assert_eq!(last_task().passes[1].run, run);
+
+    // Stopping ends the run and nothing starts by itself. Trying again is a new pass.
+    desk.say("r5", "맡겨: 느리게").unwrap();
+    let id = settled().last().unwrap().task.clone().unwrap();
+    until(|| last_task().passes[0].run.clone());
+    desk.cancel(&id).unwrap();
+    let task = ended(&desk, &id);
+    assert_eq!(task.state, TaskState::Failed);
+    assert_eq!(task.error.as_deref(), Some("중단했습니다."));
+    assert!(task.result.is_none());
+    desk.retry(&id).unwrap();
+    until(|| last_task().passes.get(1)?.run.clone());
+
+    // What was under way without a run is not started again by itself.
+    let mut task = last_task();
+    task.id = "t0".into();
+    task.passes.truncate(1);
+    task.passes[0].run = None;
+    records.tasks.lock().unwrap().push(task);
+    desk.cancel(&id).unwrap();
+    ended(&desk, &id);
+    let again = open();
+    let task = ended(&again, "t0");
+    assert_eq!(task.state, TaskState::Failed);
+    assert!(task.error.unwrap().contains("앱이 꺼져"));
+}

@@ -1,0 +1,985 @@
+//! One window's conversation with its secretary, and the tasks that came out of it. Everything is
+//! written to the records before and after each step, so that a crash loses at most the step under
+//! way, and nothing the user said.
+
+use std::collections::HashMap;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::accounts;
+use crate::call::{readable, Caller};
+use crate::changes::Projects;
+use crate::evoroute::{Evoroute, Status as EngineStatus};
+use crate::lead::{self, Order, Outcome, Plan, Report, Round, Status};
+use crate::secretary::{self, Said, Underway};
+use crate::space::{Space, SpaceDirs};
+use crate::workflows::{Assistants, Workflows};
+
+const POLL: Duration = Duration::from_secs(2);
+/// How long Evoroute may be out of reach before a task stops waiting for it.
+const PATIENCE: Duration = Duration::from_secs(5 * 60);
+/// Evoroute gives an agent 10 seconds to stop.
+const CANCEL_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the answer to "is the secretary signed in" is good for.
+const LOOK_AGAIN: Duration = Duration::from_secs(60);
+/// Evoroute takes requests up to 64 KB.
+const MOST_REQUEST_BYTES: usize = 40_000;
+const CLOSED: &str = "앱이 꺼져 멈췄습니다. 다시 시도해 주세요.";
+const STOPPED: &str = "중단했습니다.";
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum From {
+    User,
+    Secretary,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnState {
+    /// The user's words, not answered yet.
+    Waiting,
+    Done,
+    /// Not answered. The words stay and can be tried again.
+    Failed,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Turn {
+    pub id: String,
+    pub from: From,
+    pub text: String,
+    /// Unix milliseconds.
+    pub at: u64,
+    pub state: TurnState,
+    pub error: Option<String>,
+    /// The task that this reply handed to a lead.
+    pub task: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskState {
+    Waiting,
+    Running,
+    Feedback,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Planning,
+    Running,
+    Reporting,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Approve,
+    Reject,
+    /// Do the work again as the comment says.
+    Revise,
+    /// The comment answers the lead's question.
+    Answer,
+    /// The user pressed "try again" on a task that had ended.
+    Retry,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Remark {
+    pub action: Action,
+    pub comment: String,
+    pub at: u64,
+}
+
+/// One pass of the lead over a task: a plan, its run and the result.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct Pass {
+    pub plan: Option<Plan>,
+    /// The workflow made from the plan. Each pass has its own, so its run can be found again.
+    pub workflow: Option<String>,
+    /// Evoroute's ID of the run.
+    pub run: Option<String>,
+    /// The copy that holds the run's changes.
+    pub workspace: Option<String>,
+    pub report: Option<Report>,
+    /// The written result, relative to the window's artifacts folder.
+    pub artifact: Option<String>,
+    pub remark: Option<Remark>,
+    /// The user ended the run, so it cannot go on.
+    pub cancelled: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Task {
+    pub id: String,
+    pub order: Order,
+    pub state: TaskState,
+    pub stage: Option<Stage>,
+    pub error: Option<String>,
+    pub created: u64,
+    pub updated: u64,
+    /// Never empty. The last one is current.
+    pub passes: Vec<Pass>,
+}
+
+/// Where a window's conversation and tasks are kept.
+pub trait Records: Send + Sync {
+    /// All turns in the order they were said.
+    fn turns(&self) -> Result<Vec<Turn>, String>;
+    /// Adds what the user said, unless `request` was added before. Returns what is kept, and
+    /// whether it is new.
+    fn say(&self, request: &str, turn: Turn) -> Result<(Turn, bool), String>;
+    fn set_turn(&self, id: &str, state: TurnState, error: Option<&str>) -> Result<(), String>;
+    /// In one step: the user's turn `to` is done, `reply` follows, and `task` begins.
+    fn reply(&self, to: &str, reply: &Turn, task: Option<&Task>) -> Result<(), String>;
+    fn tasks(&self) -> Result<Vec<Task>, String>;
+    /// Keeps the task as it now is. What it was before has to stay in the history.
+    fn save_task(&self, task: &Task) -> Result<(), String>;
+}
+
+#[derive(Debug, Serialize)]
+pub struct Chat {
+    pub turns: Vec<Turn>,
+    pub tasks: Vec<TaskView>,
+    pub secretary: Secretary,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Secretary {
+    pub ready: bool,
+    pub model: Option<String>,
+    /// Why it is not ready. Missing while the app is still looking.
+    pub problem: Option<String>,
+}
+
+/// A task as the page shows it.
+#[derive(Debug, Serialize)]
+pub struct TaskView {
+    pub id: String,
+    pub title: String,
+    pub instruction: String,
+    pub state: TaskState,
+    pub stage: Option<Stage>,
+    pub error: Option<String>,
+    pub workflow: Option<String>,
+    pub run: Option<String>,
+    pub result: Option<ResultView>,
+    pub created: u64,
+    pub updated: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ResultView {
+    pub status: Status,
+    pub conclusion: String,
+    pub artifact: ArtifactView,
+    pub verification: Vec<lead::Verification>,
+    pub feedback: Option<lead::Feedback>,
+    pub next: String,
+    pub limits: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ArtifactView {
+    pub title: String,
+    pub path: Option<String>,
+}
+
+impl Task {
+    fn new(id: String, order: Order) -> Self {
+        let now = now();
+        Self {
+            id,
+            order,
+            state: TaskState::Waiting,
+            stage: None,
+            error: None,
+            created: now,
+            updated: now,
+            passes: vec![Pass::default()],
+        }
+    }
+
+    fn pass(&self) -> &Pass {
+        self.passes.last().expect("a task has a pass")
+    }
+
+    fn pass_mut(&mut self) -> &mut Pass {
+        self.passes.last_mut().expect("a task has a pass")
+    }
+
+    fn view(&self) -> TaskView {
+        let pass = self.pass();
+        TaskView {
+            id: self.id.clone(),
+            title: self.order.title.clone(),
+            instruction: self.order.instruction.clone(),
+            state: self.state,
+            stage: self.stage,
+            error: self.error.clone(),
+            workflow: pass.workflow.clone(),
+            run: pass.run.clone(),
+            result: pass.report.clone().map(|report| ResultView {
+                status: report.status,
+                conclusion: report.conclusion,
+                artifact: ArtifactView {
+                    title: report.artifact.title,
+                    path: pass.artifact.clone(),
+                },
+                verification: report.verification,
+                feedback: report.feedback,
+                next: report.next,
+                limits: report.limits,
+            }),
+            created: self.created,
+            updated: self.updated,
+        }
+    }
+
+    fn underway(&self) -> Underway {
+        let report = self.pass().report.as_ref();
+        let state = match (self.state, report) {
+            (TaskState::Waiting, _) => "대기",
+            (TaskState::Running, _) => "실행",
+            (TaskState::Feedback, None) => "피드백 대기: 실행 중인 노드가 사용자에게 물었습니다",
+            (TaskState::Feedback, _) => "피드백 대기",
+            (TaskState::Done, _) => "완료",
+            (TaskState::Failed, _) => "실패",
+        };
+        Underway {
+            title: self.order.title.clone(),
+            state: state.to_string(),
+            conclusion: report.map(|report| report.conclusion.clone()),
+            question: report
+                .and_then(|report| report.feedback.as_ref())
+                .map(|feedback| feedback.question.clone()),
+            error: self.error.clone(),
+        }
+    }
+
+    /// The passes that came to a result, for a lead that goes on from them.
+    fn history(&self) -> Vec<Round> {
+        self.passes
+            .iter()
+            .filter_map(|pass| {
+                let report = pass.report.as_ref()?;
+                let remark = pass.remark.as_ref()?;
+                Some(Round {
+                    conclusion: report.conclusion.clone(),
+                    artifact: report.artifact.body.clone(),
+                    next: report.next.clone(),
+                    question: report.feedback.as_ref().map(|it| it.question.clone()),
+                    feedback: match remark.action {
+                        Action::Retry => "다시 해 주세요.".to_string(),
+                        _ => remark.comment.clone(),
+                    },
+                })
+            })
+            .collect()
+    }
+
+    /// The project, or the copy with the changes that earlier passes made to it.
+    fn folder(&self) -> Option<&str> {
+        self.passes
+            .iter()
+            .rev()
+            .skip(1)
+            .filter_map(|pass| pass.workspace.as_deref())
+            .find(|folder| Path::new(folder).is_dir())
+            .or(self.order.folder.as_deref())
+    }
+}
+
+struct Inner {
+    home: PathBuf,
+    space: Space,
+    records: Arc<dyn Records>,
+    changed: Box<dyn Fn() + Send + Sync>,
+    /// Held while the secretary answers, so that it answers one thing after the other.
+    talking: Mutex<()>,
+    /// Held while a task is read and written back.
+    writing: Mutex<()>,
+    /// The tasks that a thread works on, with the switch that stops each one.
+    working: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    looked: Mutex<Looked>,
+}
+
+#[derive(Default)]
+struct Looked {
+    secretary: Secretary,
+    at: Option<Instant>,
+    looking: bool,
+}
+
+#[derive(Clone)]
+pub struct Desk(Arc<Inner>);
+
+impl Desk {
+    /// Goes on with the runs that Evoroute kept working on while the app was closed. What the app
+    /// itself was in the middle of is marked as failed, and the user decides whether to try again.
+    pub fn open(
+        home: &Path,
+        space: Space,
+        records: Arc<dyn Records>,
+        changed: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, String> {
+        let desk = Self(Arc::new(Inner {
+            home: home.to_path_buf(),
+            space,
+            records,
+            changed: Box::new(changed),
+            talking: Mutex::default(),
+            writing: Mutex::default(),
+            working: Mutex::default(),
+            looked: Mutex::default(),
+        }));
+        for turn in desk.0.records.turns()? {
+            if turn.state == TurnState::Waiting {
+                let failed = TurnState::Failed;
+                desk.0.records.set_turn(&turn.id, failed, Some(CLOSED))?;
+            }
+        }
+        for task in desk.0.records.tasks()? {
+            let pass = task.pass();
+            let open = match task.state {
+                TaskState::Waiting | TaskState::Running => true,
+                TaskState::Feedback => pass.report.is_none(),
+                TaskState::Done | TaskState::Failed => false,
+            };
+            if open && pass.run.is_some() {
+                desk.start(&task.id);
+            } else if open {
+                desk.fail(&task.id, CLOSED)?;
+            }
+        }
+        Ok(desk)
+    }
+
+    pub fn chat(&self) -> Result<Chat, String> {
+        self.look();
+        Ok(Chat {
+            turns: self.0.records.turns()?,
+            tasks: self.0.records.tasks()?.iter().map(Task::view).collect(),
+            secretary: lock(&self.0.looked).secretary.clone(),
+        })
+    }
+
+    /// Keeps what the user said and lets the secretary answer. The same `request` counts once.
+    pub fn say(&self, request: &str, text: &str) -> Result<Turn, String> {
+        if text.trim().is_empty() {
+            return Err("보낼 내용이 없습니다.".into());
+        }
+        if request.is_empty() {
+            return Err("요청 ID가 없습니다.".into());
+        }
+        let turn = Turn {
+            id: new_id('c')?,
+            from: From::User,
+            text: text.to_string(),
+            at: now(),
+            state: TurnState::Waiting,
+            error: None,
+            task: None,
+        };
+        let (turn, new) = self.0.records.say(request, turn)?;
+        if new {
+            self.talk();
+        }
+        Ok(turn)
+    }
+
+    pub fn say_again(&self, turn: &str) -> Result<(), String> {
+        let turns = self.0.records.turns()?;
+        let failed = turns
+            .iter()
+            .any(|known| known.id == turn && known.state == TurnState::Failed);
+        if !failed {
+            return Err("다시 시도할 수 없는 말입니다.".into());
+        }
+        self.0.records.set_turn(turn, TurnState::Waiting, None)?;
+        self.talk();
+        Ok(())
+    }
+
+    /// Tries a failed step again, or starts over if the run had ended.
+    pub fn retry(&self, id: &str) -> Result<(), String> {
+        self.update(id, |task| {
+            if task.state != TaskState::Failed {
+                return Err("실패한 작업만 다시 시도할 수 있습니다.".into());
+            }
+            let pass = task.pass_mut();
+            if pass.report.is_some() || pass.cancelled {
+                // A remark the user already made says more than the button.
+                pass.remark.get_or_insert_with(|| Remark {
+                    action: Action::Retry,
+                    comment: String::new(),
+                    at: now(),
+                });
+                task.passes.push(Pass::default());
+            }
+            task.state = TaskState::Waiting;
+            task.stage = None;
+            task.error = None;
+            Ok(())
+        })?;
+        self.start(id);
+        Ok(())
+    }
+
+    pub fn cancel(&self, id: &str) -> Result<(), String> {
+        let stopped = lock(&self.0.working).get(id).cloned();
+        stopped
+            .ok_or("진행 중인 작업이 아닙니다.")?
+            .store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// What the user says about a result.
+    pub fn remark(&self, id: &str, action: Action, comment: &str) -> Result<(), String> {
+        let goes_on = matches!(action, Action::Revise | Action::Answer);
+        if action == Action::Retry {
+            return Err("다시 시도는 따로 요청해 주세요.".into());
+        }
+        if goes_on && comment.trim().is_empty() {
+            return Err("무엇을 할지 적어 주세요.".into());
+        }
+        self.update(id, |task| {
+            let state = task.state;
+            let pass = task.pass_mut();
+            let Some(report) = &pass.report else {
+                return Err("아직 결과가 없습니다.".into());
+            };
+            if matches!(state, TaskState::Waiting | TaskState::Running) || pass.remark.is_some() {
+                return Err("이미 답한 결과입니다.".into());
+            }
+            if action == Action::Answer && report.feedback.is_none() {
+                return Err("리드가 물은 것이 없습니다.".into());
+            }
+            pass.remark = Some(Remark {
+                action,
+                comment: comment.trim().to_string(),
+                at: now(),
+            });
+            task.error = None;
+            match action {
+                Action::Approve => task.state = TaskState::Done,
+                Action::Reject => {
+                    task.state = TaskState::Failed;
+                    task.error = Some("반려했습니다.".into());
+                }
+                _ => {
+                    task.passes.push(Pass::default());
+                    task.state = TaskState::Waiting;
+                }
+            }
+            Ok(())
+        })?;
+        if goes_on {
+            self.start(id);
+        }
+        Ok(())
+    }
+
+    pub fn assistants(&self) -> Result<Assistants, String> {
+        self.workflows()?.assistants()
+    }
+
+    pub fn save_assistants(&self, assistants: &Assistants) -> Result<(), String> {
+        self.workflows()?.save_assistants(assistants)?;
+        lock(&self.0.looked).at = None;
+        (self.0.changed)();
+        Ok(())
+    }
+
+    fn talk(&self) {
+        (self.0.changed)();
+        let desk = self.clone();
+        thread::spawn(move || {
+            let _talking = lock(&desk.0.talking);
+            // The records fail only if the disk does, and the page then shows that by itself.
+            while let Ok(true) = desk.answer_next() {
+                (desk.0.changed)();
+            }
+        });
+    }
+
+    /// Returns whether something waited for an answer.
+    fn answer_next(&self) -> Result<bool, String> {
+        let records = &self.0.records;
+        let mut turns = records.turns()?;
+        let waiting = |turn: &Turn| turn.state == TurnState::Waiting;
+        let Some(next) = turns.iter().position(waiting) else {
+            return Ok(false);
+        };
+        // It comes last, also when other things were said since it first failed.
+        let next = turns.remove(next);
+        turns.retain(|turn| !waiting(turn));
+        turns.push(next);
+        let next = turns.last().expect("just added");
+        match self.answer(&turns) {
+            Ok(answer) => {
+                let task = match answer.task {
+                    Some(handed) => Some(Task::new(new_id('t')?, handed.order(&next.text))),
+                    None => None,
+                };
+                let reply = Turn {
+                    id: new_id('c')?,
+                    from: From::Secretary,
+                    text: answer.reply,
+                    at: now(),
+                    state: TurnState::Done,
+                    error: None,
+                    task: task.as_ref().map(|task| task.id.clone()),
+                };
+                records.reply(&next.id, &reply, task.as_ref())?;
+                if let Some(task) = task {
+                    self.start(&task.id);
+                }
+            }
+            Err(error) => {
+                lock(&self.0.looked).at = None;
+                records.set_turn(&next.id, TurnState::Failed, Some(&error))?;
+            }
+        }
+        Ok(true)
+    }
+
+    fn answer(&self, turns: &[Turn]) -> Result<secretary::Reply, String> {
+        let said: Vec<Said> = turns
+            .iter()
+            .map(|turn| Said {
+                from: match turn.from {
+                    From::User => "user",
+                    From::Secretary => "secretary",
+                },
+                text: turn.text.clone(),
+            })
+            .collect();
+        let tasks = self.0.records.tasks()?;
+        let underway: Vec<Underway> = tasks.iter().map(Task::underway).collect();
+        secretary::reply(
+            &self.caller(),
+            &self.dirs(),
+            &self.assistants()?.secretary,
+            &said,
+            &underway,
+            &Projects::new(&self.0.home, self.0.space).list(),
+            &AtomicBool::new(false),
+        )
+    }
+
+    /// Works on a task in the background until it ends or needs the user.
+    fn start(&self, id: &str) {
+        let stopped = Arc::new(AtomicBool::new(false));
+        {
+            let mut working = lock(&self.0.working);
+            if working.contains_key(id) {
+                return;
+            }
+            working.insert(id.to_string(), stopped.clone());
+        }
+        let (desk, id) = (self.clone(), id.to_string());
+        thread::spawn(move || {
+            let ended = desk.work(&id, &stopped);
+            // First, so that the user can try again as soon as the page shows the failure.
+            lock(&desk.0.working).remove(&id);
+            if let Err(error) = ended {
+                let _ = desk.fail(&id, &error);
+            }
+        });
+    }
+
+    /// Each step is skipped if the records already have its outcome, so a retry goes on where the
+    /// task stopped.
+    fn work(&self, id: &str, stopped: &AtomicBool) -> Result<(), String> {
+        let task = self.task(id)?;
+        let flows = self.workflows()?;
+        let lead = self.assistants()?.lead;
+        let dirs = self.dirs();
+        let start_folder = task.folder().map(str::to_string);
+        let folder = readable(start_folder.as_deref().unwrap_or_default(), &dirs);
+
+        if task.pass().plan.is_none() {
+            self.enter(id, Stage::Planning)?;
+            let plan = lead::plan(
+                &self.caller(),
+                &lead,
+                &task.order,
+                &task.history(),
+                &folder,
+                stopped,
+            )?;
+            self.update(id, |task| {
+                task.pass_mut().plan = Some(plan);
+                Ok(())
+            })?;
+        }
+
+        if task.pass().run.is_none() {
+            self.enter(id, Stage::Running)?;
+            if stopped.load(Ordering::Relaxed) {
+                return Err(STOPPED.into());
+            }
+            let run = self.launch(id, &flows, &lead, &folder)?;
+            self.update(id, |task| {
+                task.pass_mut().run = Some(run);
+                Ok(())
+            })?;
+        } else {
+            self.reach_engine()?;
+        }
+
+        if self.task(id)?.pass().report.is_none() {
+            let detail = self.follow(id, stopped)?;
+            let task = self.task(id)?;
+            self.enter(id, Stage::Reporting)?;
+            let outcomes = self.outcomes(&task, &detail)?;
+            let changed = detail["mission"]["workspace"].as_str();
+            let report = lead::report(
+                &self.caller(),
+                &lead,
+                &task.order,
+                &task.history(),
+                &outcomes,
+                detail["mission"]["status"] == "succeeded",
+                &changed.map_or(folder, |changed| readable(changed, &dirs)),
+                stopped,
+            )?;
+            let artifact = write_artifact(&dirs, &task, &report)?;
+            self.update(id, |task| {
+                let pass = task.pass_mut();
+                pass.workspace = changed.map(str::to_string);
+                pass.artifact = Some(artifact);
+                task.stage = None;
+                task.state = match report.status {
+                    Status::Done => TaskState::Done,
+                    Status::Failed => TaskState::Failed,
+                    Status::NeedsFeedback => TaskState::Feedback,
+                };
+                task.pass_mut().report = Some(report);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Starts the plan's workflow, unless an earlier try did and its answer got lost.
+    fn launch(
+        &self,
+        id: &str,
+        flows: &Workflows,
+        lead: &crate::workflows::Choice,
+        folder: &Path,
+    ) -> Result<String, String> {
+        self.reach_engine()?;
+        let task = self.task(id)?;
+        let plan = task.pass().plan.as_ref().ok_or("계획이 없습니다.")?;
+        let flow_id = format!("{id}r{}", task.passes.len());
+        let mut flow = plan.workflow(&flow_id, &task.order.title, &flows.library()?.levels, lead);
+        let mut request = task.order.text();
+        if request.len() > MOST_REQUEST_BYTES {
+            for node in &mut flow.nodes {
+                node.prompt += &format!("\n\n# 지시\n{request}");
+            }
+            request = "할 일 아래의 ‘지시’를 보세요.".to_string();
+        }
+        if let Some(run) = flows.runs(&flow_id)?["missions"][0]["id"].as_str() {
+            return Ok(run.to_string());
+        }
+        if let Some(problem) = flows.save(&flow)? {
+            return Err(format!("계획을 실행할 수 없습니다. {problem}"));
+        }
+        self.update(id, |task| {
+            task.pass_mut().workflow = Some(flow_id.clone());
+            Ok(())
+        })?;
+        let started = flows.run(&flow_id, &folder.display().to_string(), &request)?;
+        let run = started["id"].as_str().ok_or("실행 ID를 받지 못했습니다.")?;
+        Ok(run.to_string())
+    }
+
+    /// Waits until the run has ended and returns its details.
+    fn follow(&self, id: &str, stopped: &AtomicBool) -> Result<Value, String> {
+        let engine = self.engine()?;
+        let run = self.task(id)?.pass().run.clone().unwrap_or_default();
+        self.enter(id, Stage::Running)?;
+        let mut reached = Instant::now();
+        let mut cancelled: Option<Instant> = None;
+        loop {
+            let detail = match engine.mission(&run) {
+                Ok(detail) => {
+                    reached = Instant::now();
+                    Some(detail)
+                }
+                Err(error) if reached.elapsed() > PATIENCE => return Err(error),
+                Err(_) => None,
+            };
+            let status = detail
+                .as_ref()
+                .and_then(|detail| detail["mission"]["status"].as_str())
+                .unwrap_or_default()
+                .to_string();
+            let status = status.as_str();
+            let ended = ["succeeded", "failed", "canceled", "aborted_limit"].contains(&status);
+            let gave_up = cancelled.is_some_and(|at| at.elapsed() > CANCEL_TIMEOUT);
+            if status == "canceled" || (cancelled.is_some() && (ended || gave_up)) {
+                self.update(id, |task| {
+                    task.pass_mut().cancelled = true;
+                    Ok(())
+                })?;
+                return Err(if gave_up && !ended {
+                    "중단을 요청했지만 끝났는지 확인하지 못했습니다.".into()
+                } else {
+                    STOPPED.into()
+                });
+            }
+            if let Some(detail) = detail.filter(|_| ended) {
+                return Ok(detail);
+            }
+            let state = match status {
+                "waiting_input" => Some(TaskState::Feedback),
+                "" => None,
+                _ => Some(TaskState::Running),
+            };
+            if let Some(state) =
+                state.filter(|state| self.task(id).is_ok_and(|t| t.state != *state))
+            {
+                self.update(id, |task| {
+                    task.state = state;
+                    Ok(())
+                })?;
+            }
+            if stopped.load(Ordering::Relaxed) && cancelled.is_none() && engine.cancel(&run).is_ok()
+            {
+                cancelled = Some(Instant::now());
+                continue;
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    /// What each node said last.
+    fn outcomes(&self, task: &Task, detail: &Value) -> Result<Vec<Outcome>, String> {
+        let engine = self.engine()?;
+        let plan = task.pass().plan.as_ref().ok_or("계획이 없습니다.")?;
+        let steps = detail["steps"].as_array().cloned().unwrap_or_default();
+        plan.nodes
+            .iter()
+            .map(|node| {
+                let step = steps
+                    .iter()
+                    .find(|step| step["step_id"] == node.id.as_str());
+                let step = step.cloned().unwrap_or_default();
+                let last = step["attempts"].as_array().and_then(|all| all.last());
+                let attempt = match last.and_then(|last| last["id"].as_str()) {
+                    Some(attempt) => engine.attempt(attempt)?,
+                    None => Value::Null,
+                };
+                Ok(Outcome {
+                    name: node.name.clone(),
+                    status: step["status"].as_str().unwrap_or("unknown").to_string(),
+                    output: attempt["final_output"]["text"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
+                    checks: json!({
+                        "fail_class": attempt["attempt"]["fail_class"],
+                        "verifications": attempt["verifications"],
+                    }),
+                })
+            })
+            .collect()
+    }
+
+    fn enter(&self, id: &str, stage: Stage) -> Result<(), String> {
+        self.update(id, |task| {
+            task.state = TaskState::Running;
+            task.stage = Some(stage);
+            Ok(())
+        })
+    }
+
+    fn fail(&self, id: &str, error: &str) -> Result<(), String> {
+        self.update(id, |task| {
+            task.state = TaskState::Failed;
+            task.error = Some(error.to_string());
+            Ok(())
+        })
+    }
+
+    fn task(&self, id: &str) -> Result<Task, String> {
+        let tasks = self.0.records.tasks()?;
+        tasks
+            .into_iter()
+            .find(|task| task.id == id)
+            .ok_or_else(|| "없는 작업입니다.".to_string())
+    }
+
+    fn update(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut Task) -> Result<(), String>,
+    ) -> Result<(), String> {
+        {
+            let _writing = lock(&self.0.writing);
+            let before = self.task(id)?;
+            let mut task = before.clone();
+            change(&mut task)?;
+            if task == before {
+                return Ok(());
+            }
+            task.updated = now();
+            self.0.records.save_task(&task)?;
+        }
+        (self.0.changed)();
+        Ok(())
+    }
+
+    /// Checks in the background whether the secretary is signed in, if that was not done lately.
+    fn look(&self) {
+        {
+            let mut looked = lock(&self.0.looked);
+            let fresh = looked.at.is_some_and(|at| at.elapsed() < LOOK_AGAIN);
+            if fresh || looked.looking {
+                return;
+            }
+            looked.looking = true;
+        }
+        let desk = self.clone();
+        thread::spawn(move || {
+            let secretary = match desk.assistants() {
+                Ok(assistants) => {
+                    let problem = accounts::claude_problem(&desk.dirs());
+                    let model = assistants.secretary.model;
+                    Secretary {
+                        ready: problem.is_none(),
+                        model: Some(model).filter(|model| !model.is_empty()),
+                        problem,
+                    }
+                }
+                Err(problem) => Secretary {
+                    problem: Some(problem),
+                    ..Secretary::default()
+                },
+            };
+            let mut looked = lock(&desk.0.looked);
+            let changed = looked.secretary != secretary;
+            *looked = Looked {
+                secretary,
+                at: Some(Instant::now()),
+                looking: false,
+            };
+            drop(looked);
+            if changed {
+                (desk.0.changed)();
+            }
+        });
+    }
+
+    fn dirs(&self) -> SpaceDirs {
+        SpaceDirs::new(&self.0.home, self.0.space)
+    }
+
+    fn caller(&self) -> Caller {
+        Caller::new(&self.0.home, self.0.space)
+    }
+
+    fn engine(&self) -> Result<Evoroute, String> {
+        Evoroute::new(&self.0.home, self.0.space)
+    }
+
+    fn reach_engine(&self) -> Result<(), String> {
+        match self.engine()?.start()? {
+            EngineStatus::Running { .. } => Ok(()),
+            EngineStatus::Stopped { address, .. } => {
+                Err(format!("Evoroute에 연결하지 못했습니다: {address}"))
+            }
+            EngineStatus::Outdated { version } => Err(format!(
+                "실행 중인 Evoroute {version}이 오래됐습니다. 새 버전으로 다시 시작해 주세요."
+            )),
+        }
+    }
+
+    fn workflows(&self) -> Result<Workflows, String> {
+        Ok(Workflows::new(self.engine()?))
+    }
+}
+
+/// Another thread that panicked leaves nothing half-done in these.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|err| err.into_inner())
+}
+
+fn now() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| since.as_millis() as u64)
+}
+
+/// Letters and digits only, because the ID also names files, workflows and parts of addresses.
+fn new_id(kind: char) -> Result<String, String> {
+    let mut bytes = [0; 8];
+    fs::File::open("/dev/urandom")
+        .and_then(|mut source| std::io::Read::read_exact(&mut source, &mut bytes))
+        .map_err(|err| format!("ID를 만들지 못했습니다: {err}"))?;
+    let digits: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok(format!("{kind}{digits}"))
+}
+
+/// Writes the result where the Artifacts pane shows it. Each pass gets a new file, so the earlier
+/// versions stay. The space's programs can change this folder, so a link out of it is refused.
+fn write_artifact(dirs: &SpaceDirs, task: &Task, report: &Report) -> Result<String, String> {
+    let title: String = report
+        .artifact
+        .title
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || " -_".contains(c) {
+                c
+            } else {
+                ' '
+            }
+        })
+        .take(50)
+        .collect();
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short = &task.id[..task.id.len().min(7)];
+    let base = format!("{title} {short} v{}", task.passes.len());
+    let failed = |err: std::io::Error| format!("결과를 저장하지 못했습니다: {err}");
+    let folder = dirs.artifacts.canonicalize().map_err(failed)?;
+    if !folder.starts_with(dirs.root.canonicalize().map_err(failed)?) {
+        return Err("Artifacts 폴더가 창 밖을 가리켜 결과를 저장하지 않았습니다.".into());
+    }
+    let mut name = format!("{}.md", base.trim());
+    // A crash between writing the file and recording it leaves one behind.
+    for count in 2.. {
+        // Never follows a link and never replaces a file.
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(folder.join(&name));
+        match file {
+            Ok(mut file) => {
+                let text = format!("# {}\n\n{}\n", report.artifact.title, report.artifact.body);
+                file.write_all(text.as_bytes()).map_err(failed)?;
+                break;
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && count < 100 => {
+                name = format!("{} ({count}).md", base.trim());
+            }
+            Err(err) => return Err(failed(err)),
+        }
+    }
+    Ok(name)
+}
