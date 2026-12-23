@@ -31,12 +31,18 @@ export interface TaskResult {
   feedback: { question: string; options: { label: string; consequence: string }[]; blocks: string } | null;
   next: string | null;
   limits: string[];
+  /** Whether approving puts changes into the original project. */
+  changes: boolean;
+  /** When they went in. */
+  applied: number | null;
 }
 
 export interface Task {
   id: string;
   title: string;
   instruction: string;
+  /** The original project, as an absolute path. */
+  folder: string | null;
   state: State;
   stage: "planning" | "running" | "reporting" | null;
   error: string | null;
@@ -57,7 +63,7 @@ export interface Assistants {
 }
 
 /**
- * "approve" closes the task as done, "answer" lets the lead go on with the comment as the decision,
+ * "approve" applies the changes, if any, and closes the task as done, "answer" lets the lead go on with the comment as the decision,
  * "revise" makes it do the work again with the comment, and "reject" stops it.
  */
 export type FeedbackAction = "approve" | "answer" | "revise" | "reject";

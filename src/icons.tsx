@@ -21,6 +21,7 @@ export const WorkflowIcon = () => <Icon path="M2.5 6.5h3v3h-3zM10.5 2.5h3v3h-3zM
 export const AgentIcon = () => <Icon path="M3 5.5h10v7H3zM8 5.5v-3M6 8.5v1M10 8.5v1M1.5 8v2M14.5 8v2" />;
 export const SessionIcon = () => <Icon path="M3 4l4 4-4 4M8.5 12H13" />;
 export const ChannelIcon = () => <Icon path="M2.5 3.5h11v7.5H7L4 13.5V11H2.5z" />;
+export const ChangesIcon = () => <Icon path="M8 3v6M5 6h6M5 12.5h6" />;
 export const DocumentIcon = () => <Icon path="M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 8.5h4M6 11h4" />;
 export const SettingsIcon = () => (
   <Icon path="M2.5 5h6M12.5 5h1M10.5 3v4M2.5 11h1M7.5 11h6M5.5 9v4" />

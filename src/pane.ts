@@ -30,6 +30,8 @@ export interface PaneDefinition<Params extends object = object> {
   title: string;
   /** The param that tells two panes of this kind apart. Without one, the window has a single pane of the kind. */
   key?: keyof Params & string;
+  /** False if the pane shows nothing without params, so that only other parts of the app open it. */
+  listed?: boolean;
   component: ComponentType<PaneProps<Params>>;
   /** Called before the user's click closes the pane. What it returns is asked first. */
   beforeClose?(params: Partial<Params>): Promise<CloseQuestion | void>;

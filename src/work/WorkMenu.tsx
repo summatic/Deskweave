@@ -60,7 +60,7 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, notify }
         <h2>작업</h2>
         <Popover label={<PlusIcon />} title="새로 열기">
           {(close) =>
-            [...PANES].map(([kind, pane]) => (
+            [...PANES].filter(([, pane]) => pane.listed !== false).map(([kind, pane]) => (
               <button
                 key={kind}
                 onClick={() => {

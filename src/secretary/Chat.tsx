@@ -122,6 +122,7 @@ function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatPr
           </div>
           {task.state === "running" && task.stage && <p>{STAGE_NAMES[task.stage]}</p>}
           {task.result && <p>{task.result.conclusion}</p>}
+          {task.result?.applied && <p>원본 폴더에 적용했습니다. 커밋은 직접 해 주세요.</p>}
           {task.error && <p className="task-error">{task.error}</p>}
           <div>
             {task.workflow && (
@@ -133,6 +134,9 @@ function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatPr
             )}
             {task.result && (
               <button onClick={() => onOpen("artifacts", { path: task.result!.artifact.path })}>결과 보기</button>
+            )}
+            {task.result?.applied && task.folder && (
+              <button onClick={() => onOpen("changes", { folder: task.folder })}>적용한 변경 보기</button>
             )}
             {task.state === "feedback" && <button onClick={onFeedback}>피드백 주기</button>}
             {task.state === "failed" && <button onClick={() => run(retryTask(task.id))}>다시 실행</button>}

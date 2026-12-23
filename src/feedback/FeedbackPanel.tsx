@@ -1,5 +1,5 @@
 import { type ComponentType, useState } from "react";
-import { CloseIcon, DocumentIcon, WorkflowIcon } from "../icons.tsx";
+import { ChangesIcon, CloseIcon, DocumentIcon, WorkflowIcon } from "../icons.tsx";
 import { elapsed, type Item } from "../inbox/items.ts";
 import type { FeedbackAction, Task } from "../secretary/model.ts";
 import { giveFeedback } from "../secretary/store.ts";
@@ -62,7 +62,7 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackPanelProps["
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const { conclusion, artifact, verification, feedback, limits } = task.result!;
+  const { status, conclusion, artifact, verification, feedback, limits, changes } = task.result!;
   const empty = comment.trim() === "";
 
   const decide = async (action: FeedbackAction, text = comment) => {
@@ -85,6 +85,11 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackPanelProps["
         <button onClick={() => onOpen("artifacts", { path: artifact.path })}>
           <DocumentIcon /> {artifact.title}
         </button>
+        {changes && (
+          <button onClick={() => onOpen("task-changes", { task: task.id, title: task.title })}>
+            <ChangesIcon /> 바뀐 코드
+          </button>
+        )}
         {task.workflow && (
           <button onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}>
             <WorkflowIcon /> 워크플로우
@@ -117,9 +122,11 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackPanelProps["
             답 보내기
           </button>
         )}
-        <button className="primary" disabled={sending} onClick={() => decide("approve")}>
-          승인
-        </button>
+        {status !== "failed" && (
+          <button className="primary" disabled={sending} onClick={() => decide("approve")}>
+            {changes ? "승인하고 원본에 적용" : "승인"}
+          </button>
+        )}
         <button disabled={sending || empty} title="적은 내용대로 다시 합니다" onClick={() => decide("revise")}>
           수정 지시
         </button>
@@ -127,9 +134,9 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackPanelProps["
           반려
         </button>
       </div>
-      {error && (
+      {(error || task.error) && (
         <p className="feedback-error" role="alert">
-          {error}
+          {error || task.error}
         </p>
       )}
     </article>

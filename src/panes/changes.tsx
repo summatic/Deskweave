@@ -1,18 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { parsePatch } from "../changes/diff.ts";
+import { useEffect, useState } from "react";
+import { ChangedFiles, Counts, type FileChange, usePolled } from "../changes/ChangedFiles.tsx";
 import { definePane, type PaneProps } from "../pane.ts";
-import "./changes.css";
 
 /** What the files are compared with. The core offers those that a project has. */
 type Since = "commit" | "branch" | "job";
-
-interface FileChange {
-  path: string;
-  old_path: string | null;
-  status: string;
-  lines: { added: number; removed: number } | null;
-}
 
 interface Changes {
   folder: string;
@@ -23,11 +15,6 @@ interface Changes {
   truncated: boolean;
 }
 
-interface PatchText {
-  text: string;
-  truncated: boolean;
-}
-
 /** To show a project from another pane, call `open("changes", { folder })` with its absolute path. */
 export interface ChangesParams {
   folder: string;
@@ -35,57 +22,11 @@ export interface ChangesParams {
   file: string;
 }
 
-const REFRESH_MS = 3000;
-
 const SINCE_NAMES: Record<Since, string> = {
   commit: "커밋하지 않은 변경",
   branch: "커밋한 변경까지",
   job: "맡긴 작업이 바꾼 전체",
 };
-
-const STATUS_NAMES: Record<string, string> = {
-  A: "추가",
-  D: "삭제",
-  M: "수정",
-  R: "이름 변경",
-  T: "종류 변경",
-  U: "충돌",
-};
-
-/**
- * Asks the core now and then every few seconds while `active`, one call at a time. A new `key` drops
- * the old answer. An answer equal to the last one does not render again.
- */
-function usePolled<T>(active: boolean, key: string, ask: () => Promise<T>) {
-  const [state, setState] = useState<{ key: string; answer?: T; error: string }>({ key, error: "" });
-  const latest = useRef(ask);
-  latest.current = ask;
-  useEffect(() => {
-    if (!active) return;
-    let stopped = false;
-    let timer = 0;
-    let previous = "";
-    const refresh = async () => {
-      let next: { key: string; answer?: T; error: string };
-      try {
-        next = { key, answer: await latest.current(), error: "" };
-      } catch (reason) {
-        next = { key, error: String(reason) };
-      }
-      if (stopped) return;
-      const text = JSON.stringify(next);
-      if (text !== previous) setState(next);
-      previous = text;
-      timer = window.setTimeout(refresh, REFRESH_MS);
-    };
-    void refresh();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [active, key]);
-  return state.key === key ? state : { key, answer: undefined, error: "" };
-}
 
 function useProjects(visible: boolean, notify: (message: string) => void): string[] | undefined {
   const [projects, setProjects] = useState<string[]>();
@@ -189,113 +130,21 @@ function ChangesPane({ space, visible, params, setParams, setTitle, notify }: Pa
         </p>
       )}
       {changes && current && (
-        <div className="changes-body">
-          <nav aria-label="바뀐 파일">
-            <ul>
-              {files.map((file) => (
-                <li key={file.path}>
-                  <button
-                    aria-current={file === current}
-                    title={file.old_path ? `${file.old_path} → ${file.path}` : file.path}
-                    onClick={() => setParams({ file: file.path })}
-                  >
-                    <FileName path={file.path} />
-                    <span className="changes-meta">
-                      {STATUS_NAMES[file.status] ?? file.status} {file.lines && <Counts lines={file.lines} />}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {changes.truncated && <p>바뀐 파일이 너무 많아 일부만 보여 줍니다.</p>}
-          </nav>
-          <FileView
-            key={`${changes.folder}\n${current.path}`}
-            folder={changes.folder}
-            since={changes.since}
-            file={current}
-            visible={visible}
-          />
-        </div>
+        <ChangedFiles
+          key={changes.folder}
+          files={files}
+          truncated={changes.truncated}
+          current={current}
+          patchKey={changes.since}
+          visible={visible}
+          onSelect={(file) => setParams({ file })}
+          readPatch={({ path, old_path }) =>
+            invoke("file_patch", { folder: changes.folder, since: changes.since, path, oldPath: old_path })
+          }
+        />
       )}
     </div>
   );
 }
-
-function FileName({ path }: { path: string }) {
-  const at = path.lastIndexOf("/") + 1;
-  return (
-    <span className="changes-name">
-      <small>{path.slice(0, at)}</small>
-      {path.slice(at)}
-    </span>
-  );
-}
-
-function Counts({ lines }: { lines: { added: number; removed: number } }) {
-  return (
-    <span className="changes-counts">
-      <span data-kind="added">+{lines.added}</span> <span data-kind="removed">−{lines.removed}</span>
-    </span>
-  );
-}
-
-interface FileViewProps {
-  folder: string;
-  since: Since;
-  file: FileChange;
-  visible: boolean;
-}
-
-function FileView({ folder, since, file, visible }: FileViewProps) {
-  const { answer: patch, error } = usePolled(visible, JSON.stringify([since, file.old_path]), () =>
-    invoke<PatchText>("file_patch", { folder, since, path: file.path, oldPath: file.old_path }),
-  );
-  return (
-    <section aria-label={file.path}>
-      <div className="changes-file">
-        <FileName path={file.path} />
-        {file.old_path && <span className="changes-meta">이전 이름: {file.old_path}</span>}
-      </div>
-      <div className="changes-scroll">
-        {error && (
-          <p role="alert" className="changes-message">
-            {error}
-          </p>
-        )}
-        {patch && <Rows patch={patch.text} emptyText={emptyText(file)} />}
-        {patch?.truncated && <p className="changes-message">길어서 일부를 줄였습니다. 전체는 편집기에서 확인하세요.</p>}
-      </div>
-    </section>
-  );
-}
-
-/** Why a changed file has no lines to show. */
-function emptyText({ lines, status }: FileChange): string {
-  if (!lines) return "텍스트가 아니거나 5MB보다 큰 파일이라 내용을 보여 주지 않습니다.";
-  if (status === "R") return "이름만 바뀌었습니다.";
-  return status === "M" ? "내용은 그대로이고 실행 권한만 바뀌었습니다." : "빈 파일입니다.";
-}
-
-const SIGNS = { added: "+", removed: "−", same: "", gap: "⋯", note: "" };
-
-const Rows = memo(function Rows({ patch, emptyText }: { patch: string; emptyText: string }) {
-  const rows = useMemo(() => parsePatch(patch), [patch]);
-  if (rows.length === 0) return <p className="changes-message">{emptyText}</p>;
-  return (
-    <table className="changes-rows">
-      <tbody>
-        {rows.map((row, at) => (
-          <tr key={at} data-kind={row.kind}>
-            <td>{row.old}</td>
-            <td>{row.new}</td>
-            <td>{SIGNS[row.kind]}</td>
-            <td>{row.text}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-});
 
 export default definePane<ChangesParams>({ title: "변경 내용", key: "folder", component: ChangesPane });
