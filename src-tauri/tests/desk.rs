@@ -53,6 +53,7 @@ const node = (id, mode, prompt, after = []) => ({ id, name: "노드 " + id, prom
 if (role.includes("계획을 만듭니다")) {
   if (prompt.includes("물어봐")) answer({ nodes: [node("ask", "ask", "ASK")] });
   if (prompt.includes("느리게")) answer({ nodes: [node("slow", "ask", "$ sleep 60")] });
+  if (prompt.includes('"lost_changes":"')) answer({ nodes: [node("edit", "change", "$ grep -q newer a.txt && echo after > a.txt")] });
   if (again) answer({ nodes: [node("look", "ask", "$ cat a.txt")] });
   if (!prompt.includes("# 돌려받은 답")) answer({ nodes: [node("edit", "change", "x", ["edit"])] });
   answer({ nodes: [node("edit", "change", "$ echo after > a.txt"), node("read", "ask", "$ cat a.txt", ["edit"])] });
@@ -258,8 +259,11 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     desk.remark(&id, Action::Answer, "A로").unwrap();
     assert!(desk.remark(&id, Action::Approve, "").is_err());
     let task = ended(&desk, &id);
-    assert_eq!(task.state, TaskState::Done, "{task:#?}");
-    assert_eq!(task.result.unwrap().verification[0].result, "after\n");
+    // Done, but the first pass's changes wait for the user.
+    assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
+    let result = task.result.unwrap();
+    assert_eq!((result.status, result.changes), (Status::Done, true));
+    assert_eq!(result.verification[0].result, "after\n");
     let calls = fs::read_to_string(dirs.root.join("calls.txt")).unwrap();
     assert!(calls.contains(r#"\"feedback\":\"A로\""#), "{calls}");
 
@@ -271,10 +275,40 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     task.stage = Some(Stage::Reporting);
     records.save_task(&task).unwrap();
     let again = open();
-    assert_eq!(ended(&again, &id).state, TaskState::Done);
+    assert_eq!(ended(&again, &id).state, TaskState::Feedback);
     assert_eq!(last_task().passes[1].run, run);
     let view = desk.chat().unwrap().tasks.pop().unwrap();
     assert_eq!(view.workflows, [format!("{id}r1"), format!("{id}r2")]);
+
+    // The original changed meanwhile, so nothing is applied, and a revision starts from it again.
+    assert_eq!(desk.changes(&id).unwrap().files.len(), 1);
+    assert!(desk
+        .patch(&id, "a.txt", None)
+        .unwrap()
+        .text
+        .contains("+after"));
+    fs::write(repo.join("a.txt"), "newer\n").unwrap();
+    git(&repo, &["commit", "-qam", "newer"]);
+    let problem = desk.remark(&id, Action::Approve, "").unwrap_err();
+    assert!(problem.contains("a.txt"), "{problem}");
+    let task = ended(&desk, &id);
+    assert_eq!(
+        (task.state, task.error),
+        (TaskState::Feedback, Some(problem))
+    );
+    desk.remark(&id, Action::Revise, "다시").unwrap();
+    let task = ended(&desk, &id);
+    assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
+    let calls = fs::read_to_string(dirs.root.join("calls.txt")).unwrap();
+    assert!(
+        calls.contains(r#"\"lost_changes\":\"diff --git a/a.txt"#),
+        "{calls}"
+    );
+    desk.remark(&id, Action::Approve, "").unwrap();
+    let task = ended(&desk, &id);
+    assert_eq!(task.state, TaskState::Done, "{task:#?}");
+    assert!(task.result.unwrap().applied.is_some());
+    assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "after\n");
 
     // A node's own question makes the task wait for the user, with no result yet.
     desk.say("r6", "맡겨: 물어봐").unwrap();

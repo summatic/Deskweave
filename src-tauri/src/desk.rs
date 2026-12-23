@@ -16,8 +16,9 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, EventTarget, State, WebviewWindow};
 
 use crate::accounts;
+use crate::apply::{Applied, Work};
 use crate::call::{readable, Caller};
-use crate::changes::Projects;
+use crate::changes::{Changed, Patch, Projects};
 use crate::evoroute::{Evoroute, Status as EngineStatus};
 use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
 use crate::secretary::{self, Said, Underway};
@@ -114,6 +115,17 @@ pub struct Pass {
     pub run: Option<String>,
     /// The copy that holds the run's changes.
     pub workspace: Option<String>,
+    /// The original project's commit that the work started from. Only on a pass that did not go on
+    /// from an earlier one's copy.
+    pub base: Option<String>,
+    /// The commit in `workspace` that holds the result, if it differs from the original.
+    pub commit: Option<String>,
+    /// The original had changed when the user approved, so nothing was applied.
+    pub conflict: bool,
+    /// Starts from the original again, because the pass before ended in a conflict.
+    pub fresh: bool,
+    /// When the changes went into the original project.
+    pub applied: Option<u64>,
     pub report: Option<Report>,
     /// The written result, relative to the window's artifacts folder.
     pub artifact: Option<String>,
@@ -193,6 +205,9 @@ pub struct ResultView {
     pub feedback: Option<lead::Feedback>,
     pub next: String,
     pub limits: Vec<String>,
+    /// Whether there are changes that approving puts into the original project. See `task_changes`.
+    pub changes: bool,
+    pub applied: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -251,6 +266,8 @@ impl Task {
                 feedback: report.feedback,
                 next: report.next,
                 limits: report.limits,
+                changes: self.work(self.passes.len()).is_some(),
+                applied: pass.applied,
             }),
             created: self.created,
             updated: self.updated,
@@ -294,20 +311,46 @@ impl Task {
                         Action::Retry => "다시 해 주세요.".to_string(),
                         _ => remark.comment.clone(),
                     },
+                    lost_changes: None,
                 })
             })
             .collect()
     }
 
-    /// The project, or the copy with the changes that earlier passes made to it.
-    fn folder(&self) -> Option<&str> {
-        self.passes
-            .iter()
-            .rev()
-            .skip(1)
-            .filter_map(|pass| pass.workspace.as_deref())
-            .find(|folder| Path::new(folder).is_dir())
-            .or(self.order.folder.as_deref())
+    /// The passes before `end` that build on each other's copies.
+    fn chain(&self, end: usize) -> &[Pass] {
+        let passes = &self.passes[..end];
+        let start = passes.iter().rposition(|pass| pass.fresh);
+        &passes[start.unwrap_or(0)..]
+    }
+
+    /// The earlier pass's copy that the current one goes on with. None for the original.
+    fn copy(&self) -> Option<&str> {
+        if self.pass().fresh {
+            return None;
+        }
+        let before = self.chain(self.passes.len() - 1);
+        let mut copies = before.iter().rev().filter_map(|it| it.workspace.as_deref());
+        copies.find(|folder| Path::new(folder).is_dir())
+    }
+
+    /// All changes made by the passes before `end`, if there are any.
+    fn work(&self, end: usize) -> Option<Work<'_>> {
+        let chain = self.chain(end);
+        let last = chain.iter().rev().find(|pass| pass.commit.is_some())?;
+        Some(Work {
+            copy: Path::new(last.workspace.as_deref()?),
+            base: chain.iter().rev().find_map(|pass| pass.base.as_deref())?,
+            commit: last.commit.as_deref()?,
+        })
+    }
+
+    fn next_pass(&mut self) {
+        let fresh = self.pass().conflict;
+        self.passes.push(Pass {
+            fresh,
+            ..Pass::default()
+        });
     }
 }
 
@@ -318,6 +361,8 @@ struct Inner {
     changed: Box<dyn Fn() + Send + Sync>,
     /// Held while the secretary answers, so that it answers one thing after the other.
     talking: Mutex<()>,
+    /// Held while the user's word on a result is carried out.
+    deciding: Mutex<()>,
     /// Held while a task is read and written back.
     writing: Mutex<()>,
     /// The tasks that a thread works on, with the switch that stops each one.
@@ -349,6 +394,7 @@ impl Desk {
             records,
             changed: Box::new(changed),
             talking: Mutex::default(),
+            deciding: Mutex::default(),
             writing: Mutex::default(),
             working: Mutex::default(),
             looked: Mutex::new(Looked {
@@ -443,7 +489,7 @@ impl Desk {
                     comment: String::new(),
                     at: now(),
                 });
-                task.passes.push(Pass::default());
+                task.next_pass();
             }
             task.state = TaskState::Waiting;
             task.stage = None;
@@ -471,6 +517,12 @@ impl Desk {
         if goes_on && comment.trim().is_empty() {
             return Err("무엇을 할지 적어 주세요.".into());
         }
+        // One at a time, so that nothing is applied twice.
+        let _deciding = lock(&self.0.deciding);
+        let applied = match action {
+            Action::Approve => self.apply(id)?,
+            _ => None,
+        };
         self.update(id, |task| {
             let state = task.state;
             let pass = task.pass_mut();
@@ -488,6 +540,8 @@ impl Desk {
                 comment: comment.trim().to_string(),
                 at: now(),
             });
+            pass.applied = applied;
+            pass.conflict &= applied.is_none();
             task.error = None;
             match action {
                 Action::Approve => task.state = TaskState::Done,
@@ -496,7 +550,7 @@ impl Desk {
                     task.error = Some("반려했습니다.".into());
                 }
                 _ => {
-                    task.passes.push(Pass::default());
+                    task.next_pass();
                     task.state = TaskState::Waiting;
                 }
             }
@@ -506,6 +560,61 @@ impl Desk {
             self.start(id);
         }
         Ok(())
+    }
+
+    /// Puts the task's changes into the original project, if it has any. Returns when that was.
+    fn apply(&self, id: &str) -> Result<Option<u64>, String> {
+        let task = self.task(id)?;
+        let pass = task.pass();
+        if pass.report.is_none() || pass.remark.is_some() {
+            return Err("승인할 결과가 없습니다.".into());
+        }
+        if task.state == TaskState::Failed {
+            return Err("실패한 결과는 승인할 수 없습니다.".into());
+        }
+        let (Some(work), Some(project)) = (task.work(task.passes.len()), &task.order.folder) else {
+            return Ok(None);
+        };
+        match self.projects().apply(work, Path::new(project))? {
+            Applied::Done => Ok(Some(now())),
+            Applied::Conflict(files) => {
+                let some = files.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+                let more = match files.len().saturating_sub(5) {
+                    0 => String::new(),
+                    more => format!(" 외 {more}개"),
+                };
+                let problem = format!(
+                    "작업을 시작한 뒤 원본에서 바뀐 파일이 있어 적용하지 않았습니다: {some}{more}. 원본을 되돌리고 다시 승인하거나, 원본에서 바꾼 것을 커밋한 뒤 수정 지시를 보내면 새 원본에서 다시 합니다."
+                );
+                self.update(id, |task| {
+                    task.pass_mut().conflict = true;
+                    task.state = TaskState::Feedback;
+                    task.error = Some(problem.clone());
+                    Ok(())
+                })?;
+                Err(problem)
+            }
+        }
+    }
+
+    /// What approving a task puts into the original project.
+    pub fn changes(&self, id: &str) -> Result<Changed, String> {
+        let task = self.task(id)?;
+        match task.work(task.passes.len()) {
+            Some(work) => self.projects().work_files(work),
+            None => Ok(Changed {
+                files: Vec::new(),
+                truncated: false,
+            }),
+        }
+    }
+
+    pub fn patch(&self, id: &str, path: &str, old_path: Option<&str>) -> Result<Patch, String> {
+        let task = self.task(id)?;
+        let work = task
+            .work(task.passes.len())
+            .ok_or("바뀐 파일이 없습니다.")?;
+        self.projects().work_patch(work, path, old_path)
     }
 
     pub fn assistants(&self) -> Result<Assistants, String> {
@@ -591,7 +700,7 @@ impl Desk {
             &self.assistants()?.secretary,
             &said,
             &underway,
-            &Projects::new(&self.0.home, self.0.space).list(),
+            &self.projects().list(),
             &AtomicBool::new(false),
         )
     }
@@ -624,8 +733,9 @@ impl Desk {
         let flows = self.workflows()?;
         let lead = self.assistants()?.lead;
         let dirs = self.dirs();
-        let start_folder = task.folder().map(str::to_string);
-        let folder = readable(start_folder.as_deref().unwrap_or_default(), &dirs);
+        let start = task.copy().or(task.order.folder.as_deref());
+        let folder = readable(start.unwrap_or_default(), &dirs);
+        let rounds = self.rounds(&task);
 
         if task.pass().plan.is_none() {
             self.enter(id, Stage::Planning)?;
@@ -633,7 +743,7 @@ impl Desk {
                 caller: &self.caller(),
                 choice: &lead,
                 order: &task.order,
-                rounds: &task.history(),
+                rounds: &rounds,
                 folder: &folder,
                 stopped,
             }
@@ -648,6 +758,14 @@ impl Desk {
             self.enter(id, Stage::Running)?;
             if stopped.load(Ordering::Relaxed) {
                 return Err(STOPPED.into());
+            }
+            if task.copy().is_none() && task.order.folder.is_some() {
+                // A project without a commit can only be read, so it needs no base.
+                let base = self.projects().head(&folder).ok();
+                self.update(id, |task| {
+                    task.pass_mut().base = base;
+                    Ok(())
+                })?;
             }
             let run = self.launch(id, &flows, &lead, &folder)?;
             self.update(id, |task| {
@@ -664,11 +782,17 @@ impl Desk {
             self.enter(id, Stage::Reporting)?;
             let outcomes = self.outcomes(&task, &detail)?;
             let changed = detail["mission"]["workspace"].as_str();
+            // Fixed now, so that what the user sees and approves cannot change afterwards.
+            self.update(id, |task| {
+                task.pass_mut().workspace = changed.map(str::to_string);
+                Ok(())
+            })?;
+            let commit = self.commit(id)?;
             let report = Lead {
                 caller: &self.caller(),
                 choice: &lead,
                 order: &task.order,
-                rounds: &task.history(),
+                rounds: &rounds,
                 folder: &changed.map_or(folder, |changed| readable(changed, &dirs)),
                 stopped,
             }
@@ -676,19 +800,47 @@ impl Desk {
             let artifact = write_artifact(&dirs, &task, &report)?;
             self.update(id, |task| {
                 let pass = task.pass_mut();
-                pass.workspace = changed.map(str::to_string);
+                pass.commit = commit;
                 pass.artifact = Some(artifact);
+                pass.report = Some(report.clone());
+                let unapplied = task.work(task.passes.len()).is_some();
                 task.stage = None;
                 task.state = match report.status {
+                    // Changes go into the original only after the user has approved them.
+                    Status::Done if unapplied => TaskState::Feedback,
                     Status::Done => TaskState::Done,
                     Status::Failed => TaskState::Failed,
                     Status::NeedsFeedback => TaskState::Feedback,
                 };
-                task.pass_mut().report = Some(report);
                 Ok(())
             })?;
         }
         Ok(())
+    }
+
+    /// The commit with the current pass's result, if it differs from the original.
+    fn commit(&self, id: &str) -> Result<Option<String>, String> {
+        let mut task = self.task(id)?;
+        let Some(copy) = task.pass().workspace.clone() else {
+            return Ok(None);
+        };
+        let commit = self.projects().head(Path::new(&copy))?;
+        task.pass_mut().commit = Some(commit.clone());
+        let Some(work) = task.work(task.passes.len()) else {
+            return Ok(None);
+        };
+        let changed = self.projects().work_files(work)?;
+        Ok((!changed.files.is_empty()).then_some(commit))
+    }
+
+    fn rounds(&self, task: &Task) -> Vec<Round> {
+        let mut rounds = task.history();
+        if let (true, Some(last)) = (task.pass().fresh, rounds.last_mut()) {
+            last.lost_changes = task
+                .work(task.passes.len() - 1)
+                .and_then(|work| self.projects().work_text(work).ok());
+        }
+        rounds
     }
 
     /// Starts the plan's workflow, unless an earlier try did and its answer got lost.
@@ -908,6 +1060,10 @@ impl Desk {
         SpaceDirs::new(&self.0.home, self.0.space)
     }
 
+    fn projects(&self) -> Projects {
+        Projects::new(&self.0.home, self.0.space)
+    }
+
     fn caller(&self) -> Caller {
         Caller::new(&self.0.home, self.0.space)
     }
@@ -1021,6 +1177,26 @@ pub fn task_cancel(
     task: String,
 ) -> Result<(), String> {
     desks.of(&window)?.cancel(&task)
+}
+
+#[tauri::command(async)]
+pub fn task_changes(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    task: String,
+) -> Result<Changed, String> {
+    desks.of(&window)?.changes(&task)
+}
+
+#[tauri::command(async)]
+pub fn task_patch(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    task: String,
+    path: String,
+    old_path: Option<String>,
+) -> Result<Patch, String> {
+    desks.of(&window)?.patch(&task, &path, old_path.as_deref())
 }
 
 #[tauri::command(async)]
