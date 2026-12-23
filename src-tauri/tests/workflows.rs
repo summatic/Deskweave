@@ -581,7 +581,9 @@ fn joined_workflows_follow_each_other(flows: &Workflows, engine: &Evoroute, repo
 
     // The next one fails, and the one after it waits until the user has carried it on.
     let shown = wait_joined(flows, &run.id, [Some("succeeded"), Some("failed"), None]);
-    assert_eq!(shown["settled"], true);
+    // It may have failed just after the last look.
+    flows.go_on_joined().unwrap();
+    assert_eq!(flows.joined_run(&run.id).unwrap()["settled"], true);
     assert!(!flows.go_on_joined().unwrap());
     let second = shown["items"][1]["run"].as_str().unwrap().to_string();
     let detail = flows.run_detail(&second).unwrap();
