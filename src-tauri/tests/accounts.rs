@@ -11,9 +11,12 @@ fn installed(program: &str) -> bool {
 fn signed_out_agents_say_so() {
     let home = std::env::temp_dir().join(format!("dw-accounts-{}", std::process::id()));
     let dirs = SpaceDirs::new(&home, Space::Work);
-    let status = accounts::status(&dirs).unwrap();
+    dirs.prepare(&SpaceDirs::new(&home, Space::Personal))
+        .unwrap();
+    let status = accounts::status(&dirs);
     std::fs::remove_dir_all(&home).unwrap();
 
+    assert_eq!(status.warnings, [] as [&str; 0]);
     if installed("claude") {
         assert_eq!(status.claude.error, None);
         assert_eq!(status.claude.auth.unwrap()["loggedIn"], false);

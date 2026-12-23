@@ -1,7 +1,6 @@
 //! Reads which account each agent uses and how much of its plan is used up, by asking the agents
 //! themselves. The app never touches their tokens.
 
-use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -47,20 +46,18 @@ pub struct Codex {
     pub error: Option<String>,
 }
 
-pub fn status(dirs: &SpaceDirs) -> Result<AccountStatus, String> {
-    for dir in [&dirs.claude, &dirs.codex] {
-        fs::create_dir_all(dir).map_err(|err| format!("폴더 준비 실패: {err}"))?;
-    }
+/// The space has to be prepared, because its shell startup file leads to the user's own.
+pub fn status(dirs: &SpaceDirs) -> AccountStatus {
     let (claude, codex) = thread::scope(|scope| {
         let codex = scope.spawn(|| read_codex(dirs));
         (read_claude(dirs), codex.join().expect("no panic"))
     });
     let (claude, warnings) = claude;
-    Ok(AccountStatus {
+    AccountStatus {
         claude,
         codex,
         warnings,
-    })
+    }
 }
 
 /// Asks for the usage in stream mode, which needs no model call. Settings, hooks and MCP servers are
