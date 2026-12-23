@@ -27,6 +27,7 @@ export interface MissionSummary extends Mission {
 export interface Attempt {
   id: string;
   agent: string;
+  model: string | null;
   model_resolved: string | null;
   status: string;
   fail_class: string | null;
@@ -152,8 +153,11 @@ export function changedClone({ mission, steps }: MissionDetail): string | null {
 
 /** Run in the original repository, this brings in the branch that the job committed to and shows it. */
 export function fetchCommand(detail: MissionDetail): string | null {
-  const { mission } = detail;
   const clone = changedClone(detail);
-  if (mission.status !== "succeeded" || !clone) return null;
-  return `git fetch '${clone.replaceAll("'", `'\\''`)}' evo/${mission.id} && git diff HEAD...FETCH_HEAD`;
+  if (detail.mission.status !== "succeeded" || !clone) return null;
+  return fetchFrom(clone, detail.mission.id);
+}
+
+export function fetchFrom(clone: string, mission: string): string {
+  return `git fetch '${clone.replaceAll("'", `'\\''`)}' evo/${mission} && git diff HEAD...FETCH_HEAD`;
 }

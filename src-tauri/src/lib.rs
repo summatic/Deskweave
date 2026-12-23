@@ -11,6 +11,7 @@ pub mod secrets;
 pub mod slack;
 pub mod space;
 pub mod sync;
+pub mod workflows;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -304,6 +305,15 @@ pub fn run() {
             evoroute::evoroute_agents,
             evoroute::evoroute_probe,
             evoroute::evoroute_log,
+            workflows::workflow_library,
+            workflows::workflow_save,
+            workflows::workflow_delete,
+            workflows::workflow_levels,
+            workflows::workflow_run,
+            workflows::workflow_runs,
+            workflows::workflow_drawn,
+            workflows::workflow_questions,
+            workflows::workflow_answer,
             list_documents,
             read_document,
             sync::sync_status,
