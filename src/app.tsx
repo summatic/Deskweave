@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { AddMenu } from "./add-menu.tsx";
+import { SidePanelIcon, Weave } from "./icons.tsx";
 import { inputSettings } from "./input-settings.ts";
 import {
   defaultLayout,
@@ -14,6 +15,7 @@ import {
 } from "./layout.ts";
 import type { SpaceInfo } from "./pane.ts";
 import { PANES } from "./registry.ts";
+import { SettingsMenu } from "./settings-menu.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { type Workbench, WorkbenchView } from "./workbench.tsx";
 
@@ -111,35 +113,14 @@ export function App() {
 
   return (
     <>
-      <header>
+      <header className="titlebar" data-tauri-drag-region>
+        <Weave warp="var(--accent)" weft="var(--muted)" />
         <strong className="space">{space.title}</strong>
         <span className="root">{space.root}</span>
-        <span className="spacer" />
-        <button onClick={checkAccounts} disabled={checking}>
-          계정 확인
-        </button>
-        <label>
-          <input
-            type="checkbox"
-            defaultChecked={inputSettings.hangulFix}
-            onChange={(event) => (inputSettings.hangulFix = event.target.checked)}
-          />
-          한글 보정
-        </label>
-        <label title="입력한 글자가 그대로 기록됩니다">
-          <input
-            type="checkbox"
-            checked={tracing}
-            onChange={(event) => {
-              inputSettings.trace.clear();
-              inputSettings.trace.enabled = event.target.checked;
-              setTracing(event.target.checked);
-            }}
-          />
-          입력 기록
-        </label>
+        <span className="spacer" data-tauri-drag-region />
         {tracing && (
           <button
+            title="입력한 글자를 기록하고 있습니다. 누르면 기록을 복사합니다."
             onClick={() =>
               navigator.clipboard
                 .writeText(inputSettings.trace.text())
@@ -154,7 +135,23 @@ export function App() {
           onOpen={(kind, params) => workbench.current?.open(kind, params)}
           notify={setNotice}
         />
-        <button onClick={() => workbench.current?.toggleSide()}>오른쪽 패널</button>
+        <SettingsMenu
+          checking={checking}
+          onCheckAccounts={checkAccounts}
+          tracing={tracing}
+          onTrace={(on) => {
+            inputSettings.trace.clear();
+            inputSettings.trace.enabled = on;
+            setTracing(on);
+          }}
+        />
+        <button
+          aria-label="오른쪽 패널"
+          title="오른쪽 패널"
+          onClick={() => workbench.current?.toggleSide()}
+        >
+          <SidePanelIcon />
+        </button>
       </header>
       {notice && (
         <div className="notice" role="status">
