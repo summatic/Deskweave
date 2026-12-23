@@ -35,6 +35,13 @@ test("seen work is forgotten when it is gone, but not when the list could not be
   assert.equal(seenAfter(seen, { items: [], errors: ["x"] }, []).size, 1);
 });
 
+test("a run counts as seen while it is shown, and stays seen while Evoroute is stopped", () => {
+  const run = { ...item("run:m1:Done", "done"), open: { kind: "workflows", params: { workflow: "f1", view: "run", run: "m1" } } };
+  const seen = seenAfter(new Set(), { items: [run], errors: [] }, ["m1"]);
+  assert.equal(seen.size, 1);
+  assert.equal(seenAfter(seen, { items: [], errors: [] }, []).size, 1);
+});
+
 test("waiting time is short and unknown when it began before the app", () => {
   const minutes = (count: number) => elapsed(0, count * 60_000);
   assert.deepEqual([minutes(0), minutes(5), minutes(61), minutes(1500)], ["방금", "5분", "1시간", "1일"]);

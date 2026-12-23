@@ -1,18 +1,23 @@
-import { useId } from "react";
-import { AGENT_NAMES } from "../panes/agents-model.ts";
-import { type AgentName, type Choice, EFFORTS, MODELS } from "./model.ts";
+import { AGENT_NAMES, type Mode } from "../panes/agents-model.ts";
+import { ModelSelect } from "./ModelSelect.tsx";
+import { type AgentName, agentsFor, type Choice, EFFORTS } from "./model.ts";
 
 interface ChoicePickerProps {
   label: string;
-  agents: AgentName[];
+  space: string;
+  /** Null where the choice is for nodes of both kinds. */
+  mode: Mode | null;
   choice: Choice | null;
   onChange(choice: Choice): void;
 }
 
 /** An agent, one of its models and an effort. */
-export function ChoicePicker({ label, agents, choice, onChange }: ChoicePickerProps) {
-  const models = useId();
+export function ChoicePicker({ label, space, mode, choice, onChange }: ChoicePickerProps) {
   const agent = choice?.agent;
+  const usable = agentsFor(space, mode);
+  const offered = agentsFor(space, null);
+  // Antigravity's model names already hold the effort.
+  const effortApplies = choice !== null && (choice.agent !== "agy" || choice.model === "" || choice.effort !== "");
   return (
     <div className="flow-choice">
       <select
@@ -22,40 +27,34 @@ export function ChoicePicker({ label, agents, choice, onChange }: ChoicePickerPr
       >
         {!agent && <option value="">정하지 않음</option>}
         {/* A choice that no longer fits stays visible, so that the user can see what to change. */}
-        {agent && !agents.includes(agent) && <option value={agent}>{AGENT_NAMES[agent]} (쓸 수 없음)</option>}
-        {agents.map((name) => (
-          <option key={name} value={name}>
+        {agent && !offered.includes(agent) && <option value={agent}>{AGENT_NAMES[agent]} (쓸 수 없음)</option>}
+        {offered.map((name) => (
+          <option key={name} value={name} disabled={!usable.includes(name)}>
             {AGENT_NAMES[name]}
+            {name === "codex" && mode !== "change" && " (수정 노드만)"}
           </option>
         ))}
       </select>
       {choice && (
-        <>
-          <input
-            aria-label={`${label} 모델`}
-            placeholder="기본 모델"
-            list={models}
-            value={choice.model}
-            spellCheck={false}
-            autoCapitalize="off"
-            onChange={(event) => onChange({ ...choice, model: event.target.value })}
-          />
-          <datalist id={models}>
-            {MODELS[choice.agent].map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-          <select
-            aria-label={`${label} 강도`}
-            value={choice.effort}
-            onChange={(event) => onChange({ ...choice, effort: event.target.value })}
-          >
-            <option value="">기본 강도</option>
-            {EFFORTS[choice.agent].map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </>
+        <ModelSelect
+          key={choice.agent}
+          label={`${label} 모델`}
+          agent={choice.agent}
+          model={choice.model}
+          onChange={(model) => onChange({ ...choice, model, effort: choice.agent === "agy" && model ? "" : choice.effort })}
+        />
+      )}
+      {choice && effortApplies && (
+        <select
+          aria-label={`${label} 강도`}
+          value={choice.effort}
+          onChange={(event) => onChange({ ...choice, effort: event.target.value })}
+        >
+          <option value="">기본 강도</option>
+          {EFFORTS[choice.agent].map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
       )}
     </div>
   );

@@ -68,6 +68,9 @@ pub enum Agent {
 pub struct Job {
     pub mode: Mode,
     pub agent: Agent,
+    /// Empty for the agent's own default.
+    #[serde(default)]
+    pub model: String,
     pub folder: String,
     pub prompt: String,
 }
@@ -259,6 +262,7 @@ impl Evoroute {
 
     pub fn submit(&self, job: &Job) -> Result<Value, String> {
         let agents = agents_for(self.dirs.space, job.mode, job.agent)?;
+        let agents = with_model(&agents, job.agent, job.model.trim())?;
         self.call(
             "POST",
             "/api/missions",
@@ -449,6 +453,20 @@ pub(crate) fn agents_for(
     Ok(agents)
 }
 
+/// Names the model the way Evoroute reads it: `agent/model`.
+fn with_model(agents: &[&str], agent: Agent, model: &str) -> Result<Vec<String>, String> {
+    if model.is_empty() {
+        return Ok(agents.iter().map(|name| name.to_string()).collect());
+    }
+    if agent == Agent::Auto {
+        return Err("모델을 고르려면 에이전트도 골라 주세요.".into());
+    }
+    Ok(agents
+        .iter()
+        .map(|name| format!("{name}/{model}"))
+        .collect())
+}
+
 fn read_remote(file: &Path, space: Space) -> Result<Option<Remote>, String> {
     let describe = |err: &dyn std::fmt::Display| format!("{}: {err}", file.display());
     let bytes = match fs::read(file) {
@@ -552,6 +570,14 @@ mod tests {
             assert!(!auto(space, Mode::Ask).contains(&"codex"));
             assert!(agents_for(space, Mode::Ask, Agent::Codex).is_err());
         }
+    }
+
+    #[test]
+    fn a_model_needs_an_agent() {
+        let name = |agent, model| with_model(&["claude"], agent, model);
+        assert_eq!(name(Agent::Claude, "opus").unwrap(), ["claude/opus"]);
+        assert_eq!(name(Agent::Auto, "").unwrap(), ["claude"]);
+        assert!(name(Agent::Auto, "opus").is_err());
     }
 
     #[test]

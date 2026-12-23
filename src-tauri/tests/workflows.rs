@@ -8,9 +8,11 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use deskweave_lib::attention::Turn;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
+use deskweave_lib::runs::runs;
 use deskweave_lib::schedules::{Schedule, Timing};
-use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use deskweave_lib::workflows::{Choice, Level, Levels, Node, Worker, Workflow, Workflows};
 use serde_json::Value;
 
@@ -51,6 +53,7 @@ impl Home {
             format!("export PATH='{}:{inherited}'\n", bin.display()),
         )
         .unwrap();
+        std::env::set_var(EVOROUTE_PORTS, "17821");
         std::env::set_var("SHELL", "/bin/bash");
         std::env::set_var("HOME", &path);
         std::env::remove_var("XDG_CONFIG_HOME");
@@ -222,6 +225,13 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     assert_eq!(question["target_id"], second.as_str());
     assert_eq!(question["payload"]["text"], "어느 색?");
     let id = question["id"].as_str().unwrap();
+    let listed = runs(&home.0, Space::Personal).unwrap();
+    assert_eq!(
+        listed.iter().map(|item| item.turn).collect::<Vec<_>>(),
+        [Turn::Answer, Turn::Done]
+    );
+    assert_eq!(listed[0].id, format!("run:{id}"));
+    assert_eq!(listed[0].detail.as_deref(), Some("어느 색?"));
     flows.answer(id, "own", "파랑").unwrap();
     let detail = wait(&engine, &second, finished);
     let review = output(&engine, &detail, "review");

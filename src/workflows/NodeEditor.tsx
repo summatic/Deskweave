@@ -1,7 +1,17 @@
 import type { Mode } from "../panes/agents-model.ts";
 import { AGENT_NAMES } from "../panes/agents-model.ts";
 import { ChoicePicker } from "./ChoicePicker.tsx";
-import { agentsFor, canConnect, describeChoice, type FlowNode, type Level, LEVEL_NAMES, type Levels, LEVELS } from "./model.ts";
+import {
+  agentsFor,
+  canConnect,
+  describeChoice,
+  type FlowNode,
+  type Level,
+  LEVEL_NAMES,
+  type Levels,
+  LEVELS,
+  SUGGESTED_LEVELS,
+} from "./model.ts";
 
 interface NodeEditorProps {
   space: string;
@@ -9,10 +19,12 @@ interface NodeEditorProps {
   nodes: FlowNode[];
   levels: Levels;
   onChange(change: Partial<FlowNode>): void;
+  onOpenLevels(): void;
+  onFillLevels(): void;
   onRemove(): void;
 }
 
-export function NodeEditor({ space, node, nodes, levels, onChange, onRemove }: NodeEditorProps) {
+export function NodeEditor({ space, node, nodes, levels, onChange, onOpenLevels, onFillLevels, onRemove }: NodeEditorProps) {
   const agents = agentsFor(space, node.mode);
   const { worker } = node;
   const chosen = worker.by === "level" ? levels[worker.level] : worker;
@@ -66,14 +78,33 @@ export function NodeEditor({ space, node, nodes, levels, onChange, onRemove }: N
       {worker.by === "choice" ? (
         <ChoicePicker
           label="노드"
-          agents={agents}
+          space={space}
+          mode={node.mode}
           choice={worker}
           onChange={(choice) => onChange({ worker: { by: "choice", ...choice } })}
         />
+      ) : chosen ? (
+        <div className="flow-row">
+          <span className="flow-hint">{describeChoice(chosen, AGENT_NAMES)}</span>
+          <button type="button" onClick={onOpenLevels}>
+            바꾸기
+          </button>
+        </div>
       ) : (
-        <p className="flow-hint">
-          {chosen ? describeChoice(chosen, AGENT_NAMES) : "이 난이도의 모델을 아직 정하지 않았습니다. ‘난이도별 모델’에서 정해 주세요."}
-        </p>
+        <div className="flow-unset" role="status">
+          <p>
+            난이도 {LEVEL_NAMES[worker.level]}에 맡길 모델을 아직 정하지 않았습니다. 추천값은{" "}
+            {describeChoice(SUGGESTED_LEVELS[worker.level]!, AGENT_NAMES)}입니다.
+          </p>
+          <div className="flow-row">
+            <button type="button" onClick={onFillLevels}>
+              추천값 넣기
+            </button>
+            <button type="button" onClick={onOpenLevels}>
+              모델 고르기
+            </button>
+          </div>
+        </div>
       )}
       {chosen && !agents.includes(chosen.agent) && (
         <p className="flow-error">
