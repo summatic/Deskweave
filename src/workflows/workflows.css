@@ -97,6 +97,15 @@
   gap: 4px;
 }
 
+.flow-row > select {
+  flex: 1;
+  min-width: 0;
+}
+
+.flow-canvas .flow-question {
+  margin-bottom: 10px;
+}
+
 .flow-start {
   display: flex;
   flex-direction: column;
@@ -147,6 +156,10 @@
   border-radius: 6px;
 }
 
+.flow-canvas:not(:has(> aside)) {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
 .flow-canvas > aside {
   min-width: 0;
   overflow-y: auto;
@@ -171,7 +184,7 @@
     overflow: auto;
   }
 
-  .flow-canvas {
+  .flow-canvas:has(> aside) {
     grid-template: minmax(140px, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
   }
 
@@ -245,7 +258,21 @@
 }
 
 .flow-question p {
+  margin: 0;
   white-space: pre-wrap;
+}
+
+.flow-unset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+}
+
+.flow-unset p {
+  margin: 0;
 }
 
 .flow-attempts {
@@ -261,22 +288,6 @@
   font: 12px/1.5 ui-monospace, Menlo, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.flow-phase {
-  color: var(--muted);
-}
-
-.flow-phase:is([data-phase="doing"], [data-phase="asking"]) {
-  color: var(--accent);
-}
-
-.flow-phase[data-phase="done"] {
-  color: var(--text);
-}
-
-.flow-phase[data-phase="failed"] {
-  color: var(--error);
 }
 
 .flow-node {
@@ -301,28 +312,16 @@
   font-size: 11px;
 }
 
-.flow-node:is([data-phase="doing"], [data-phase="asking"]) {
-  border-color: var(--accent);
+.flow-node .state {
+  color: var(--state);
 }
 
-.flow-node:is([data-phase="doing"], [data-phase="asking"]) .flow-phase {
-  color: var(--accent);
+.flow-node:is([data-state="running"], [data-state="feedback"], [data-state="failed"]) {
+  border-color: var(--state);
 }
 
-.flow-node[data-phase="asking"] {
+.flow-node[data-state="feedback"] {
   border-style: dashed;
-}
-
-.flow-node[data-phase="done"] .flow-phase {
-  color: var(--text);
-}
-
-.flow-node[data-phase="failed"] {
-  border-color: var(--error);
-}
-
-.flow-node[data-phase="failed"] .flow-phase {
-  color: var(--error);
 }
 
 .react-flow__node.selected .flow-node {
@@ -331,6 +330,8 @@
 }
 
 .flow .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-color: var(--line);
   --xy-edge-stroke: var(--muted);
   --xy-edge-stroke-selected: var(--accent);
   --xy-connectionline-stroke: var(--accent);

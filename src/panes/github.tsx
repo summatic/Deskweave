@@ -200,4 +200,4 @@ function Connect({ spaceTitle, expired, busy, onOpen, onConnect }: ConnectProps)
   );
 }
 
-export default definePane({ title: "GitHub", area: "side", component: GitHubPane });
+export default definePane({ title: "GitHub", component: GitHubPane });

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useState } from "react";
 import { definePane, type PaneProps } from "../pane.ts";
+import { useShown } from "../inbox/store.ts";
 import { usePolling } from "../polling.ts";
 import {
   type Agent,
@@ -16,16 +17,20 @@ import {
   fetchCommand,
   type MissionDetail,
   type MissionSummary,
+  missionState,
   missionStatus,
   type Mode,
 } from "./agents-model.ts";
 import { withoutScheduleTag } from "./schedules-model.ts";
+import { ModelSelect } from "../workflows/ModelSelect.tsx";
+import "../state.css";
 import "./agents.css";
 
 interface Params {
   selected: string;
   mode: Mode;
   agent: Agent;
+  model: string;
   folder: string;
   prompt: string;
 }
@@ -143,7 +148,7 @@ function BlockedAgent({ agent, notify, onChecked }: { agent: string; notify: Pro
 
 function StatusBadge({ mission }: { mission: MissionSummary | MissionDetail["mission"] }) {
   return (
-    <span className="agents-status" data-status={mission.status}>
+    <span className="state" data-state={missionState(mission.status)}>
       {missionStatus(mission)}
     </span>
   );
@@ -159,13 +164,14 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
   const agyAllowed = space.id === "personal";
   const refused = (params.agent === "codex" && !codexAllowed) || (params.agent === "agy" && !agyAllowed);
   const agent = refused ? "auto" : (params.agent ?? "auto");
+  const model = agent === "auto" ? "" : (params.model ?? "");
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSending(true);
     setError("");
     try {
-      const { id } = await invoke<{ id: string }>("evoroute_submit", { job: { mode, agent, folder: folder.trim(), prompt } });
+      const { id } = await invoke<{ id: string }>("evoroute_submit", { job: { mode, agent, model: model.trim(), folder: folder.trim(), prompt } });
       setPrompt("");
       onSubmitted(id);
     } catch (cause) {
@@ -197,12 +203,15 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
           <option value="ask">읽고 답하기</option>
           <option value="change">복제본에서 수정</option>
         </select>
-        <select aria-label="에이전트" value={agent} onChange={(event) => setParams({ agent: event.target.value as Agent })}>
+        <select aria-label="에이전트" value={agent} onChange={(event) => setParams({ agent: event.target.value as Agent, model: "" })}>
           <option value="auto">자동 선택</option>
           <option value="claude">Claude Code</option>
           {codexAllowed && <option value="codex">Codex</option>}
           {agyAllowed && <option value="agy">Antigravity</option>}
         </select>
+        {agent !== "auto" && (
+          <ModelSelect key={agent} label="모델" agent={agent} model={model} onChange={(next) => setParams({ model: next })} />
+        )}
         <button disabled={sending || prompt.trim() === "" || folder.trim() === ""}>맡기기</button>
       </div>
       {error && <p className="agents-error" role="alert">{error}</p>}
@@ -217,6 +226,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
   const [error, setError] = useState("");
   const [canceling, setCanceling] = useState(false);
   const finished = detail !== null && detail.mission.finished_at !== null;
+  useShown(id, visible);
 
   usePolling(visible && !finished, id, async (isCurrent) => {
     try {
@@ -320,4 +330,4 @@ function AgentsHost(props: Props) {
   );
 }
 
-export default definePane<Params>({ title: "에이전트 작업", area: "main", component: AgentsHost });
+export default definePane<Params>({ title: "에이전트 작업", component: AgentsHost });

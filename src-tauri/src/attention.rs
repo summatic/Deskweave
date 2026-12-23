@@ -13,16 +13,19 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
 use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
 use crate::notify::{self, Notice};
+use crate::runs::runs;
 use crate::space::Space;
 
 const INTERVAL: Duration = Duration::from_secs(2);
 const DETAIL_LINES: usize = 10;
+/// Older than this is not new, even if it was not seen before, such as after Evoroute was started.
+const NEWS_FOR_MS: u64 = 60_000;
 
 /// Lists what one kind of agent work is doing in one space.
 type Source = fn(home: &Path, space: Space) -> Result<Vec<Item>, String>;
 
-/// Everything shown in the 내 차례 view. Another kind of agent work needs only its function here.
-const SOURCES: &[Source] = &[terminals];
+/// Everything that the window knows to wait, run or be finished. Another kind of agent work needs only its function here.
+const SOURCES: &[Source] = &[terminals, runs];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -98,16 +101,10 @@ fn terminal_item(agent: &TerminalAgent, screen: impl Fn() -> Option<String>) -> 
             Some("무엇을 하는지 알 수 없습니다.".to_string()),
         ),
     };
-    let name = match agent.name.as_str() {
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        "agy" => "Antigravity",
-        other => other,
-    };
     Some(Item {
         id: format!("{}:{}", agent.terminal, agent.change),
         turn,
-        agent: name.to_string(),
+        agent: agent_name(&agent.name).to_string(),
         title: agent.title.clone().unwrap_or_default(),
         detail,
         since: None,
@@ -116,6 +113,15 @@ fn terminal_item(agent: &TerminalAgent, screen: impl Fn() -> Option<String>) -> 
             params: json!({ "terminal": agent.pane }),
         },
     })
+}
+
+pub(crate) fn agent_name(name: &str) -> &str {
+    match name {
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        "agy" => "Antigravity",
+        other => other,
+    }
 }
 
 /// The end of the screen, from the last line drawn across it. That is where agents ask.
@@ -167,7 +173,10 @@ impl Watch {
             let known = self.known.entry(item.id.clone()).or_insert(Known {
                 // Whatever was there before the app started began at an unknown time.
                 since: self.started.then_some(now),
-                settled: !self.started,
+                settled: !self.started
+                    || item
+                        .since
+                        .is_some_and(|since| now.saturating_sub(since) > NEWS_FOR_MS),
             });
             item.since = item.since.or(known.since);
             if !is_new && !known.settled {
@@ -287,7 +296,7 @@ fn open(app: &AppHandle, space: Space, id: String) {
 fn notice(space: Space, item: &Item) -> Notice {
     let state = match item.turn {
         Turn::Answer => "답을 기다립니다",
-        _ => "작업을 마쳤습니다",
+        _ => "작업이 끝났습니다",
     };
     Notice {
         space,
@@ -300,7 +309,7 @@ fn notice(space: Space, item: &Item) -> Notice {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     let elapsed = SystemTime::now().duration_since(UNIX_EPOCH);
     elapsed.unwrap_or_default().as_millis() as u64
 }
@@ -400,6 +409,21 @@ mod tests {
         assert_eq!(watch.update(&mut failed, 8), Changes::default());
         assert!(fresh(&mut watch, waiting()).is_empty());
         assert_eq!(watch.update(&mut snapshot(&[]), 9).gone, ["a"]);
+    }
+
+    #[test]
+    fn what_ended_long_ago_does_not_notify_when_it_is_first_listed() {
+        let mut watch = Watch::default();
+        watch.update(&mut snapshot(&[]), 1);
+        let mut later = |since| {
+            let mut listed = snapshot(&[("done", Turn::Done)]);
+            listed.items[0].since = Some(since);
+            listed.items[0].id = since.to_string();
+            watch.update(&mut listed.clone(), 100_000);
+            watch.update(&mut listed, 102_000).fresh.len()
+        };
+        assert_eq!(later(5), 0);
+        assert_eq!(later(99_000), 1);
     }
 
     #[test]

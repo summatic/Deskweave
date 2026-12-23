@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { inputSettings } from "../input-settings.ts";
-import { useShownTerminal } from "../inbox/store.ts";
+import { useShown } from "../inbox/store.ts";
+import { markOutput, markRead } from "../terminal-output.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { TerminalView } from "../terminal.ts";
+import { terminalTitle } from "../work/items.ts";
 
 export interface TerminalParams {
   /** The Herdr ID of the terminal, for example `w1:p3`. */
@@ -12,22 +14,27 @@ export interface TerminalParams {
 
 const HISTORY_LINES = 2000;
 
-export function terminalTitle(terminal: string): string {
-  return `터미널 ${terminal.split(":p").at(-1)}`;
-}
-
 function TerminalPane({ params, setParams, setTitle, open, visible, active, notify }: PaneProps<TerminalParams>) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState(false);
-  useShownTerminal(params.terminal, visible);
+  useShown(params.terminal, visible);
+  const shown = useRef({ terminal: params.terminal, visible });
+  shown.current = { terminal: params.terminal, visible };
+  useEffect(() => {
+    if (visible && params.terminal) markRead(params.terminal);
+  }, [visible, params.terminal]);
 
   useEffect(() => {
     setEnded(false);
     const current = new TerminalView(host.current!, {
       hangulFix: () => inputSettings.hangulFix,
       onSend: (text) => inputSettings.trace.sent(text),
+      onOutput: () => {
+        const { terminal, visible } = shown.current;
+        if (terminal && !visible) markOutput(terminal);
+      },
       onClosed: () => setEnded(true),
       onError: notify,
     });
@@ -104,13 +111,16 @@ function TerminalPane({ params, setParams, setTitle, open, visible, active, noti
 
 export default definePane<TerminalParams>({
   title: "터미널",
-  area: "main",
+  key: "terminal",
   component: TerminalPane,
-  async onClose({ terminal }) {
+  async beforeClose({ terminal }) {
     if (!terminal) return;
     const program = await invoke<string | null>("close_terminal", { terminal, force: false });
-    if (program) {
-      return `${terminalTitle(terminal)}에서 ${program} 실행 중이라 끝내지 않았습니다. '창 추가'에서 다시 열거나 끝낼 수 있습니다.`;
-    }
+    if (program === null) return;
+    return {
+      text: `${terminalTitle(terminal)}에서 ${program} 실행 중입니다. 화면에서만 닫으면 계속 실행되고, 왼쪽 작업 목록에서 다시 열 수 있습니다.`,
+      endLabel: "끝내고 닫기",
+      end: () => invoke("close_terminal", { terminal, force: true }),
+    };
   },
 });

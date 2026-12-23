@@ -10,6 +10,7 @@ import {
   addNode,
   connect,
   describeChoice,
+  fillLevels,
   type FlowNode,
   LEVEL_NAMES,
   type Levels,
@@ -35,7 +36,7 @@ interface Params {
   prompt: string;
 }
 
-function WorkflowsPane({ space, visible, params, setParams, open, notify }: PaneProps<Params>) {
+function WorkflowsPane({ space, visible, params, setParams, setTitle, open, notify }: PaneProps<Params>) {
   const [saved, setSaved] = useState<Workflow[] | null>(null);
   const [levels, setLevels] = useState<Levels>(NO_LEVELS);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -83,11 +84,17 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
 
   const view = params.view ?? "edit";
   const flow = draft ?? saved?.find((other) => other.id === params.workflow) ?? null;
+  useEffect(() => setTitle(flow?.name || "워크플로우"), [setTitle, flow?.name]);
   const picked = flow?.nodes.find((other) => other.id === node);
   const who = ({ worker }: FlowNode) => {
     if (worker.by === "choice") return describeChoice(worker, AGENT_NAMES);
     const choice = levels[worker.level];
     return `난이도 ${LEVEL_NAMES[worker.level]}${choice ? ` · ${describeChoice(choice, AGENT_NAMES)}` : ""}`;
+  };
+
+  const saveLevels = async (next: Levels) => {
+    await invoke("workflow_levels", { levels: next });
+    await load();
   };
 
   /** Typed text goes into the saved layout when the field is left, and the rest at once. */
@@ -199,8 +206,7 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
             levels={levels}
             onSave={(next) =>
               guarded(async () => {
-                await invoke("workflow_levels", { levels: next });
-                await load();
+                await saveLevels(next);
                 setParams({ view: "edit" });
               })
             }
@@ -260,7 +266,7 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
                     {draft ? "저장" : "저장됨"}
                   </button>
                   <button onClick={remove}>워크플로우 삭제</button>
-                  <span className="flow-hint">노드의 아래쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
+                  <span className="flow-hint">노드를 고르면 할 일과 모델을 정하고, 아래쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
                 </div>
                 <div className="flow-canvas">
                   <Graph
@@ -282,8 +288,8 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
                       remove: (ids) => changeNodes(removeNodes(flow.nodes, ids)),
                     }}
                   />
-                  <aside onBlur={() => draft && setParams({ draft })}>
-                    {picked ? (
+                  {picked && (
+                    <aside onBlur={() => draft && setParams({ draft })}>
                       <NodeEditor
                         key={picked.id}
                         space={space.id}
@@ -293,12 +299,12 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
                         onChange={(part) =>
                           changeNodes(flow.nodes.map((other) => (other === picked ? { ...other, ...part } : other)), false)
                         }
+                        onOpenLevels={() => setParams({ view: "levels" })}
+                        onFillLevels={() => guarded(() => saveLevels(fillLevels(levels)))}
                         onRemove={() => changeNodes(removeNodes(flow.nodes, [picked.id]))}
                       />
-                    ) : (
-                      <p className="flow-empty">노드를 고르면 할 일과 모델을 정할 수 있습니다.</p>
-                    )}
-                  </aside>
+                    </aside>
+                  )}
                 </div>
               </>
             )}
@@ -318,4 +324,4 @@ function WorkflowsHost(props: PaneProps<Params>) {
   );
 }
 
-export default definePane<Params>({ title: "워크플로우", area: "main", component: WorkflowsHost });
+export default definePane<Params>({ title: "워크플로우", key: "workflow", component: WorkflowsHost });
