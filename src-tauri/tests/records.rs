@@ -5,9 +5,11 @@ use std::{fs, thread};
 use deskweave_lib::desk::{
     Action, From, Pass, Records, Remark, Stage, Task, TaskState, Turn, TurnState,
 };
+use deskweave_lib::evoroute::Agent;
 use deskweave_lib::lead::{Draft, Order, Plan, Report, Status};
 use deskweave_lib::records::{Span, Store};
 use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::workflows::Choice;
 use serde_json::json;
 
 struct Home(PathBuf);
@@ -44,6 +46,7 @@ fn turn(id: &str, from: From, text: &str, task: Option<&str>) -> Turn {
         },
         error: None,
         task: task.map(str::to_string),
+        by: None,
     }
 }
 
@@ -102,7 +105,8 @@ fn a_task_and_its_history_survive_a_restart() {
     store.set_turn("c1", TurnState::Waiting, None).unwrap();
 
     let mut work = task("t1");
-    let answer = turn("c2", From::Secretary, "맡겼습니다.", Some("t1"));
+    let mut answer = turn("c2", From::Secretary, "맡겼습니다.", Some("t1"));
+    answer.by = Some(Choice::default_of(Agent::Codex));
     store.reply("c1", &answer, Some(&work)).unwrap();
     // A second answer to the same words would start the work twice.
     let second = turn("c3", From::Secretary, "맡겼습니다.", Some("t2"));

@@ -21,7 +21,10 @@ use crate::desk::{From as Speaker, Pass, Records, Task, Turn, TurnState};
 use crate::space::SpaceDirs;
 
 /// Each entry takes the database one version up. Entries are only added, at the end.
-const MIGRATIONS: &[&str] = &[include_str!("records.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("records.sql"),
+    include_str!("records-models.sql"),
+];
 const MAX_EVENTS: usize = 500;
 /// The fields of a `Pass` that are written once. The others can change, and each change is an event.
 const OUTCOMES: &[&str] = &[
@@ -291,7 +294,7 @@ fn connect(folder: &Path) -> Result<Connection, Failure> {
     Ok(db)
 }
 
-const TURNS: &str = "SELECT id, speaker, text, at, state, error, task FROM turns";
+const TURNS: &str = "SELECT id, speaker, text, at, state, error, task, model FROM turns";
 
 fn turn(row: &Row) -> rusqlite::Result<Turn> {
     Ok(Turn {
@@ -302,6 +305,10 @@ fn turn(row: &Row) -> rusqlite::Result<Turn> {
         state: from_word(row, 4)?,
         error: row.get(5)?,
         task: row.get(6)?,
+        by: match row.get_ref(7)?.data_type() {
+            Type::Null => None,
+            _ => Some(from_json(row, 7)?),
+        },
     })
 }
 
@@ -312,8 +319,8 @@ fn add_turn(
     answers: Option<&str>,
 ) -> Result<(), Failure> {
     db.execute(
-        "INSERT INTO turns (id, request, speaker, text, at, answers, task, state, error)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO turns (id, request, speaker, text, at, answers, task, state, error, model)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             turn.id,
             request,
@@ -323,14 +330,15 @@ fn add_turn(
             answers,
             turn.task,
             word(&turn.state),
-            turn.error
+            turn.error,
+            turn.by.as_ref().map(to_json)
         ],
     )?;
     let kind = match turn.from {
         Speaker::User => "turn.said",
         Speaker::Secretary => "turn.answered",
     };
-    let body = json!({"answers": answers});
+    let body = json!({"answers": answers, "model": turn.by});
     event(db, kind, Some(&turn.id), turn.task.as_deref(), &body)
 }
 
