@@ -41,7 +41,7 @@ runs:
     - name: Install Evoroute
       shell: bash
       env:
-        EVOROUTE_COMMIT: 4902e3974a6f48b245207dfbcb8b8692b5c48b7f
+        EVOROUTE_COMMIT: ce7a14f717cf06608fee16cbcf5ce023aeeb3087
       run: |
         git clone --quiet https://github.com/summatic/Evoroute.git "$RUNNER_TEMP/evoroute"
         cd "$RUNNER_TEMP/evoroute"

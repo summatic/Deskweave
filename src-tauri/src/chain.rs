@@ -505,6 +505,7 @@ impl Workflows {
                 node.name = edited.name.clone();
                 node.prompt = edited.prompt.clone();
                 node.worker = edited.worker.clone();
+                node.bot = edited.bot.clone();
                 node.check = edited.check.clone();
             }
         }
@@ -564,6 +565,7 @@ mod tests {
             check: String::new(),
             tidy: false,
             review,
+            bot: None,
             x: 0.0,
             y: 0.0,
         }

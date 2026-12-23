@@ -1,0 +1,265 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { type Bot, type Hook, type Moment, MOMENTS, needsClaude, newBot, tidy } from "../bots/model.ts";
+import { deleteBot, saveBot, useBots } from "../bots/store.ts";
+import { definePane, type PaneProps } from "../pane.ts";
+import { ChoicePicker } from "../workflows/ChoicePicker.tsx";
+import { AGENT_NAMES, type Mode } from "./agents-model.ts";
+import "../bots/bots.css";
+
+interface Params {
+  bot: string;
+  /** Changes that are not saved yet. */
+  draft: Bot | null;
+}
+
+/** What a bot is told, which model it runs on and what it may not do. */
+function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Params>) {
+  const { bots } = useBots();
+  const [draft, setDraft] = useState<Bot | null>(params.draft ?? null);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  /** A deleted bot must not look like a new one. */
+  const [gone, setGone] = useState(false);
+  const [error, setError] = useState("");
+  const saved = bots?.find(({ id }) => id === params.bot);
+  const bot = draft ?? saved ?? newBot(params.bot ?? "");
+  useEffect(() => setTitle(bot.name || "새 봇"), [setTitle, bot.name]);
+
+  if (!bots) return <p className="empty">불러오는 중입니다…</p>;
+  if (!params.bot || gone) return <p className="empty">왼쪽에서 봇을 고르거나 +를 눌러 새로 만드세요.</p>;
+
+  const change = (part: Partial<Bot>) => setDraft({ ...bot, ...part });
+  const limit = (part: Partial<Bot["limits"]>) => change({ limits: { ...bot.limits, ...part } });
+  const changeHook = (index: number, part: Partial<Hook>) =>
+    change({ hooks: bot.hooks.map((hook, other) => (other === index ? { ...hook, ...part } : hook)) });
+  const act = async (action: () => Promise<void>) => {
+    setSaving(true);
+    setError("");
+    try {
+      await action();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void act(async () => {
+      const problem = await saveBot(tidy(bot));
+      setDraft(null);
+      setParams({ draft: null });
+      notify(problem ? `저장했지만 이 봇을 쓰는 워크플로우에 아직 반영하지 못했습니다. ${problem}` : "");
+    });
+  };
+  const remove = () =>
+    act(async () => {
+      if (saved) await deleteBot(bot.id);
+      setDraft(null);
+      setParams({ bot: "", draft: null });
+      setGone(true);
+    });
+  const other = bot.choice && bot.choice.agent !== "claude" ? AGENT_NAMES[bot.choice.agent] : "";
+
+  return (
+    <form className="bot-form" onSubmit={save} onBlur={() => draft && setParams({ draft })}>
+      <section>
+        <h3>기본</h3>
+        <label>
+          이름
+          <input value={bot.name} maxLength={40} placeholder="예: 코드 검토자" onChange={(event) => change({ name: event.target.value })} />
+        </label>
+        <label>
+          맡길 일
+          <input
+            value={bot.description}
+            placeholder="예: 바뀐 코드에서 버그와 빠진 경우를 찾을 때"
+            onChange={(event) => change({ description: event.target.value })}
+          />
+          <small>비서와 리드가 이것을 보고 이 봇에게 맡길지 정합니다. 비서에게 봇 이름을 말해서 맡겨도 됩니다.</small>
+        </label>
+        <label>
+          지시문
+          <textarea
+            rows={8}
+            value={bot.instructions}
+            placeholder="역할, 일하는 순서, 말투, 지킬 규칙, 결과 형식을 적어 주세요"
+            onChange={(event) => change({ instructions: event.target.value })}
+          />
+        </label>
+        <label>
+          모델
+          <select
+            value={bot.choice ? "own" : ""}
+            onChange={(event) => change({ choice: event.target.value ? { agent: "claude", model: "", effort: "" } : null })}
+          >
+            <option value="">일의 난이도에 따라</option>
+            <option value="own">직접 지정</option>
+          </select>
+        </label>
+        {bot.choice && <ChoicePicker label="봇" space={space.id} mode={bot.mode} choice={bot.choice} onChange={(choice) => change({ choice })} />}
+      </section>
+
+      <section>
+        <h3>가드레일</h3>
+        <p>지시문과 달리 봇이 어길 수 없습니다. 막힌 일을 세 번 시도하면 그 작업은 실패로 끝납니다.</p>
+        {other && needsClaude(bot) && (
+          <p className="bot-error" role="alert">
+            {other}는 막을 것, 최대 차례 수, 훅을 지키지 못합니다. Claude Code를 고르거나 이 설정을 비워 주세요.
+          </p>
+        )}
+        <label>
+          권한
+          <select value={bot.mode} onChange={(event) => change({ mode: event.target.value as Mode })}>
+            <option value="ask">읽기만</option>
+            <option value="change">복제본에서 수정까지</option>
+          </select>
+        </label>
+        <div className="bot-pair">
+          <Lines label="막을 명령" placeholder={"git commit\nnpm publish"} lines={bot.limits.commands} onChange={(commands) => limit({ commands })}>
+            한 줄에 하나씩. 이렇게 시작하는 명령을 막습니다.
+          </Lines>
+          <Lines label="막을 파일" placeholder={".env\nsecrets/**"} lines={bot.limits.files} onChange={(files) => limit({ files })}>
+            한 줄에 하나씩, 작업 폴더 기준. 봇의 도구로 읽고 고치는 것을 막습니다.
+          </Lines>
+          <Count label="최대 차례 수" most={1000} value={bot.limits.max_turns} onChange={(max_turns) => limit({ max_turns })} />
+          <Count label="최대 시간(분)" most={60} value={bot.max_minutes} onChange={(max_minutes) => change({ max_minutes })} />
+        </div>
+        <label className="bot-check">
+          <input type="checkbox" checked={bot.limits.no_web} onChange={(event) => limit({ no_web: event.target.checked })} />
+          웹 검색과 웹 페이지 읽기 막기
+        </label>
+        <label className="bot-check">
+          <input type="checkbox" checked={bot.review} onChange={(event) => change({ review: event.target.checked })} />
+          결과를 내가 승인하면 다음으로
+        </label>
+        {bot.limits.rules.length > 0 && <p>파일에 적힌 다른 규칙도 지킵니다: {bot.limits.rules.join(", ")}</p>}
+      </section>
+
+      <section>
+        <h3>훅</h3>
+        <p>
+          정한 순간에 명령을 실행합니다. 봇과 같은 폴더와 제한 안에서 돌고, 무슨 일인지는 표준 입력의 JSON으로 받습니다. 명령이 2로 끝나면
+          쓰기 전에는 그 도구를 막고, 끝낼 때는 일을 이어 가게 합니다. 이때 표준 오류에 쓴 글이 봇에게 전달됩니다.
+        </p>
+        {bot.hooks.map((hook, index) => (
+          <div key={index} className="bot-hook">
+            <select aria-label="언제" value={hook.on} onChange={(event) => changeHook(index, { on: event.target.value as Moment })}>
+              {Object.entries(MOMENTS).map(([moment, name]) => (
+                <option key={moment} value={moment}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            {hook.on !== "stop" && (
+              <input
+                aria-label="도구"
+                placeholder="모든 도구"
+                title="도구 이름. 여러 개는 Edit|Write처럼 적습니다."
+                value={hook.tools}
+                spellCheck={false}
+                autoCapitalize="off"
+                onChange={(event) => changeHook(index, { tools: event.target.value })}
+              />
+            )}
+            <input
+              aria-label="명령"
+              className="bot-command"
+              placeholder="예: npm test >&2 || exit 2"
+              value={hook.run}
+              spellCheck={false}
+              autoCapitalize="off"
+              onChange={(event) => changeHook(index, { run: event.target.value })}
+            />
+            <button type="button" onClick={() => change({ hooks: bot.hooks.filter((_, other) => other !== index) })}>
+              빼기
+            </button>
+          </div>
+        ))}
+        <button type="button" onClick={() => change({ hooks: [...bot.hooks, { on: "before_tool", tools: "", run: "" }] })}>
+          훅 추가
+        </button>
+      </section>
+
+      {bot.ignored.length > 0 && (
+        <p>봇 파일의 이 항목은 아직 적용하지 않습니다. 지우지 않고 그대로 둡니다: {bot.ignored.join(", ")}</p>
+      )}
+      <footer>
+        {error && (
+          <p className="bot-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button disabled={saving || (!draft && saved !== undefined)}>{!saved ? "만들기" : draft ? "저장" : "저장됨"}</button>
+        {removing ? (
+          <>
+            <span>이 봇을 삭제할까요? 되돌릴 수 없습니다. 지난 작업의 결과는 남습니다.</span>
+            <button type="button" disabled={saving} onClick={remove}>
+              삭제
+            </button>
+            <button type="button" onClick={() => setRemoving(false)}>
+              취소
+            </button>
+          </>
+        ) : (
+          saved && (
+            <button type="button" onClick={() => setRemoving(true)}>
+              봇 삭제
+            </button>
+          )
+        )}
+      </footer>
+    </form>
+  );
+}
+
+interface LinesProps {
+  label: string;
+  placeholder: string;
+  lines: string[];
+  onChange(lines: string[]): void;
+  children: string;
+}
+
+function Lines({ label, placeholder, lines, onChange, children }: LinesProps) {
+  return (
+    <label>
+      {label}
+      <textarea
+        rows={3}
+        value={lines.join("\n")}
+        placeholder={placeholder}
+        spellCheck={false}
+        autoCapitalize="off"
+        onChange={(event) => onChange(event.target.value === "" ? [] : event.target.value.split("\n"))}
+      />
+      <small>{children}</small>
+    </label>
+  );
+}
+
+interface CountProps {
+  label: string;
+  most: number;
+  value: number | null;
+  onChange(value: number | null): void;
+}
+
+function Count({ label, most, value, onChange }: CountProps) {
+  return (
+    <label>
+      {label}
+      <input
+        type="number"
+        min={1}
+        max={most}
+        step={1}
+        placeholder={label.includes("시간") ? `${most}` : "제한 없음"}
+        value={value ?? ""}
+        onChange={(event) => onChange(event.target.value === "" ? null : Math.round(event.target.valueAsNumber))}
+      />
+    </label>
+  );
+}
+
+export default definePane<Params>({ title: "봇", key: "bot", listed: false, component: BotPane });

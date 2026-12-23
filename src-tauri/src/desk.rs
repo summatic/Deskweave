@@ -769,6 +769,7 @@ impl Desk {
             &said,
             &underway,
             &self.projects().list(),
+            &self.workflows()?.bots()?.bots,
             &AtomicBool::new(false),
         )
     }
@@ -815,7 +816,7 @@ impl Desk {
                 folder: &folder,
                 stopped,
             }
-            .plan()?;
+            .plan(self.0.space, &flows.bots()?.bots)?;
             self.update(id, |task| {
                 task.pass_mut().plan = Some(plan);
                 Ok(())
@@ -923,7 +924,9 @@ impl Desk {
         let task = self.task(id)?;
         let plan = task.pass().plan.as_ref().ok_or("계획이 없습니다.")?;
         let flow_id = format!("{id}r{}", task.passes.len());
-        let mut flow = plan.workflow(&flow_id, &task.order.title, &flows.library()?.levels, lead);
+        let levels = flows.library()?.levels;
+        let bots = flows.bots()?.bots;
+        let mut flow = plan.workflow(&flow_id, &task.order.title, &levels, lead, &bots)?;
         let mut request = task.order.text();
         if request.len() > MOST_REQUEST_BYTES {
             for node in &mut flow.nodes {
@@ -973,7 +976,14 @@ impl Desk {
                 .unwrap_or_default()
                 .to_string();
             let status = status.as_str();
-            let ended = ["succeeded", "failed", "canceled", "aborted_limit"].contains(&status);
+            let ended = [
+                "succeeded",
+                "failed",
+                "canceled",
+                "aborted_limit",
+                "rejected",
+            ];
+            let ended = ended.contains(&status);
             let gave_up = cancelled.is_some_and(|at| at.elapsed() > CANCEL_TIMEOUT);
             if status == "canceled" || (cancelled.is_some() && (ended || gave_up)) {
                 self.update(id, |task| {
@@ -990,7 +1000,7 @@ impl Desk {
                 return Ok(detail);
             }
             let state = match status {
-                "waiting_input" => Some(TaskState::Feedback),
+                "waiting_input" | "waiting_review" => Some(TaskState::Feedback),
                 "" => None,
                 _ => Some(TaskState::Running),
             };

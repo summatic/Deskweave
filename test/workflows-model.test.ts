@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { needsClaude, newBot, tidy } from "../src/bots/model.ts";
 import {
   addNode,
   canConnect,
   connect,
   countPhases,
+  describeWorker,
   fillLevels,
   type FlowNode,
   NO_LEVELS,
@@ -82,4 +84,23 @@ test("a run is summed up, and a waiting node says what it waits for", () => {
   assert.deepEqual(countPhases(asking), [["waiting", 1], ["feedback", 1]]);
   // A node that never started is not waiting any more after a cancel.
   assert.deepEqual(countPhases(run("canceled", 1, [step("a", "pending")])), [["failed", 1]]);
+});
+
+test("a card says which bot does the work, also after the bot is gone", () => {
+  const names = { claude: "Claude Code" };
+  const bot = { ...newBot("b1"), name: "검토자" };
+  const own: FlowNode = { ...node("a"), worker: { by: "bot", bot: "b1", level: "easy" } };
+  assert.equal(describeWorker(own, SUGGESTED_LEVELS, [bot], names), "검토자 · Claude Code · haiku");
+  assert.equal(describeWorker(own, SUGGESTED_LEVELS, [], names), "삭제된 봇");
+  const ran: FlowNode = { ...node("a"), bot, worker: { by: "choice", agent: "claude", model: "opus", effort: "" } };
+  assert.equal(describeWorker(ran, NO_LEVELS, [], names), "검토자 · Claude Code · opus");
+  assert.equal(describeWorker(node("a"), NO_LEVELS, [], names), "난이도 중");
+});
+
+test("empty lines do not count as limits", () => {
+  const bot = newBot("b1");
+  const typed = { ...bot, limits: { ...bot.limits, commands: ["", " git push "] } };
+  assert.deepEqual(tidy(typed).limits.commands, ["git push"]);
+  assert.equal(needsClaude(typed), true);
+  assert.equal(needsClaude({ ...bot, limits: { ...bot.limits, files: [""] } }), false);
 });

@@ -48,7 +48,7 @@ fn main() -> Result<(), String> {
             }];
             let projects = [project.clone()];
             let choice = &assistants.secretary;
-            let answer = reply(&caller, &own, choice, &said, &[], &projects, &never)?;
+            let answer = reply(&caller, &own, choice, &said, &[], &projects, &[], &never)?;
             println!("\n[{:.1?}] {text}\n{answer:#?}", started.elapsed());
             Ok::<_, String>(answer)
         };
@@ -69,7 +69,7 @@ fn main() -> Result<(), String> {
             stopped: &never,
         };
         let started = Instant::now();
-        let plan = lead.plan()?;
+        let plan = lead.plan(own.space, &[])?;
         println!("\n[{:.1?}] plan\n{plan:#?}", started.elapsed());
         // As if the plan had run and its first node had failed.
         let outcomes = [Outcome {
