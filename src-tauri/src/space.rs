@@ -66,6 +66,14 @@ impl Space {
         }
     }
 
+    /// Port of the Evoroute that the app runs for this space. The guard blocks the other space's.
+    pub fn evoroute_port(self) -> u16 {
+        match self {
+            Space::Personal => 7811,
+            Space::Work => 7812,
+        }
+    }
+
     pub fn session(self) -> String {
         format!("deskweave-{}", self.id())
     }
@@ -105,6 +113,9 @@ pub struct SpaceDirs {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub brain: PathBuf,
+    pub evoroute: PathBuf,
+    /// Sockets of tmux servers. Inside the space, so that the other space cannot reach them.
+    pub run: PathBuf,
     pub artifacts: PathBuf,
     /// The git directory of the second brain's sync. Outside `root`, so agents cannot change it.
     pub sync: PathBuf,
@@ -118,6 +129,8 @@ impl SpaceDirs {
             claude: root.join("accounts").join("claude"),
             codex: root.join("accounts").join("codex"),
             brain: root.join("second-brain"),
+            evoroute: root.join("evoroute"),
+            run: root.join("run"),
             artifacts: root.join("artifacts"),
             sync: home.join("Deskweave").join("sync").join(space.id()),
             root,
@@ -131,6 +144,7 @@ impl SpaceDirs {
             &self.claude,
             &self.codex,
             &self.brain,
+            &self.run,
             &self.artifacts,
             &other.root,
         ] {
@@ -191,6 +205,8 @@ impl SpaceDirs {
             let Some(name) = name.to_str() else { continue };
             if SCRUBBED_ENV.contains(&name)
                 || name.starts_with("HERDR_")
+                || name.starts_with("EVOROUTE_")
+                || name.starts_with("TMUX")
                 || name.starts_with("CLAUDE_CODE_USE_")
             {
                 command.env_remove(name);
@@ -201,6 +217,18 @@ impl SpaceDirs {
             .env("CODEX_HOME", &self.codex)
             .env("DESKWEAVE_SPACE", self.space.id())
             .env("DESKWEAVE_BRAIN", &self.brain)
+            .env("TMUX_TMPDIR", &self.run)
+            // Also set in terminals, so that `evoroute list` there shows this space's work.
+            .env("EVOROUTE_HOME", &self.evoroute)
+            .env("EVOROUTE_PORT", self.space.evoroute_port().to_string())
+            .env("EVOROUTE_CLAUDE_CONFIG_DIR", &self.claude)
+            .env("EVOROUTE_CODEX_HOME", &self.codex)
+            .env(
+                "EVOROUTE_KEYCHAIN_PREFIX",
+                format!("deskweave-{}", self.space.id()),
+            )
+            // The guard is that sandbox, and macOS cannot start Codex's own one inside it.
+            .env("EVOROUTE_EXTERNAL_SANDBOX", "1")
             .env("DESKWEAVE_ARTIFACTS", &self.artifacts)
             .env("ZDOTDIR", self.shell());
         if let Some(own) = std::env::var_os("ZDOTDIR") {

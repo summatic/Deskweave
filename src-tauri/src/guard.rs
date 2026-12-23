@@ -42,6 +42,8 @@ pub struct Guard {
     denied: Vec<PathBuf>,
     herdr_dir: PathBuf,
     own_session: PathBuf,
+    other_root: PathBuf,
+    other_port: u16,
     profile_path: PathBuf,
     /// Antigravity keeps one login per Mac, taken to be the personal one, so the work window must
     /// not start it, whichever program asks. The list holds the real files of every installed copy.
@@ -80,6 +82,8 @@ impl Guard {
             ],
             herdr_dir: herdr_dir.canonicalize()?,
             own_session: own_session.canonicalize()?,
+            other_root: other.root.canonicalize()?,
+            other_port: other.space.evoroute_port(),
             profile_path: profiles.join(format!("{}.sb", own.space.id())),
             agy_refused: own.space == Space::Work,
             // The installed command may be a link to a file with another name.
@@ -140,6 +144,9 @@ impl Guard {
 
     /// Later rules win. Besides the folder limits, this blocks foreign Herdr servers:
     /// a server outside this profile would run commands on an agent's behalf without the limits.
+    /// The same goes for tmux servers (the other space's, and the user's own in /tmp) and for the
+    /// other space's Evoroute. Its port cannot be opened from here either, or a program could wait
+    /// there for the app to send that space's token.
     fn seatbelt_profile(&self) -> String {
         let mut profile = String::from("(version 1)\n(allow default)\n");
         profile += &format!("(deny file-write* (subpath {}))\n", quote(&self.home));
@@ -159,6 +166,17 @@ impl Guard {
             quote(&self.herdr_dir),
             quote(&self.own_session)
         );
+        profile += &format!(
+            "(deny network-outbound (remote unix-socket (subpath {})))\n\
+             (deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n\
+             (deny network-outbound (remote tcp \"localhost:{port}\"))\n\
+             (deny network-bind (local tcp \"*:{port}\"))\n",
+            quote(&self.other_root),
+            port = self.other_port
+        );
+        // A sandbox may not run setuid programs, and `ps` is one on macOS. Evoroute needs it to tell
+        // whether a process is still the one it started. It only prints, and loads no user code.
+        profile += "(allow process-exec (literal \"/bin/ps\") (with no-sandbox))\n";
         if self.agy_refused {
             profile += "(deny process-exec* (regex #\"/agy$\"))\n";
             for agy in &self.agy {
@@ -206,6 +224,8 @@ mod tests {
             denied: vec!["/U/a \"b\"/work".into()],
             herdr_dir: "/U/.config/herdr".into(),
             own_session: "/U/.config/herdr/sessions/p".into(),
+            other_root: "/U/work".into(),
+            other_port: 7812,
             profile_path: "/unused".into(),
             agy_refused: true,
             agy: vec!["/U/a.b/agy-1".into()],
@@ -220,6 +240,11 @@ mod tests {
              (deny file-read* file-write* (subpath \"/U/a \\\"b\\\"/work\"))\n\
              (deny network-outbound (remote unix-socket (subpath \"/U/.config/herdr\")))\n\
              (allow network-outbound (remote unix-socket (subpath \"/U/.config/herdr/sessions/p\")))\n\
+             (deny network-outbound (remote unix-socket (subpath \"/U/work\")))\n\
+             (deny network-outbound (remote unix-socket (regex #\"^/private/tmp/tmux-\")))\n\
+             (deny network-outbound (remote tcp \"localhost:7812\"))\n\
+             (deny network-bind (local tcp \"*:7812\"))\n\
+             (allow process-exec (literal \"/bin/ps\") (with no-sandbox))\n\
              (deny process-exec* (regex #\"/agy$\"))\n\
              (deny process-exec* (literal \"/U/a.b/agy-1\"))\n"
         );
