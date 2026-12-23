@@ -13,6 +13,8 @@ export interface SlackState {
 }
 
 export interface Work extends Omit<Sources, "tasks" | "agents"> {
+  /** The documents of the window's second brain. */
+  brain: Sources["documents"];
   slack: SlackState | null;
   /** Why the delegated work is not listed. Empty if it is. */
   engine: string;
@@ -21,7 +23,7 @@ export interface Work extends Omit<Sources, "tasks" | "agents"> {
   refresh(): void;
 }
 
-const NONE = { workflows: [], missions: [], terminals: [], documents: [], slack: null, engine: "", errors: [] };
+const NONE = { workflows: [], missions: [], terminals: [], documents: [], brain: [], slack: null, engine: "", errors: [] };
 
 /** Reads the window's work every few seconds. It does not start Evoroute, which costs memory. */
 export function useWork(): Work {
@@ -33,20 +35,22 @@ export function useWork(): Work {
     String(asked),
     async (isCurrent) => {
       if (document.hidden) return;
-      const [library, missions, terminals, documents, slack] = await Promise.allSettled([
+      const [library, missions, terminals, documents, brain, slack] = await Promise.allSettled([
         invoke<{ workflows: Sources["workflows"] }>("workflow_library"),
         invoke<{ missions: MissionSummary[] }>("evoroute_missions"),
         invoke<Sources["terminals"]>("list_terminals"),
         invoke<{ entries: Sources["documents"] }>("list_documents", { source: "artifacts" }),
+        invoke<{ entries: Sources["documents"] }>("list_documents", { source: "brain" }),
         invoke<SlackState>("slack_settings"),
       ]);
       if (!isCurrent()) return;
-      const failed = [library, terminals, documents, slack].filter((result) => result.status === "rejected");
+      const failed = [library, terminals, documents, brain, slack].filter((result) => result.status === "rejected");
       setWork({
         workflows: valueOf(library)?.workflows ?? [],
         missions: valueOf(missions)?.missions ?? [],
         terminals: valueOf(terminals) ?? [],
         documents: valueOf(documents)?.entries ?? [],
+        brain: valueOf(brain)?.entries ?? [],
         slack: valueOf(slack),
         engine: missions.status === "rejected" ? String(missions.reason) : "",
         errors: failed.map(({ reason }) => String(reason)),
