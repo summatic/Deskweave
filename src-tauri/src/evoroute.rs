@@ -551,8 +551,8 @@ mod tests {
     fn only_versions_with_account_folders_are_supported() {
         for (version, supported) in [
             ("0.1.0", false),
-            ("0.2.0", false),
-            ("0.3.0", true),
+            ("0.4.0", false),
+            ("0.5.0", true),
             ("1.0.0", true),
             ("", false),
             ("x", false),
