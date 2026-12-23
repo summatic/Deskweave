@@ -11,7 +11,7 @@
 .documents nav {
   flex: 0 0 200px;
   overflow: auto;
-  border-right: 1px solid #2a3240;
+  border-right: 1px solid var(--line);
 }
 
 .documents section {
@@ -31,7 +31,7 @@
     flex: 0 1 auto;
     max-height: 35%;
     border-right: 0;
-    border-bottom: 1px solid #2a3240;
+    border-bottom: 1px solid var(--line);
   }
 }
 
@@ -47,8 +47,8 @@
   width: 100%;
   padding: 6px 12px;
   border: 0;
-  border-bottom: 1px solid #2a3240;
-  background: #1c222c;
+  border-bottom: 1px solid var(--line);
+  background: var(--chrome);
   color: inherit;
   font: inherit;
 }
@@ -75,12 +75,12 @@
 }
 
 .documents button:hover {
-  background: #232a36;
+  background: var(--raised);
 }
 
 .documents button[aria-current="true"],
 .documents button[aria-pressed="true"] {
-  background: #2a3240;
+  background: var(--raised);
   color: var(--accent);
 }
 
@@ -90,7 +90,7 @@
 }
 
 .documents-name small {
-  color: #8b95a5;
+  color: var(--muted);
 }
 
 .documents section > header {
@@ -99,7 +99,7 @@
   gap: 4px;
   padding: 4px 8px 4px 12px;
   border: 0;
-  border-bottom: 1px solid #2a3240;
+  border-bottom: 1px solid var(--line);
   white-space: normal;
 }
 
@@ -149,6 +149,19 @@
   margin: 0.8em 0;
 }
 
+.documents article h1 {
+  font-size: 1.6em;
+  line-height: 1.35;
+}
+
+.documents article h2 {
+  font-size: 1.3em;
+}
+
+.documents article h3 {
+  font-size: 1.1em;
+}
+
 .documents article ul,
 .documents article ol {
   padding-left: 1.6em;
@@ -170,23 +183,24 @@
   overflow: auto;
   padding: 10px 12px;
   border-radius: 6px;
-  background: #1c222c;
+  background: var(--chrome);
   font-size: 12px;
 }
 
 .documents article pre.front-matter {
-  color: #8b95a5;
+  color: var(--muted);
   white-space: pre-wrap;
 }
 
 .documents article blockquote {
   margin: 0.8em 0;
   padding-left: 12px;
-  border-left: 3px solid #2a3240;
-  color: #a9b2c0;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
 }
 
 .documents article table {
+  margin: 0.8em 0;
   display: block;
   overflow-x: auto;
   border-collapse: collapse;
@@ -194,16 +208,16 @@
 
 .documents article :is(th, td) {
   padding: 4px 10px;
-  border: 1px solid #2a3240;
+  border: 1px solid var(--line);
 }
 
 .documents-sync {
-  border-top: 1px solid #2a3240;
+  border-top: 1px solid var(--line);
 }
 
 .documents-sync summary {
   padding: 6px 12px;
-  color: #8b95a5;
+  color: var(--muted);
   cursor: pointer;
 }
 
@@ -215,5 +229,5 @@
   margin: 6px 0 6px 12px;
   padding: 2px 8px;
   border-radius: 4px;
-  background: #2a3240;
+  background: var(--raised);
 }

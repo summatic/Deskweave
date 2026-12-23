@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { terminalColors, THEMES, themeFor } from "../src/themes.ts";
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+for (const { name, colors, ansi } of THEMES) {
+  test(`${name} keeps text readable`, () => {
+    for (const ground of ["bg", "chrome", "raised"] as const) {
+      for (const ink of ["text", "muted", "personal", "work", "error"] as const) {
+        const ratio = contrast(colors[ink], colors[ground]);
+        // Muted and coloured text on a hovered row may be a little weaker.
+        const least = ground === "raised" && ink !== "text" ? 3.5 : 4.5;
+        assert.ok(ratio >= least, `${ink} on ${ground}: ${ratio.toFixed(2)}`);
+      }
+    }
+  });
+
+  test(`${name} has 16 terminal colours`, () => {
+    assert.match(ansi, /^(#[0-9a-f]{6} ){15}#[0-9a-f]{6}$/);
+    // Programs write comments and hints in bright black.
+    assert.ok(contrast(ansi.split(" ")[8], colors.bg) >= 3);
+  });
+}
+
+test("an unknown choice follows the system", () => {
+  assert.equal(themeFor("system", true).type, "dark");
+  assert.equal(themeFor("removed-theme", false).type, "light");
+  assert.equal(themeFor("nord", false).id, "nord");
+});
+
+test("bright terminal colours get xterm's names", () => {
+  const colors = terminalColors(THEMES[0], "#ffffff");
+  assert.equal(colors.brightBlack, THEMES[0].ansi.split(" ")[8]);
+});

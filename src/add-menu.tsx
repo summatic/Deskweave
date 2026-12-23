@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { type Layout, panesOf } from "./layout.ts";
 import { type TerminalParams, terminalTitle } from "./panes/terminal.tsx";
+import { Popover } from "./popover.tsx";
 import { PANES } from "./registry.ts";
 
 interface RunningTerminal {
@@ -17,7 +18,6 @@ interface AddMenuProps {
 
 /** Lists every kind of pane, and the terminals that still run without a pane in any profile. */
 export function AddMenu({ layout, onOpen, notify }: AddMenuProps) {
-  const [open, setOpen] = useState(false);
   const [terminals, setTerminals] = useState<RunningTerminal[]>([]);
 
   async function refresh() {
@@ -37,11 +37,6 @@ export function AddMenu({ layout, onOpen, notify }: AddMenuProps) {
     await refresh();
   }
 
-  function choose(kind: string, params?: object) {
-    setOpen(false);
-    onOpen(kind, params);
-  }
-
   const shown = new Set(
     layout.profiles
       .flatMap(panesOf)
@@ -51,20 +46,14 @@ export function AddMenu({ layout, onOpen, notify }: AddMenuProps) {
   const hidden = terminals.filter(({ terminal }) => !shown.has(terminal));
 
   return (
-    <div className="add-menu">
-      <button
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open);
-          if (!open) refresh();
-        }}
-      >
-        창 추가
-      </button>
-      {open && (
-        <>
-          <div className="menu-backdrop" onClick={() => setOpen(false)} />
-          <div className="menu">
+    <Popover label="창 추가" onOpen={refresh}>
+      {(close) => {
+        const choose = (kind: string, params?: object) => {
+          close();
+          onOpen(kind, params);
+        };
+        return (
+          <>
             {[...PANES].map(([kind, pane]) => (
               <button key={kind} onClick={() => choose(kind)}>
                 {pane.title}
@@ -80,9 +69,9 @@ export function AddMenu({ layout, onOpen, notify }: AddMenuProps) {
                 <button onClick={() => end(terminal)}>끝내기</button>
               </div>
             ))}
-          </div>
-        </>
-      )}
-    </div>
+          </>
+        );
+      }}
+    </Popover>
   );
 }
