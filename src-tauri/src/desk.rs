@@ -23,6 +23,7 @@ use crate::changes::{Changed, Patch, Projects};
 use crate::evoroute::{Evoroute, Status as EngineStatus};
 use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
 use crate::records::Store;
+use crate::review::{self, Note};
 use crate::secretary::{self, Said, Underway};
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::{Assistants, Choice, Workflows};
@@ -132,6 +133,8 @@ pub struct Pass {
     pub report: Option<Report>,
     /// The written result, relative to the window's artifacts folder.
     pub artifact: Option<String>,
+    /// The user's comments on parts of the result. They can change until there is a remark.
+    pub notes: Vec<Note>,
     pub remark: Option<Remark>,
     /// The user ended the run, so it cannot go on.
     pub cancelled: bool,
@@ -203,6 +206,10 @@ pub struct TaskView {
 
 #[derive(Debug, Serialize)]
 pub struct ResultView {
+    /// The number of its pass.
+    pub version: usize,
+    /// How many comments the user has on it.
+    pub notes: usize,
     pub status: Status,
     pub conclusion: String,
     pub artifact: ArtifactView,
@@ -262,6 +269,8 @@ impl Task {
                 .collect(),
             run: pass.run.clone(),
             result: pass.report.clone().map(|report| ResultView {
+                version: self.passes.len(),
+                notes: pass.notes.len(),
                 status: report.status,
                 conclusion: report.conclusion,
                 artifact: ArtifactView {
@@ -345,8 +354,12 @@ impl Task {
                     question: report.feedback.as_ref().map(|it| it.question.clone()),
                     feedback: match remark.action {
                         Action::Retry => "다시 해 주세요.".to_string(),
+                        Action::Revise if remark.comment.is_empty() => {
+                            "comments대로 고쳐 주세요.".to_string()
+                        }
                         _ => remark.comment.clone(),
                     },
+                    comments: review::comments(&pass.notes),
                     lost_changes: None,
                 })
             })
@@ -561,9 +574,6 @@ impl Desk {
         if action == Action::Retry {
             return Err("다시 시도는 따로 요청해 주세요.".into());
         }
-        if goes_on && comment.trim().is_empty() {
-            return Err("무엇을 할지 적어 주세요.".into());
-        }
         // One at a time, so that nothing is applied twice.
         let _deciding = lock(&self.0.deciding);
         let applied = match action {
@@ -581,6 +591,11 @@ impl Desk {
             }
             if action == Action::Answer && report.feedback.is_none() {
                 return Err("리드가 물은 것이 없습니다.".into());
+            }
+            // Comments on parts of the result say what to do as well, but do not answer a question.
+            let told = action == Action::Revise && !pass.notes.is_empty();
+            if goes_on && comment.trim().is_empty() && !told {
+                return Err("무엇을 할지 적어 주세요.".into());
             }
             pass.remark = Some(Remark {
                 action,
@@ -1062,7 +1077,7 @@ impl Desk {
         })
     }
 
-    fn task(&self, id: &str) -> Result<Task, String> {
+    pub(crate) fn task(&self, id: &str) -> Result<Task, String> {
         let tasks = self.0.records.tasks()?;
         tasks
             .into_iter()
@@ -1075,6 +1090,22 @@ impl Desk {
         id: &str,
         change: impl FnOnce(&mut Task) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.annotate(id, |task| {
+            let before = task.clone();
+            change(task)?;
+            if *task != before {
+                task.updated = now();
+            }
+            Ok(())
+        })
+    }
+
+    /// For what is no news about the task. A later `updated` would tell the user of it again.
+    pub(crate) fn annotate(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut Task) -> Result<(), String>,
+    ) -> Result<(), String> {
         {
             let _writing = lock(&self.0.writing);
             let before = self.task(id)?;
@@ -1083,7 +1114,6 @@ impl Desk {
             if task == before {
                 return Ok(());
             }
-            task.updated = now();
             self.0.records.save_task(&task)?;
         }
         self.announce();
@@ -1194,7 +1224,7 @@ impl Desks {
         }
     }
 
-    fn of(&self, window: &WebviewWindow) -> Result<&Desk, String> {
+    pub(crate) fn of(&self, window: &WebviewWindow) -> Result<&Desk, String> {
         Space::from_label(window.label())
             .and_then(|space| self.0.get(&space))
             .ok_or("알 수 없는 창입니다.")?
@@ -1298,13 +1328,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|err| err.into_inner())
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |since| since.as_millis() as u64)
 }
 
 /// Letters and digits only, because the ID also names files, workflows and parts of addresses.
-fn new_id(kind: char) -> Result<String, String> {
+pub(crate) fn new_id(kind: char) -> Result<String, String> {
     let mut bytes = [0; 8];
     fs::File::open("/dev/urandom")
         .and_then(|mut source| std::io::Read::read_exact(&mut source, &mut bytes))
@@ -1347,8 +1377,8 @@ fn write_artifact(dirs: &SpaceDirs, task: &Task, report: &Report) -> Result<Stri
             .open(folder.join(&name));
         match file {
             Ok(mut file) => {
-                let text = format!("# {}\n\n{}\n", report.artifact.title, report.artifact.body);
-                file.write_all(text.as_bytes()).map_err(failed)?;
+                file.write_all(review::document(report).as_bytes())
+                    .map_err(failed)?;
                 break;
             }
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && count < 100 => {

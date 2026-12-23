@@ -24,6 +24,10 @@ interface Props extends PaneProps<DocumentParams> {
   order: (a: Entry, b: Entry) => number;
   /** Shown when the folder has no documents. */
   empty: string;
+  /** Which files to list. The others can still be shown. */
+  only?: (entries: Entry[]) => Entry[];
+  /** Shown beside the name of the open file. */
+  actions?: (path: string) => ReactNode;
   /** Shown under the list. */
   footer?: ReactNode;
 }
@@ -66,12 +70,12 @@ function useListing(source: Source, visible: boolean) {
 }
 
 /** Lists one folder of the window's space and shows the chosen file, rendered or as written. */
-export function DocumentPane({ source, order, empty, footer, visible, params, setParams, notify }: Props) {
+export function DocumentPane({ source, order, empty, only, actions, footer, visible, params, setParams, notify }: Props) {
   const { listing, error } = useListing(source, visible);
   const [filter, setFilter] = useState("");
   const entries = useMemo(() => [...(listing?.entries ?? [])].sort(order), [listing, order]);
   const wanted = filter.normalize("NFC").toLowerCase();
-  const shown = entries.filter(({ path }) => path.normalize("NFC").toLowerCase().includes(wanted));
+  const shown = (only?.(entries) ?? entries).filter(({ path }) => path.normalize("NFC").toLowerCase().includes(wanted));
   const current = entries.find(({ path }) => path === params.path);
 
   const openLink = (event: MouseEvent) => {
@@ -123,6 +127,7 @@ export function DocumentPane({ source, order, empty, footer, visible, params, se
             <>
               <header>
                 <Name path={current.path} />
+                {actions?.(current.path)}
                 <button aria-pressed={!params.raw} onClick={() => setParams({ raw: false })}>
                   보기
                 </button>

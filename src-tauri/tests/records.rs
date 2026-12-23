@@ -79,6 +79,7 @@ fn report(body: &str) -> Report {
         feedback: None,
         next: "없음".into(),
         limits: vec![],
+        addressed: vec![],
     }
 }
 

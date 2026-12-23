@@ -17,6 +17,7 @@ pub mod login;
 pub mod models;
 mod notify;
 pub mod records;
+pub mod review;
 pub mod runs;
 pub mod schedules;
 pub mod secretary;
@@ -426,6 +427,9 @@ pub fn run() {
             desk::task_feedback,
             desk::task_changes,
             desk::task_patch,
+            review::task_versions,
+            review::task_note_add,
+            review::task_note_remove,
             list_documents,
             read_document,
             sync::sync_status,

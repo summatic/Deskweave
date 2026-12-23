@@ -135,7 +135,7 @@ function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatPr
               </button>
             )}
             {task.result && (
-              <button onClick={() => onOpen("artifacts", { path: task.result!.artifact.path })}>결과 보기</button>
+              <button onClick={() => onOpen("task-result", { task: task.id })}>결과 보기</button>
             )}
             {task.result?.applied && task.folder && (
               <button onClick={() => onOpen("changes", { folder: task.folder })}>적용한 변경 보기</button>

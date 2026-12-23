@@ -23,6 +23,9 @@ export interface Turn {
 }
 
 export interface TaskResult {
+  version: number;
+  /** How many comments the user has on parts of it. */
+  notes: number;
   status: "done" | "failed" | "needs_feedback";
   conclusion: string;
   /** The path is relative to the window's artifacts folder. */
