@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SettingsIcon, Weave } from "./icons.tsx";
+import { Logo, SettingsIcon } from "./icons.tsx";
 import { inputSettings } from "./input-settings.ts";
 import { Popover } from "./popover.tsx";
 import { chooseTheme, SYSTEM, useThemeChoice } from "./theme.ts";
@@ -69,7 +69,7 @@ function ThemePicker() {
 function Swatch({ theme: { colors } }: { theme: Theme }) {
   return (
     <span className="swatch" style={{ background: colors.bg, borderColor: colors.line }}>
-      <Weave warp={colors.personal} weft={colors.work} />
+      <Logo personal={colors.personal} work={colors.work} />
     </span>
   );
 }
