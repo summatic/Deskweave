@@ -112,3 +112,9 @@
   border-radius: 50%;
   background: var(--accent);
 }
+
+/* A menu shows its buttons as plain rows, but these are answers to choose from. */
+.inbox .flow-row > button[type="button"] {
+  border-color: var(--line);
+  background: var(--raised);
+}

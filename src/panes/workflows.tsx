@@ -10,6 +10,7 @@ import {
   addNode,
   connect,
   describeChoice,
+  fillLevels,
   type FlowNode,
   LEVEL_NAMES,
   type Levels,
@@ -88,6 +89,11 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
     if (worker.by === "choice") return describeChoice(worker, AGENT_NAMES);
     const choice = levels[worker.level];
     return `난이도 ${LEVEL_NAMES[worker.level]}${choice ? ` · ${describeChoice(choice, AGENT_NAMES)}` : ""}`;
+  };
+
+  const saveLevels = async (next: Levels) => {
+    await invoke("workflow_levels", { levels: next });
+    await load();
   };
 
   /** Typed text goes into the saved layout when the field is left, and the rest at once. */
@@ -199,8 +205,7 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
             levels={levels}
             onSave={(next) =>
               guarded(async () => {
-                await invoke("workflow_levels", { levels: next });
-                await load();
+                await saveLevels(next);
                 setParams({ view: "edit" });
               })
             }
@@ -293,6 +298,8 @@ function WorkflowsPane({ space, visible, params, setParams, open, notify }: Pane
                         onChange={(part) =>
                           changeNodes(flow.nodes.map((other) => (other === picked ? { ...other, ...part } : other)), false)
                         }
+                        onOpenLevels={() => setParams({ view: "levels" })}
+                        onFillLevels={() => guarded(() => saveLevels(fillLevels(levels)))}
                         onRemove={() => changeNodes(removeNodes(flow.nodes, [picked.id]))}
                       />
                     ) : (

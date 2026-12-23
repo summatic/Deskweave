@@ -14,7 +14,7 @@ use deskweave_lib::desk::{Action, Desk, From, Records, TaskState, TurnState};
 use deskweave_lib::evoroute::Evoroute;
 use deskweave_lib::lead::Status;
 use deskweave_lib::records::Store;
-use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use deskweave_lib::workflows::Workflows;
 
 const AGENT: &str = r###"#!/usr/bin/env node
@@ -85,6 +85,7 @@ impl Home {
         )
         .unwrap();
         std::env::set_var("SHELL", "/bin/bash");
+        std::env::set_var(EVOROUTE_PORTS, "17831");
         std::env::set_var("HOME", &path);
         std::env::remove_var("XDG_CONFIG_HOME");
         Self(path)

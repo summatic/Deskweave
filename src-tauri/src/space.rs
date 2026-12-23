@@ -31,6 +31,10 @@ const AGENT_GUIDE: &str = "\
 - 사용자의 메모와 문서는 `$DESKWEAVE_BRAIN` 폴더에 있습니다.
 ";
 
+/// Names another first port. The tests do, because at their end they stop the Evoroute that they
+/// find there, which could be the one of an app in use.
+pub const EVOROUTE_PORTS: &str = "DESKWEAVE_EVOROUTE_PORTS";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Space {
     Personal,
@@ -68,9 +72,13 @@ impl Space {
 
     /// Port of the Evoroute that the app runs for this space. The guard closes both to agents.
     pub fn evoroute_port(self) -> u16 {
+        let first = std::env::var(EVOROUTE_PORTS)
+            .ok()
+            .and_then(|port| port.parse().ok())
+            .unwrap_or(7811);
         match self {
-            Space::Personal => 7811,
-            Space::Work => 7812,
+            Space::Personal => first,
+            Space::Work => first + 1,
         }
     }
 

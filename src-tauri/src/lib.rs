@@ -15,6 +15,7 @@ pub mod links;
 pub mod login;
 mod notify;
 pub mod records;
+pub mod runs;
 pub mod schedules;
 pub mod secretary;
 pub mod secrets;

@@ -8,7 +8,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
 use deskweave_lib::herdr::{Controller, Herdr, ScrollDirection, TerminalCommand};
-use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 
 const CANARY: &str = "canary-7f3a";
 
@@ -19,6 +19,7 @@ impl Home {
         // Unix socket paths are limited to about 100 bytes, so the folder has to be short.
         let path = PathBuf::from(format!("/tmp/dw-{name}-{}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
+        std::env::set_var(EVOROUTE_PORTS, "17841");
         std::env::set_var("HOME", &path);
         std::env::remove_var("XDG_CONFIG_HOME");
         Self(path.canonicalize().unwrap())
