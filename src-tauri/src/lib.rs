@@ -2,10 +2,12 @@ pub mod accounts;
 pub mod evoroute;
 pub mod guard;
 pub mod herdr;
+pub mod layout;
 pub mod space;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -14,15 +16,42 @@ use tauri::{Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Win
 
 use accounts::AccountStatus;
 use herdr::{Controller, Herdr, TerminalCommand};
-use space::Space;
+use layout::Layout;
+use space::{Space, SpaceDirs};
 
-struct Terminal {
+/// One terminal shown in one window. The ID belongs to the view and not to the terminal, so closing
+/// an old view cannot cut off a newer one of the same terminal.
+struct View {
+    space: Space,
     pane: String,
     controller: Controller,
 }
 
 #[derive(Default)]
-struct Terminals(Mutex<HashMap<Space, Terminal>>);
+struct Views {
+    next_id: AtomicU32,
+    open: Mutex<HashMap<u32, View>>,
+    /// Held while starting a server or creating a terminal, so that panes opening together
+    /// do not start two servers.
+    starting: Mutex<()>,
+}
+
+impl Views {
+    fn with<T>(
+        &self,
+        window: &WebviewWindow,
+        view: u32,
+        action: impl FnOnce(&mut View) -> T,
+    ) -> Result<T, String> {
+        let space = space_of(window)?;
+        let mut open = self.open.lock().unwrap();
+        let view = open
+            .get_mut(&view)
+            .filter(|view| view.space == space)
+            .ok_or("터미널이 연결되지 않았습니다.")?;
+        Ok(action(view))
+    }
+}
 
 #[derive(Serialize)]
 struct SpaceInfo {
@@ -31,85 +60,175 @@ struct SpaceInfo {
     root: PathBuf,
 }
 
-/// Every command takes its space from the calling window, never from the page's arguments.
-fn herdr_for(window: &WebviewWindow) -> Result<(Space, Herdr), String> {
-    let space = Space::from_label(window.label()).ok_or("알 수 없는 창입니다.")?;
-    let home = window.path().home_dir().map_err(|err| err.to_string())?;
-    Ok((space, Herdr::new(&home, space)?))
+#[derive(Serialize)]
+struct OpenedTerminal {
+    view: u32,
+    terminal: String,
 }
 
+#[derive(Serialize)]
+struct RunningTerminal {
+    terminal: String,
+    program: Option<String>,
+}
+
+/// Every command takes its space from the calling window, never from the page's arguments.
+fn space_of(window: &WebviewWindow) -> Result<Space, String> {
+    Space::from_label(window.label()).ok_or_else(|| "알 수 없는 창입니다.".to_string())
+}
+
+fn home_of(window: &WebviewWindow) -> Result<PathBuf, String> {
+    window.path().home_dir().map_err(|err| err.to_string())
+}
+
+fn dirs_of(window: &WebviewWindow) -> Result<SpaceDirs, String> {
+    Ok(SpaceDirs::new(&home_of(window)?, space_of(window)?))
+}
+
+fn herdr_of(window: &WebviewWindow) -> Result<Herdr, String> {
+    Herdr::new(&home_of(window)?, space_of(window)?)
+}
+
+#[tauri::command]
+fn space_info(window: WebviewWindow) -> Result<SpaceInfo, String> {
+    let dirs = dirs_of(&window)?;
+    Ok(SpaceInfo {
+        id: dirs.space.id(),
+        title: dirs.space.title(),
+        root: dirs.root,
+    })
+}
+
+#[tauri::command]
+fn load_layout(window: WebviewWindow) -> Result<Option<Layout>, String> {
+    layout::load(&dirs_of(&window)?.root)
+}
+
+/// Runs on the main thread on purpose: async commands could save an older layout last.
+#[tauri::command]
+fn save_layout(window: WebviewWindow, layout: Layout) -> Result<(), String> {
+    layout::save(&dirs_of(&window)?.root, &layout)
+}
+
+/// Shows a running terminal, or a new one if `terminal` is missing or has ended.
 #[tauri::command(async)]
 fn open_terminal(
     window: WebviewWindow,
-    terminals: State<'_, Terminals>,
+    views: State<'_, Views>,
+    terminal: Option<String>,
     cols: u16,
     rows: u16,
     on_event: Channel<String>,
-) -> Result<SpaceInfo, String> {
-    let (space, herdr) = herdr_for(&window)?;
-    let pane = herdr.ensure_pane()?;
+) -> Result<OpenedTerminal, String> {
+    let space = space_of(&window)?;
+    let herdr = herdr_of(&window)?;
+    let pane = {
+        let _starting = views.starting.lock().unwrap();
+        herdr.ensure_server()?;
+        let panes = herdr.panes()?;
+        match terminal.filter(|terminal| panes.contains(terminal)) {
+            Some(pane) => pane,
+            None => herdr.create_pane()?,
+        }
+    };
     let controller = herdr.control(&pane, cols, rows, move |line| {
         let _ = on_event.send(line);
     })?;
-    terminals
-        .0
-        .lock()
-        .unwrap()
-        .insert(space, Terminal { pane, controller });
-    Ok(SpaceInfo {
-        id: space.id(),
-        title: space.title(),
-        root: herdr.dirs().root.clone(),
-    })
+    let view = views.next_id.fetch_add(1, Ordering::Relaxed);
+    let terminal = pane.clone();
+    views.open.lock().unwrap().insert(
+        view,
+        View {
+            space,
+            pane,
+            controller,
+        },
+    );
+    Ok(OpenedTerminal { view, terminal })
 }
 
 /// Runs on the main thread on purpose: async commands could reorder keystrokes.
 #[tauri::command]
 fn send_terminal(
     window: WebviewWindow,
-    terminals: State<'_, Terminals>,
+    views: State<'_, Views>,
+    view: u32,
     command: TerminalCommand,
 ) -> Result<(), String> {
-    let space = Space::from_label(window.label()).ok_or("알 수 없는 창입니다.")?;
-    let mut terminals = terminals.0.lock().unwrap();
-    let terminal = terminals
-        .get_mut(&space)
-        .ok_or("터미널이 연결되지 않았습니다.")?;
-    terminal
-        .controller
-        .send(&command)
+    views
+        .with(&window, view, |view| view.controller.send(&command))?
         .map_err(|err| format!("터미널 전송 실패: {err}"))
+}
+
+/// Stops showing a terminal. What runs in it goes on.
+#[tauri::command]
+fn leave_terminal(window: WebviewWindow, views: State<'_, Views>, view: u32) -> Result<(), String> {
+    views.with(&window, view, |_| ())?;
+    views.open.lock().unwrap().remove(&view);
+    Ok(())
+}
+
+/// Ends a terminal unless a program is running in it. Returns that program's name if so.
+#[tauri::command(async)]
+fn close_terminal(
+    window: WebviewWindow,
+    terminal: String,
+    force: bool,
+) -> Result<Option<String>, String> {
+    let herdr = herdr_of(&window)?;
+    if !herdr.panes()?.contains(&terminal) {
+        return Ok(None);
+    }
+    if !force {
+        if let Some(program) = herdr.running(&terminal)? {
+            return Ok(Some(program));
+        }
+    }
+    herdr.close_pane(&terminal)?;
+    Ok(None)
+}
+
+#[tauri::command(async)]
+fn list_terminals(window: WebviewWindow) -> Result<Vec<RunningTerminal>, String> {
+    let herdr = herdr_of(&window)?;
+    herdr
+        .panes()?
+        .into_iter()
+        .map(|terminal| {
+            let program = herdr.running(&terminal)?;
+            Ok(RunningTerminal { terminal, program })
+        })
+        .collect()
 }
 
 #[tauri::command(async)]
 fn read_history(
     window: WebviewWindow,
-    terminals: State<'_, Terminals>,
+    views: State<'_, Views>,
+    view: u32,
     lines: u32,
 ) -> Result<String, String> {
-    let (space, herdr) = herdr_for(&window)?;
-    let pane = terminals
-        .0
-        .lock()
-        .unwrap()
-        .get(&space)
-        .map(|terminal| terminal.pane.clone())
-        .ok_or("터미널이 연결되지 않았습니다.")?;
-    herdr.history(&pane, lines)
+    let pane = views.with(&window, view, |view| view.pane.clone())?;
+    herdr_of(&window)?.history(&pane, lines)
 }
 
 #[tauri::command(async)]
 fn account_status(window: WebviewWindow) -> Result<AccountStatus, String> {
-    let (_, herdr) = herdr_for(&window)?;
-    accounts::status(herdr.dirs())
+    accounts::status(&dirs_of(&window)?)
 }
 
 pub fn run() {
     tauri::Builder::default()
-        .manage(Terminals::default())
+        .manage(Views::default())
         .invoke_handler(tauri::generate_handler![
+            space_info,
+            load_layout,
+            save_layout,
             open_terminal,
             send_terminal,
+            leave_terminal,
+            close_terminal,
+            list_terminals,
             read_history,
             account_status,
             evoroute::evoroute_start,
@@ -125,7 +244,9 @@ pub fn run() {
                 let offset = 60.0 * index as f64;
                 WebviewWindowBuilder::new(app, space.id(), WebviewUrl::default())
                     .title(format!("Deskweave · {}", space.title()))
-                    .inner_size(960.0, 640.0)
+                    .inner_size(1200.0, 760.0)
+                    // Tauri's own file drop handling would swallow the drags that move panes.
+                    .disable_drag_drop_handler()
                     .position(80.0 + offset, 80.0 + offset)
                     .build()?;
             }
@@ -135,7 +256,12 @@ pub fn run() {
             if let (WindowEvent::Destroyed, Some(space)) =
                 (event, Space::from_label(window.label()))
             {
-                window.state::<Terminals>().0.lock().unwrap().remove(&space);
+                let views = window.state::<Views>();
+                views
+                    .open
+                    .lock()
+                    .unwrap()
+                    .retain(|_, view| view.space != space);
             }
         })
         .run(tauri::generate_context!())

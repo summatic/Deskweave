@@ -88,31 +88,72 @@ impl Herdr {
             .map_err(|err| format!("herdr {} 응답을 읽지 못했습니다: {err}", args.join(" ")))
     }
 
-    /// Returns the space's terminal, starting the server and the first pane if needed.
-    pub fn ensure_pane(&self) -> Result<String, String> {
+    /// Prepares the space's folders and starts its server if it is not running.
+    pub fn ensure_server(&self) -> Result<(), String> {
         self.dirs
             .prepare(&self.other)
             .map_err(|err| format!("폴더 준비 실패: {err}"))?;
         if self.call(&["pane", "list"]).is_err() {
             self.start_server()?;
         }
-        let panes = self.call_json(&["pane", "list"])?;
-        if let Some(pane) = panes["result"]["panes"][0]["pane_id"].as_str() {
-            return Ok(pane.to_string());
-        }
+        Ok(())
+    }
+
+    /// IDs of the running terminals. Herdr keeps them across its own restarts, and starts over from
+    /// `w1:p1` only if it restarts with no terminal left.
+    pub fn panes(&self) -> Result<Vec<String>, String> {
+        let list = self.call_json(&["pane", "list"])?;
+        let panes = list["result"]["panes"]
+            .as_array()
+            .ok_or("herdr 터미널 목록을 읽지 못했습니다.")?;
+        Ok(panes
+            .iter()
+            .filter_map(|pane| pane["pane_id"].as_str().map(str::to_string))
+            .collect())
+    }
+
+    /// Each terminal gets its own Herdr tab, so that resizing one never affects another.
+    pub fn create_pane(&self) -> Result<String, String> {
         let root = self.dirs.root.to_string_lossy();
-        let created = self.call_json(&[
-            "workspace",
-            "create",
-            "--cwd",
-            &root,
-            "--label",
-            self.dirs.space.id(),
-        ])?;
+        let list = self.call_json(&["workspace", "list"])?;
+        let created = match list["result"]["workspaces"][0]["workspace_id"].as_str() {
+            Some(workspace) => self.call_json(&[
+                "tab",
+                "create",
+                "--workspace",
+                workspace,
+                "--cwd",
+                &root,
+                "--no-focus",
+            ])?,
+            None => self.call_json(&[
+                "workspace",
+                "create",
+                "--cwd",
+                &root,
+                "--label",
+                self.dirs.space.id(),
+            ])?,
+        };
         created["result"]["root_pane"]["pane_id"]
             .as_str()
             .map(str::to_string)
             .ok_or_else(|| "herdr가 새 터미널 ID를 돌려주지 않았습니다.".to_string())
+    }
+
+    /// The program running in the terminal, or `None` while the shell waits for a command.
+    pub fn running(&self, pane: &str) -> Result<Option<String>, String> {
+        let info = self.call_json(&["pane", "process-info", "--pane", pane])?;
+        let info = &info["result"]["process_info"];
+        if info["foreground_process_group_id"] == info["shell_pid"] {
+            return Ok(None);
+        }
+        let name = info["foreground_processes"][0]["name"].as_str();
+        Ok(Some(name.unwrap_or("프로그램").to_string()))
+    }
+
+    pub fn close_pane(&self, pane: &str) -> Result<(), String> {
+        self.call(&["pane", "close", pane]).map(drop)
     }
 
     fn start_server(&self) -> Result<(), String> {

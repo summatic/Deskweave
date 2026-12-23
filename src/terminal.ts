@@ -20,16 +20,15 @@ type TerminalCommand =
       row: number;
     };
 
-export interface SpaceInfo {
-  id: string;
-  title: string;
-  root: string;
+interface OpenedTerminal {
+  view: number;
+  terminal: string;
 }
 
 export interface TerminalViewOptions {
   hangulFix(): boolean;
   onSend(text: string): void;
-  onClosed(reason: string): void;
+  onClosed(): void;
   onError(message: string): void;
 }
 
@@ -44,7 +43,11 @@ export class TerminalView {
   private fit = new FitAddon();
   private wheel = new WheelLines();
   private previewElement = document.createElement("div");
-  private connected = false;
+  private resizing: ResizeObserver;
+  private hangul: HangulInput;
+  /** The core's ID for this view while it is connected. */
+  private view: number | undefined;
+  private disposed = false;
   private queue: Promise<unknown> = Promise.resolve();
   private host: HTMLElement;
   private options: TerminalViewOptions;
@@ -54,12 +57,12 @@ export class TerminalView {
     this.options = options;
     this.term.loadAddon(this.fit);
     this.term.open(host);
-    this.fit.fit();
+    this.resize();
     this.previewElement.className = "hangul-preview";
     this.previewElement.hidden = true;
     this.screen.append(this.previewElement);
 
-    new HangulInput(host, {
+    this.hangul = new HangulInput(host, {
       enabled: options.hangulFix,
       send: (text) => this.input(text),
       preview: (text) => this.preview(text),
@@ -71,27 +74,62 @@ export class TerminalView {
     host.addEventListener("copy", (event) => this.onCopy(event), true);
 
     let pending = 0;
-    new ResizeObserver(() => {
+    this.resizing = new ResizeObserver(() => {
       cancelAnimationFrame(pending);
-      pending = requestAnimationFrame(() => this.fit.fit());
-    }).observe(host);
+      pending = requestAnimationFrame(() => this.resize());
+    });
+    this.resizing.observe(host);
   }
 
-  async connect(): Promise<SpaceInfo> {
+  /** Shows `terminal`, or a new one if it is missing or has ended. Returns the ID of what it shows. */
+  async connect(terminal: string | undefined): Promise<string> {
     const events = new Channel<string>();
     events.onmessage = (line) => this.onEvent(JSON.parse(line) as HerdrEvent);
     const { cols, rows } = this.term;
-    const info = await invoke<SpaceInfo>("open_terminal", { cols, rows, onEvent: events });
-    this.connected = true;
-    if (this.term.cols !== cols || this.term.rows !== rows) {
+    const opened = await invoke<OpenedTerminal>("open_terminal", {
+      terminal,
+      cols,
+      rows,
+      onEvent: events,
+    });
+    this.view = opened.view;
+    if (this.disposed) {
+      this.leave();
+    } else if (this.term.cols !== cols || this.term.rows !== rows) {
       this.send({ type: "terminal.resize", cols: this.term.cols, rows: this.term.rows });
     }
-    this.term.focus();
-    return info;
+    return opened.terminal;
   }
 
   focus(): void {
     this.term.focus();
+  }
+
+  async history(lines: number): Promise<string> {
+    return invoke<string>("read_history", { view: this.view, lines });
+  }
+
+  /** Stops showing the terminal. What runs in it goes on. */
+  dispose(): void {
+    this.hangul.flush();
+    this.disposed = true;
+    this.resizing.disconnect();
+    this.leave();
+    this.term.dispose();
+    this.previewElement.remove();
+  }
+
+  private leave(): void {
+    const { view } = this;
+    if (view === undefined) return;
+    this.view = undefined;
+    // After the queue, so that the last keystrokes still arrive.
+    this.queue = this.queue.then(() => invoke("leave_terminal", { view })).catch(() => {});
+  }
+
+  /** A pane behind another tab has no size. Its terminal keeps the last one. */
+  private resize(): void {
+    if (this.host.clientWidth > 0 && this.host.clientHeight > 0) this.fit.fit();
   }
 
   private get screen(): HTMLElement {
@@ -99,9 +137,10 @@ export class TerminalView {
   }
 
   private onEvent(event: HerdrEvent): void {
+    if (this.disposed) return;
     if (event.type === "terminal.closed") {
-      this.connected = false;
-      this.options.onClosed(event.reason);
+      this.leave();
+      this.options.onClosed();
       return;
     }
     this.term.write(Uint8Array.from(atob(event.bytes), (char) => char.charCodeAt(0)));
@@ -114,9 +153,10 @@ export class TerminalView {
 
   /** One call at a time, so that keystrokes cannot overtake each other. */
   private send(command: TerminalCommand): void {
-    if (!this.connected) return;
+    const { view } = this;
+    if (view === undefined) return;
     this.queue = this.queue
-      .then(() => invoke("send_terminal", { command }))
+      .then(() => invoke("send_terminal", { view, command }))
       .catch((error) => this.options.onError(String(error)));
   }
 
