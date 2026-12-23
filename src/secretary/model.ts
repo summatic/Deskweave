@@ -20,6 +20,51 @@ export interface Turn {
   error: string | null;
   /** Set on the reply that handed work to a lead. */
   task: string | null;
+  /** The side chat that it was said in. Null for the main conversation. */
+  side: string | null;
+  /** The side chat that the user took this over from. */
+  adopted: string | null;
+}
+
+/** A chat beside the main conversation, which knows the main one up to when it began. */
+export interface Side {
+  id: string;
+  title: string;
+  at: number;
+  closed: boolean;
+}
+
+/** The user began something new after the turn `after`. */
+export interface Topic {
+  after: string;
+  at: number;
+}
+
+export type NoteKind = "decision" | "exclusion" | "open" | "promise" | "style";
+
+/** Something said that must not get lost. `quote` stands in the turn word for word. */
+export interface Note {
+  id: string;
+  kind: NoteKind;
+  text: string;
+  quote: string;
+  turn: string;
+}
+
+/** What the secretary would get of a conversation now. */
+export interface Memory {
+  digest: {
+    /** The summary. Empty when a topic ended there. */
+    gist: string;
+    notes: Note[];
+    closed: { note: Note; turn: string | null; reason: string }[];
+    at: number;
+  } | null;
+  summarised: number;
+  verbatim: number;
+  verbatim_from: string | null;
+  left_out: number;
+  problem: string | null;
 }
 
 export interface TaskResult {
@@ -72,6 +117,25 @@ export interface Chat {
   secretary: Secretary;
   turns: Turn[];
   tasks: Task[];
+  sides: Side[];
+  topics: Topic[];
+}
+
+export const NOTE_KINDS: [NoteKind, string][] = [
+  ["decision", "결정"],
+  ["exclusion", "하지 않기로 한 것"],
+  ["open", "아직 정하지 않은 것"],
+  ["promise", "나중에 하기로 한 것"],
+  ["style", "말투와 호칭"],
+];
+
+export const turnsOf = (turns: Turn[], side: string | null) => turns.filter((turn) => turn.side === side);
+
+/** Whether something was said since the last topic, and nothing waits for its answer. */
+export function canBeginTopic({ turns, topics }: Pick<Chat, "turns" | "topics">): boolean {
+  const main = turnsOf(turns, null);
+  const last = main.at(-1);
+  return last !== undefined && last.id !== topics.at(-1)?.after && main.every(({ state }) => state !== "waiting");
 }
 
 export const STAGE_NAMES = { planning: "계획하는 중", running: "작업하는 중", reporting: "결과 정리하는 중" };

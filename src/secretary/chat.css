@@ -229,3 +229,193 @@
 .composer button {
   padding: 7px;
 }
+
+.chat-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 6px;
+}
+
+.chat-places {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.chat-place {
+  flex: none;
+  display: flex;
+}
+
+.chat-bar button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  padding: 3px 8px;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.chat-bar .chat-place > button:first-child {
+  display: block;
+}
+
+.chat-bar .chat-place > button:last-child {
+  padding-inline: 4px;
+}
+
+.chat-bar button:hover:enabled {
+  background: var(--raised);
+}
+
+.chat-bar button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.chat-bar button:disabled {
+  opacity: 0.5;
+}
+
+.chat-mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.chat-mark::before,
+.chat-mark::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+.chat-closed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 16px;
+}
+
+.chat-closed h2 {
+  font-size: 11px;
+}
+
+.chat-closed button {
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+
+.chat-closed button:hover {
+  background: var(--raised);
+}
+
+.adopt {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block: 6px;
+}
+
+.adopt > button {
+  align-self: flex-end;
+}
+
+.adopt label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.adopt textarea {
+  color: var(--text);
+  resize: vertical;
+}
+
+.adopt > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.memory {
+  flex: 0 1 auto;
+  max-height: 50%;
+  padding-block: 10px;
+  overflow-y: auto;
+  border-block: 1px solid var(--line);
+  user-select: text;
+}
+
+.memory header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.memory :is(h2, h3) {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.memory h3 {
+  margin: 10px 0 2px;
+}
+
+.memory header button,
+.memory li > button {
+  flex: none;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.memory ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.memory .quote {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  color: var(--muted);
+}
+
+.memory .quote:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.memory .gist {
+  white-space: pre-wrap;
+}

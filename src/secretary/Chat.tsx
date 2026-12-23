@@ -1,10 +1,11 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { AgentIcon, CloseIcon, SendIcon } from "../icons.tsx";
+import { AgentIcon, CloseIcon, PlusIcon, SendIcon } from "../icons.tsx";
 import type { Item } from "../inbox/items.ts";
 import { markSeen } from "../inbox/store.ts";
 import { StateMark, StateName } from "../state.tsx";
-import { canCancel, STAGE_NAMES, type Task, type Turn } from "./model.ts";
-import { cancelTask, retryTask, retryTurn, send, useChat } from "./store.ts";
+import { MemoryPanel, turnElement, useMemory } from "./Memory.tsx";
+import { canBeginTopic, canCancel, type Side, STAGE_NAMES, type Task, type Turn, turnsOf } from "./model.ts";
+import { adopt, beginSide, beginTopic, cancelTask, closeSide, retryTask, retryTurn, send, useChat } from "./store.ts";
 import "./chat.css";
 
 interface ChatProps {
@@ -20,20 +21,80 @@ interface ChatProps {
 const clock = new Intl.DateTimeFormat("ko", { hour: "2-digit", minute: "2-digit", hour12: false });
 const day = new Intl.DateTimeFormat("ko", { month: "long", day: "numeric", weekday: "short" });
 
+/** The tab of a side chat that has no words yet. */
+const NEW_SIDE = "new";
+
 /** The conversation with the secretary. It stays mounted, whatever else is open. */
 export function Chat(props: ChatProps) {
-  const { secretary, turns, tasks } = useChat();
+  const chat = useChat();
+  const { secretary, tasks, sides, topics } = chat;
+  /** A side chat's ID, or null for the main conversation. */
+  const [place, setPlace] = useState<string | null>(null);
+  const [remembering, setRemembering] = useState(false);
+  const memory = useMemory(place === NEW_SIDE ? null : place, remembering);
+  const turns = turnsOf(chat.turns, place);
+  const side = sides.find(({ id }) => id === place);
   const end = useRef<HTMLDivElement>(null);
   const last = turns.at(-1);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [last?.id, last?.state]);
+  }, [place, last?.id, last?.state]);
+  const run = (action: Promise<unknown>) => void action.catch((error) => props.notify(String(error)));
 
   return (
     <section className="chat" aria-label="비서 대화">
       <LookNow {...props} />
+      <div className="chat-bar">
+        <div className="chat-places" role="group" aria-label="대화 고르기">
+          <button aria-pressed={place === null} onClick={() => setPlace(null)}>
+            본 대화
+          </button>
+          {sides
+            .filter(({ id, closed }) => !closed || id === place)
+            .map(({ id, title, closed }) => (
+              <span key={id} className="chat-place">
+                <button aria-pressed={place === id} title={title} onClick={() => setPlace(id)}>
+                  {title}
+                </button>
+                <button
+                  aria-label={`${title} 닫기`}
+                  title="닫기. 나눈 말은 남습니다"
+                  onClick={() => {
+                    if (place === id) setPlace(null);
+                    if (!closed) run(closeSide(id));
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              </span>
+            ))}
+          <button
+            aria-pressed={place === NEW_SIDE}
+            title="본 대화를 아는 채로 다른 이야기를 따로 합니다"
+            onClick={() => setPlace(NEW_SIDE)}
+          >
+            <PlusIcon /> 사이드 대화
+          </button>
+        </div>
+        <button aria-pressed={remembering} title="비서가 이 대화에서 무엇을 기억하는지 봅니다" onClick={() => setRemembering(!remembering)}>
+          기억
+        </button>
+        <button
+          disabled={!canBeginTopic(chat)}
+          title="지난 대화를 접어 둡니다. 결정, 남은 일, 진행 중인 작업은 계속 기억합니다"
+          onClick={() => {
+            setPlace(null);
+            run(beginTopic());
+          }}
+        >
+          새 주제
+        </button>
+      </div>
+      {remembering && place !== NEW_SIDE && (
+        <MemoryPanel memory={memory} side={place} onClose={() => setRemembering(false)} run={run} />
+      )}
       <div className="chat-turns">
-        {turns.length === 0 && (
+        {turns.length === 0 && place === null && (
           <div className="chat-start">
             <AgentIcon />
             <h1>비서</h1>
@@ -47,20 +108,113 @@ export function Chat(props: ChatProps) {
             )}
           </div>
         )}
+        {place === NEW_SIDE && <SideStart sides={sides} onPlace={setPlace} />}
         <div className="chat-log">
           {turns.map((turn, index) => (
-            <div key={turn.id}>
+            <div key={turn.id} id={turnElement(turn.id)}>
               {day.format(turn.at) !== (index > 0 && day.format(turns[index - 1].at)) && (
                 <div className="chat-day">{day.format(turn.at)}</div>
               )}
-              <TurnView turn={turn} task={tasks.find(({ id }) => id === turn.task)} {...props} />
+              {remembering && index > 0 && memory?.verbatim_from === turn.id && (
+                <div className="chat-mark">여기부터 원문 그대로 비서에게 전달합니다</div>
+              )}
+              <TurnView
+                turn={turn}
+                task={tasks.find(({ id }) => id === turn.task)}
+                adopted={sides.find(({ id }) => id === turn.adopted)}
+                onPlace={setPlace}
+                {...props}
+              />
+              {topics.some(({ after }) => after === turn.id) && (
+                <div className="chat-mark" title="지난 대화는 지워지지 않고, 비서에게 전달하지 않을 뿐입니다">
+                  새 주제
+                </div>
+              )}
             </div>
           ))}
           <div ref={end} />
         </div>
       </div>
-      <Composer problem={secretary.ready ? "" : (secretary.problem ?? "비서가 준비되지 않았습니다.")} />
+      {side && <Adopt key={`adopt-${side.id}`} side={side.id} turns={turns} onDone={() => setPlace(null)} />}
+      <Composer
+        key={`write-${place}`}
+        place={place}
+        problem={secretary.ready ? "" : (secretary.problem ?? "비서가 준비되지 않았습니다.")}
+        onSend={async (request, text) => {
+          if (place === NEW_SIDE) setPlace((await beginSide(request, text)).side);
+          else await send(request, text, place);
+        }}
+      />
     </section>
+  );
+}
+
+function SideStart({ sides, onPlace }: { sides: Side[]; onPlace(side: string): void }) {
+  const closed = sides.filter((side) => side.closed).reverse();
+  return (
+    <div className="chat-start">
+      <h1>사이드 대화</h1>
+      <p>비서는 본 대화를 아는 채로 답합니다. 여기서 한 말은 본 대화에 섞이지 않습니다.</p>
+      <p>쓸 만한 결론이 나오면 본 대화로 가져갈 수 있습니다.</p>
+      {closed.length > 0 && (
+        <div className="chat-closed">
+          <h2>닫은 대화</h2>
+          {closed.map(({ id, title }) => (
+            <button key={id} onClick={() => onPlace(id)}>
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Takes a conclusion of a side chat to the main conversation. */
+function Adopt({ side, turns, onDone }: { side: string; turns: Turn[]; onDone(): void }) {
+  const [text, setText] = useState<string>();
+  const [error, setError] = useState("");
+  const request = useRef("");
+  const answer = turns.filter(({ from }) => from === "secretary").at(-1);
+  if (text === undefined)
+    return (
+      <div className="adopt">
+        <button disabled={!answer} onClick={() => setText(answer!.text)}>
+          결론을 본 대화로 가져가기
+        </button>
+      </div>
+    );
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    request.current ||= crypto.randomUUID();
+    try {
+      await adopt(side, request.current, text.trim());
+      onDone();
+    } catch (cause) {
+      setError(`가져가지 못했습니다. ${cause}`);
+    }
+  };
+  return (
+    <form className="adopt" onSubmit={submit}>
+      <label>
+        본 대화에 남길 결론
+        <textarea
+          rows={4}
+          value={text}
+          onChange={(event) => {
+            request.current = "";
+            setText(event.target.value);
+          }}
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <div>
+        <button disabled={text.trim() === ""}>가져가기</button>
+        <button type="button" onClick={() => setText(undefined)}>
+          취소
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -100,14 +254,26 @@ function LookNow({ waiting, failed, onOpen, onFeedback }: ChatProps) {
   );
 }
 
-function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatProps) {
-  const { onOpen, onFeedback, notify } = props;
+interface TurnViewProps extends ChatProps {
+  turn: Turn;
+  task?: Task;
+  /** The side chat that the user took this from. */
+  adopted?: Side;
+  onPlace(side: string): void;
+}
+
+function TurnView({ turn, task, adopted, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
   const run = (action: Promise<void>) => void action.catch((error) => notify(String(error)));
   return (
     <article className="turn" data-from={turn.from}>
       <header>
         <strong>{turn.from === "user" ? "나" : "비서"}</strong> <time>{clock.format(turn.at)}</time>
       </header>
+      {adopted && (
+        <p className="turn-state">
+          사이드 대화에서 가져온 결론 <button onClick={() => onPlace(adopted.id)}>{adopted.title}</button>
+        </p>
+      )}
       <p>{turn.text}</p>
       {turn.from === "user" && turn.state === "waiting" && <p className="turn-state">답을 쓰고 있습니다…</p>}
       {turn.state === "failed" && (
@@ -152,24 +318,37 @@ function TurnView({ turn, task, ...props }: { turn: Turn; task?: Task } & ChatPr
   );
 }
 
-function Composer({ problem }: { problem: string }) {
-  const [text, setText] = useState("");
+/** What was typed in each conversation and not sent, with the ID of its first try. */
+const drafts = new Map<string | null, { text: string; request: string }>();
+
+interface ComposerProps {
+  place: string | null;
+  problem: string;
+  /** The same request twice is stored once. */
+  onSend(request: string, text: string): Promise<void>;
+}
+
+function Composer({ place, problem, onSend }: ComposerProps) {
+  const [text, setText] = useState(drafts.get(place)?.text ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  /** Kept until the text has arrived, so that a second try cannot store it twice. */
-  const request = useRef("");
+  const write = (text: string) => {
+    drafts.set(place, { text, request: "" });
+    setText(text);
+  };
   const blocked = problem !== "" || sending || text.trim() === "";
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (blocked) return;
-    request.current ||= crypto.randomUUID();
+    // Kept until the text has arrived, so that a second try cannot store it twice.
+    const request = drafts.get(place)?.request || crypto.randomUUID();
+    drafts.set(place, { text, request });
     setSending(true);
     setError("");
     try {
-      await send(request.current, text.trim());
-      request.current = "";
-      setText("");
+      await onSend(request, text.trim());
+      write("");
     } catch (cause) {
       setError(`보내지 못했습니다. ${cause}`);
     } finally {
@@ -191,10 +370,7 @@ function Composer({ problem }: { problem: string }) {
           rows={2}
           value={text}
           readOnly={sending}
-          onChange={(event) => {
-            request.current = "";
-            setText(event.target.value);
-          }}
+          onChange={(event) => write(event.target.value)}
           onKeyDown={onKeyDown}
         />
         <button aria-label="보내기" title={problem || "보내기 (Enter)"} disabled={blocked}>
