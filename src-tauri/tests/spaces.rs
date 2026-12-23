@@ -45,7 +45,9 @@ struct Screen {
 impl Screen {
     fn open(home: &Path, space: Space) -> Self {
         let herdr = Herdr::new(home, space).unwrap();
-        let pane = herdr.ensure_pane().unwrap();
+        herdr.ensure_server().unwrap();
+        let first = herdr.panes().unwrap().into_iter().next();
+        let pane = first.unwrap_or_else(|| herdr.create_pane().unwrap());
         let (sender, lines) = channel();
         let controller = herdr
             .control(&pane, 80, 24, move |line| drop(sender.send(line)))
@@ -169,4 +171,35 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     drop(screen);
     let mut reopened = Screen::open(&home.0, Space::Personal);
     assert_eq!(reopened.run("echo $KEPT"), "yes");
+
+    // Several terminals run side by side, and an ID survives a restart of the server.
+    let herdr = &reopened.herdr;
+    let first = reopened.pane.clone();
+    let second = herdr.create_pane().unwrap();
+    let third = herdr.create_pane().unwrap();
+    assert_eq!(herdr.running(&second).unwrap(), None);
+    herdr.close_pane(&second).unwrap();
+    assert_eq!(herdr.panes().unwrap(), [first.clone(), third.clone()]);
+    reopened
+        .controller
+        .send(&TerminalCommand::Input {
+            text: "sleep 60\r".into(),
+        })
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while herdr.running(&first).unwrap().as_deref() != Some("sleep") {
+        assert!(Instant::now() < deadline, "sleep was not reported");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Command::new("herdr")
+        .args(["--session", &Space::Personal.session(), "server", "stop"])
+        .output()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while herdr.panes().is_ok() {
+        assert!(Instant::now() < deadline, "the server did not stop");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    herdr.ensure_server().unwrap();
+    assert_eq!(herdr.panes().unwrap(), [first, third]);
 }
