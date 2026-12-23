@@ -27,6 +27,7 @@ export interface MissionSummary extends Mission {
 export interface Attempt {
   id: string;
   agent: string;
+  model: string | null;
   model_resolved: string | null;
   status: string;
   fail_class: string | null;
@@ -150,5 +151,9 @@ export function fetchCommand(detail: MissionDetail): string | null {
   const { mission, steps } = detail;
   const clone = steps[0]?.workspace;
   if (mission.workflow_id !== "deskweave-change" || mission.status !== "succeeded" || !clone) return null;
-  return `git fetch '${clone.replaceAll("'", `'\\''`)}' evo/${mission.id} && git diff HEAD...FETCH_HEAD`;
+  return fetchFrom(clone, mission.id);
+}
+
+export function fetchFrom(clone: string, mission: string): string {
+  return `git fetch '${clone.replaceAll("'", `'\\''`)}' evo/${mission} && git diff HEAD...FETCH_HEAD`;
 }

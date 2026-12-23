@@ -119,6 +119,8 @@ pub struct SpaceDirs {
     pub artifacts: PathBuf,
     /// The git directory of the second brain's sync. Outside `root`, so agents cannot change it.
     pub sync: PathBuf,
+    /// Workflows made in the app. Outside `root`, so agents cannot change what they are told to do.
+    pub workflows: PathBuf,
 }
 
 impl SpaceDirs {
@@ -133,6 +135,7 @@ impl SpaceDirs {
             run: root.join("run"),
             artifacts: root.join("artifacts"),
             sync: home.join("Deskweave").join("sync").join(space.id()),
+            workflows: home.join("Deskweave").join("workflows").join(space.id()),
             root,
         }
     }

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { definePane, type PaneProps } from "../pane.ts";
+import { usePolling } from "../polling.ts";
 import {
   type Agent,
   AGENT_NAMES,
@@ -18,8 +19,6 @@ import {
 } from "./agents-model.ts";
 import "./agents.css";
 
-const POLL_MS = 2000;
-
 interface Params {
   selected: string;
   mode: Mode;
@@ -29,26 +28,6 @@ interface Params {
 }
 
 type Props = PaneProps<Params>;
-
-/** Calls `load` now and then every two seconds, one call at a time, while `active`. */
-function usePolling(active: boolean, key: string, load: (isCurrent: () => boolean) => Promise<void>): void {
-  const latest = useRef(load);
-  latest.current = load;
-  useEffect(() => {
-    if (!active) return;
-    let current = true;
-    let timer: number | undefined;
-    const tick = async () => {
-      await latest.current(() => current);
-      if (current) timer = window.setTimeout(tick, POLL_MS);
-    };
-    void tick();
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [active, key]);
-}
 
 function AgentsPane({ space, visible, params, setParams, notify }: Props) {
   const [engine, setEngine] = useState<EngineStatus | null>(null);
