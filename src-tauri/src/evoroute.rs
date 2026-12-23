@@ -291,6 +291,7 @@ impl Evoroute {
         let name = match agent {
             Agent::Claude => "claude",
             Agent::Codex => "codex",
+            Agent::Agy if self.dirs.space == Space::Work => return Err(AGY_IS_PERSONAL.into()),
             Agent::Agy => "agy",
             Agent::Auto => return Err("확인할 에이전트를 골라 주세요.".to_string()),
         };
@@ -385,6 +386,10 @@ impl Evoroute {
     }
 }
 
+/// Antigravity keeps one login per Mac, so in the work window it would use the personal account.
+const AGY_IS_PERSONAL: &str =
+    "Antigravity는 회사 창에서도 개인 계정으로 실행되므로 개인 창에서만 쓸 수 있습니다.";
+
 /// Which agents may take the job, in the order Evoroute should try them.
 fn agents_for(space: Space, mode: Mode, agent: Agent) -> Result<Vec<&'static str>, String> {
     let agents = match (agent, mode, space) {
@@ -394,9 +399,9 @@ fn agents_for(space: Space, mode: Mode, agent: Agent) -> Result<Vec<&'static str
         }
         (Agent::Claude, ..) => vec!["claude"],
         (Agent::Codex, ..) => vec!["codex"],
+        (Agent::Agy, _, Space::Work) => return Err(AGY_IS_PERSONAL.into()),
         (Agent::Agy, ..) => vec!["agy"],
-        // Antigravity has one login per Mac, taken to be the personal one. Work goes there only
-        // when it is picked by name. Codex is taken to have a personal account only.
+        // Codex is taken to have a personal account only.
         // Antigravity comes last because headless `agy` may refuse shell commands and still
         // report success.
         (Agent::Auto, Mode::Ask, Space::Personal) => vec!["claude", "agy"],
@@ -521,6 +526,8 @@ mod tests {
         let auto = |space, mode| agents_for(space, mode, Agent::Auto).unwrap();
         for mode in [Mode::Ask, Mode::Change] {
             assert_eq!(auto(Space::Work, mode), ["claude"]);
+            assert!(agents_for(Space::Work, mode, Agent::Agy).is_err());
+            assert!(agents_for(Space::Personal, mode, Agent::Agy).is_ok());
         }
         for space in Space::ALL {
             assert!(!auto(space, Mode::Ask).contains(&"codex"));
