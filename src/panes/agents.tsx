@@ -8,14 +8,16 @@ import {
   type AttemptDetail,
   describeLog,
   duration,
+  engineMessage,
   type EngineStatus,
   failureName,
   fetchCommand,
   type MissionDetail,
   type MissionSummary,
+  missionStatus,
   type Mode,
-  statusName,
 } from "./agents-model.ts";
+import { withoutScheduleTag } from "./schedules-model.ts";
 import "./agents.css";
 
 const POLL_MS = 2000;
@@ -111,7 +113,7 @@ function AgentsPane({ space, visible, params, setParams, notify }: Props) {
           {missions.map((mission) => (
             <li key={mission.id}>
               <button aria-pressed={mission.id === params.selected} onClick={() => setParams({ selected: mission.id })}>
-                <span className="agents-title">{mission.title ?? mission.id}</span>
+                <span className="agents-title">{withoutScheduleTag(mission.title ?? mission.id)}</span>
                 <span className="agents-meta">
                   <StatusBadge mission={mission} />
                   {mission.agents.map((agent) => AGENT_NAMES[agent] ?? agent).join(", ")}{" "}
@@ -130,13 +132,6 @@ function AgentsPane({ space, visible, params, setParams, notify }: Props) {
       )}
     </div>
   );
-}
-
-function engineMessage(engine: EngineStatus | null): string {
-  if (engine === null) return "Evoroute에 연결하고 있습니다…";
-  if (engine.state === "outdated") return `Evoroute ${engine.version || "(버전 모름)"}는 너무 오래된 버전입니다. 업데이트한 뒤 다시 연결해 주세요.`;
-  if (engine.state === "stopped") return `${engine.address}에서 Evoroute가 응답하지 않습니다. SSH 연결과 Evoroute 실행 상태를 확인해 주세요.`;
-  return "";
 }
 
 /** Evoroute gives an agent that was signed out no work until it has been checked again. */
@@ -169,7 +164,7 @@ function BlockedAgent({ agent, notify, onChecked }: { agent: string; notify: Pro
 function StatusBadge({ mission }: { mission: MissionSummary | MissionDetail["mission"] }) {
   return (
     <span className="agents-status" data-status={mission.status}>
-      {statusName(mission)}
+      {missionStatus(mission)}
     </span>
   );
 }

@@ -20,12 +20,15 @@ use crate::guard::Guard;
 use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
 
-/// The first version that takes account folders. Older ones would use the logins in the home folder.
-const MIN_VERSION: (u32, u32) = (0, 2);
+/// The first version whose schedules can be changed. Before 0.2 it would also use the logins in the
+/// home folder.
+const MIN_VERSION: (u32, u32) = (0, 4);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(50);
+pub(crate) const ASK: &str = "deskweave-ask";
+pub(crate) const CHANGE: &str = "deskweave-change";
 const MARK: &str = "__deskweave__";
 const WORKFLOWS: [(&str, &str); 2] = [
     (
@@ -236,10 +239,6 @@ impl Evoroute {
 
     pub fn submit(&self, job: &Job) -> Result<Value, String> {
         let agents = agents_for(self.dirs.space, job.mode, job.agent)?;
-        let folder = match job.folder.strip_prefix("~/") {
-            Some(rest) if self.remote.is_none() => self.home.join(rest).display().to_string(),
-            _ => job.folder.clone(),
-        };
         let title: String = job
             .prompt
             .trim()
@@ -254,15 +253,31 @@ impl Evoroute {
             "/api/missions",
             Some(json!({
                 "workflow": match job.mode {
-                    Mode::Ask => "deskweave-ask",
-                    Mode::Change => "deskweave-change",
+                    Mode::Ask => ASK,
+                    Mode::Change => CHANGE,
                 },
                 "version": WORKFLOW_VERSION,
-                "inputs": { "folder": folder, "prompt": job.prompt },
+                "inputs": { "folder": self.folder(&job.folder), "prompt": job.prompt },
                 "agents": agents,
                 "title": title,
             })),
         )
+    }
+
+    pub(crate) fn home(&self) -> &Path {
+        &self.home
+    }
+
+    pub(crate) fn space(&self) -> Space {
+        self.dirs.space
+    }
+
+    /// The folder as Evoroute needs it. Only a local home folder is known here.
+    pub(crate) fn folder(&self, folder: &str) -> String {
+        match folder.strip_prefix("~/") {
+            Some(rest) if self.remote.is_none() => self.home.join(rest).display().to_string(),
+            _ => folder.to_string(),
+        }
     }
 
     pub fn missions(&self) -> Result<Value, String> {
@@ -307,7 +322,12 @@ impl Evoroute {
         self.call("GET", &path, None)
     }
 
-    fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    pub(crate) fn call(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Value, String> {
         let token = self.token()?;
         self.request(method, path, body, Some(&token))
     }
@@ -391,7 +411,11 @@ const AGY_IS_PERSONAL: &str =
     "Antigravity는 회사 창에서도 개인 계정으로 실행되므로 개인 창에서만 쓸 수 있습니다.";
 
 /// Which agents may take the job, in the order Evoroute should try them.
-fn agents_for(space: Space, mode: Mode, agent: Agent) -> Result<Vec<&'static str>, String> {
+pub(crate) fn agents_for(
+    space: Space,
+    mode: Mode,
+    agent: Agent,
+) -> Result<Vec<&'static str>, String> {
     let agents = match (agent, mode, space) {
         // Codex runs without its own sandbox here, so nothing would stop it from changing files.
         (Agent::Codex, Mode::Ask, _) => {
@@ -465,7 +489,7 @@ fn checked(id: &str) -> Result<&str, String> {
     valid.then_some(id).ok_or("잘못된 ID입니다.".to_string())
 }
 
-fn evoroute_for(window: &WebviewWindow) -> Result<Evoroute, String> {
+pub(crate) fn evoroute_for(window: &WebviewWindow) -> Result<Evoroute, String> {
     let space = Space::from_label(window.label()).ok_or("알 수 없는 창입니다.")?;
     let home = window.path().home_dir().map_err(|err| err.to_string())?;
     Evoroute::new(&home, space)
@@ -535,10 +559,11 @@ mod tests {
     }
 
     #[test]
-    fn only_versions_with_account_folders_are_supported() {
+    fn only_versions_with_changeable_schedules_are_supported() {
         for (version, supported) in [
             ("0.1.0", false),
-            ("0.2.0", true),
+            ("0.3.0", false),
+            ("0.4.0", true),
             ("1.0.0", true),
             ("", false),
             ("x", false),

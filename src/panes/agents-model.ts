@@ -81,9 +81,20 @@ const FAILURE_NAMES: Record<string, string> = {
   canceled: "취소됐습니다",
 };
 
-export function statusName(mission: Mission): string {
+export function missionStatus(mission: Mission): string {
   if (mission.finished_at === null && mission.cancel_requested_at !== null) return "취소하는 중";
-  return STATUS_NAMES[mission.status] ?? mission.status;
+  return statusName(mission.status);
+}
+
+export function statusName(status: string): string {
+  return STATUS_NAMES[status] ?? status;
+}
+
+export function engineMessage(engine: EngineStatus | null): string {
+  if (engine === null) return "Evoroute에 연결하고 있습니다…";
+  if (engine.state === "outdated") return `Evoroute ${engine.version || "(버전 모름)"}는 너무 오래된 버전입니다. 업데이트한 뒤 다시 연결해 주세요.`;
+  if (engine.state === "stopped") return `${engine.address}에서 Evoroute가 응답하지 않습니다. SSH 연결과 Evoroute 실행 상태를 확인해 주세요.`;
+  return "";
 }
 
 export function failureName(failClass: string): string {
