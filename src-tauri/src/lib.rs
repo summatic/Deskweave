@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod apply;
 pub mod attention;
 pub mod call;
+pub mod chain;
 pub mod changes;
 pub mod desk;
 pub mod documents;
@@ -409,7 +410,9 @@ pub fn run() {
             workflows::workflow_levels,
             workflows::workflow_run,
             workflows::workflow_runs,
-            workflows::workflow_drawn,
+            chain::workflow_run_detail,
+            chain::workflow_review,
+            chain::workflow_resume,
             workflows::workflow_questions,
             workflows::workflow_answer,
             desk::chat_open,

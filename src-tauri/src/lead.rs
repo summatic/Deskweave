@@ -342,6 +342,7 @@ impl Plan {
                     } else {
                         String::new()
                     },
+                    review: false,
                     x,
                     y: row as f64 * ROW,
                 }
