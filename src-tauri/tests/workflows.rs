@@ -237,6 +237,36 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         2
     );
 
+    // Nodes that do not follow each other run together, each in its own clone. Each of these waits
+    // for the other one's file.
+    let meet = |own: &str, other: &str| {
+        let root = dirs.root.display();
+        let wait =
+            format!("for i in $(seq 200); do test -e {root}/{other} && break; sleep 0.1; done");
+        let prompt =
+            format!("$ touch {root}/{own}; {wait}; test -e {root}/{other} && echo {own} > {own}");
+        node(own, Mode::Change, &prompt, &[])
+    };
+    let together = Workflow {
+        id: "flow3".into(),
+        name: "함께".into(),
+        nodes: vec![
+            meet("left", "right"),
+            meet("right", "left"),
+            node("both", Mode::Ask, "$ cat left right", &["left", "right"]),
+        ],
+    };
+    assert_eq!(flows.save(&together).unwrap(), None);
+    let run = start(&flows, "flow3", &repo, "");
+    let detail = wait(&engine, &run, finished);
+    assert_eq!(detail["mission"]["status"], "succeeded", "{detail:#}");
+    let both = output(&engine, &detail, "both");
+    assert!(both.contains("ran: left\nright"), "{both}");
+    assert_eq!(
+        detail["mission"]["workspace"],
+        step(&detail, "both")["workspace"]
+    );
+
     // A node that fails is not started again, and the ones after it do not run.
     let broken = Workflow {
         id: "flow2".into(),
@@ -282,7 +312,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
             enabled: true,
         })
         .unwrap();
-    assert_eq!(saved["workflows"].as_array().unwrap().len(), 4, "{saved:#}");
+    assert_eq!(saved["workflows"].as_array().unwrap().len(), 5, "{saved:#}");
     let deadline = Instant::now() + Duration::from_secs(30);
     let run = loop {
         let now = engine.schedules().unwrap();
@@ -302,6 +332,6 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
 
     flows.delete("flow2").unwrap();
     let left = engine.schedules().unwrap();
-    assert_eq!(left["workflows"].as_array().unwrap().len(), 3, "{left:#}");
-    assert_eq!(flows.library().unwrap().workflows.len(), 1);
+    assert_eq!(left["workflows"].as_array().unwrap().len(), 4, "{left:#}");
+    assert_eq!(flows.library().unwrap().workflows.len(), 2);
 }

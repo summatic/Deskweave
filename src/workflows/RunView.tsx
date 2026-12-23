@@ -147,7 +147,6 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
     graph.nodes.find((node) => node.id === steps.at(-1)?.step_id);
   const selected = graph.nodes.find((node) => node.id === (picked ?? main?.id));
   const names = new Map(graph.nodes.map((node) => [node.id, node.name]));
-  const changed = steps.find((step) => step.workspace && graph.nodes.some((node) => node.id === step.step_id && node.mode === "change"));
 
   const cancel = async () => {
     try {
@@ -157,7 +156,7 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
     }
   };
   const copyCommand = async () => {
-    await navigator.clipboard.writeText(fetchFrom(changed!.workspace!, id));
+    await navigator.clipboard.writeText(fetchFrom(mission.workspace!, id));
     notify("원래 저장소에서 실행하면 바뀐 코드를 가져오는 명령을 복사했습니다.");
   };
   return (
@@ -175,7 +174,7 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
             취소
           </button>
         )}
-        {finished && changed && <button onClick={copyCommand}>변경 가져오는 명령 복사</button>}
+        {finished && mission.workspace && <button onClick={copyCommand}>변경 가져오는 명령 복사</button>}
       </div>
       {error && <p className="flow-error" role="alert">{error}</p>}
       {questions.map((question) => (

@@ -230,6 +230,8 @@ impl SpaceDirs {
                 "EVOROUTE_KEYCHAIN_PREFIX",
                 format!("deskweave-{}", self.space.id()),
             )
+            // Nodes of one workflow that run together. The other window can run as many at the same time.
+            .env("EVOROUTE_MAX_PARALLEL", "2")
             // The guard is that sandbox, and macOS cannot start Codex's own one inside it.
             .env("EVOROUTE_EXTERNAL_SANDBOX", "1")
             .env("DESKWEAVE_ARTIFACTS", &self.artifacts)
