@@ -28,12 +28,21 @@ runs:
           "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-x86_64"
         sudo chmod +x /usr/local/bin/herdr
         herdr --version
+    - name: Install tmux
+      shell: bash
+      # Homebrew has no Intel build for this macOS either, and compiles OpenSSL and CMake for tmux.
+      run: |
+        archive="$RUNNER_TEMP/tmux.tar.gz"
+        curl -fsSL -o "$archive" \
+          "https://github.com/tmux/tmux-builds/releases/download/v3.6a/tmux-3.6a-macos-x86_64.tar.gz"
+        echo "b9b12eaeba43acf5671acf3857d947525440b544185a8db34ea557199a090251  $archive" | shasum -a 256 -c
+        sudo tar -xzf "$archive" -C /usr/local/bin tmux
+        tmux -V
     - name: Install Evoroute
       shell: bash
       env:
         EVOROUTE_COMMIT: 0ad94e6afbb2ffbc184cb11ea0fe421041bb20d6
       run: |
-        command -v tmux || brew install tmux
         git clone --quiet https://github.com/summatic/Evoroute.git "$RUNNER_TEMP/evoroute"
         cd "$RUNNER_TEMP/evoroute"
         git checkout --quiet "$EVOROUTE_COMMIT"

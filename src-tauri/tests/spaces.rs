@@ -96,7 +96,12 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     let secret = work.brain.join("secret.md");
     fs::write(&secret, CANARY).unwrap();
 
-    // Installed as a link, as the real one may be.
+    // Two copies of Antigravity. The second is a link, so its real file has another name.
+    let first = home.0.join("first-bin");
+    fs::create_dir_all(&first).unwrap();
+    fs::write(first.join("agy"), "").unwrap();
+    let path = std::env::var("PATH").unwrap();
+    std::env::set_var("PATH", format!("{}:{path}", first.display()));
     let bin = home.0.join(".local/bin");
     fs::create_dir_all(&bin).unwrap();
     fs::write(bin.join("agy-1"), "#!/bin/sh\necho agy runs\n").unwrap();
