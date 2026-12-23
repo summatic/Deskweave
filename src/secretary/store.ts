@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useSyncExternalStore } from "react";
-import type { Chat, FeedbackAction } from "./model.ts";
+import type { Chat, FeedbackAction, Memory, Turn } from "./model.ts";
 
 interface Connection {
   /** Whether this build of the app has a secretary at all. */
@@ -13,6 +13,8 @@ let chat: Chat & Connection = {
   secretary: { ready: false, model: null, problem: "비서에 연결하고 있습니다…" },
   turns: [],
   tasks: [],
+  sides: [],
+  topics: [],
 };
 const listeners = new Set<() => void>();
 
@@ -38,13 +40,23 @@ export function startChat(): () => void {
   return () => void stop.then((stop) => stop());
 }
 
-async function act(command: string, args: Record<string, unknown>): Promise<void> {
-  await invoke(command, args);
+async function act<T = void>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+  const answer = await invoke<T>(command, args);
   await refresh();
+  return answer;
 }
 
 /** The same `requestId` twice is stored once, so sending again after an error is safe. */
-export const send = (requestId: string, text: string) => act("chat_send", { requestId, text });
+export const send = (requestId: string, text: string, side: string | null) =>
+  act<Turn>("chat_send", { requestId, text, side });
+/** Begins a side chat with its first words. */
+export const beginSide = (requestId: string, text: string) => act<Turn>("chat_side", { requestId, text });
+export const closeSide = (side: string) => act("chat_close_side", { side });
+export const adopt = (side: string, requestId: string, text: string) =>
+  act<Turn>("chat_adopt", { side, requestId, text });
+export const beginTopic = () => act("chat_topic");
+export const readMemory = (side: string | null) => invoke<Memory>("chat_memory", { side });
+export const forget = (side: string | null, note: string) => act("chat_forget", { side, note });
 export const retryTurn = (turn: string) => act("chat_retry", { turn });
 export const retryTask = (task: string) => act("task_retry", { task });
 export const cancelTask = (task: string) => act("task_cancel", { task });
