@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use deskweave_lib::changes::{Projects, Since};
 use deskweave_lib::evoroute::{Agent, Evoroute, Job, Mode, Status};
-use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use serde_json::Value;
 
 const CANARY: &str = "canary-51c9";
@@ -45,6 +45,7 @@ impl Home {
             format!("export PATH='{}:{inherited}'\n", bin.display()),
         )
         .unwrap();
+        std::env::set_var(EVOROUTE_PORTS, "17811");
         std::env::set_var("SHELL", "/bin/bash");
         std::env::set_var("HOME", &path);
         std::env::remove_var("XDG_CONFIG_HOME");

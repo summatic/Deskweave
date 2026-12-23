@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use deskweave_lib::attention::Turn;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
 use deskweave_lib::runs::runs;
-use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use deskweave_lib::workflows::{Choice, Level, Levels, Node, Worker, Workflow, Workflows};
 use serde_json::Value;
 
@@ -52,6 +52,7 @@ impl Home {
             format!("export PATH='{}:{inherited}'\n", bin.display()),
         )
         .unwrap();
+        std::env::set_var(EVOROUTE_PORTS, "17821");
         std::env::set_var("SHELL", "/bin/bash");
         std::env::set_var("HOME", &path);
         std::env::remove_var("XDG_CONFIG_HOME");
