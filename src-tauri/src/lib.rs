@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod changes;
 pub mod documents;
 pub mod github;
 pub mod guard;
@@ -221,6 +222,12 @@ fn read_history(
     herdr_of(&window)?.history(&pane, lines)
 }
 
+/// The folder that the program in a terminal is working in.
+#[tauri::command(async)]
+fn terminal_folder(window: WebviewWindow, terminal: String) -> Result<String, String> {
+    herdr_of(&window)?.folder(&terminal)
+}
+
 #[tauri::command(async)]
 fn account_status(window: WebviewWindow) -> Result<AccountStatus, String> {
     accounts::status(&dirs_of(&window)?)
@@ -275,6 +282,10 @@ pub fn run() {
             close_terminal,
             list_terminals,
             read_history,
+            terminal_folder,
+            changes::list_projects,
+            changes::project_changes,
+            changes::file_patch,
             account_status,
             list_documents,
             read_document,

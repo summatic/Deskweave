@@ -419,16 +419,18 @@ main {
   background: none;
 }
 
-.terminal-copy {
+.terminal-tools {
   position: absolute;
+  display: flex;
+  gap: 4px;
   top: 6px;
   right: 8px;
   z-index: 6;
   opacity: 0;
 }
 
-.terminal:hover .terminal-copy,
-.terminal-copy:focus-visible {
+.terminal:hover .terminal-tools,
+.terminal-tools:focus-within {
   opacity: 1;
 }
 
