@@ -101,6 +101,7 @@ fn node(id: &str, mode: Mode, prompt: &str, after: &[&str]) -> Node {
         worker: Worker::Choice(claude("", "")),
         after: after.iter().map(|id| id.to_string()).collect(),
         check: String::new(),
+        tidy: false,
         review: false,
         x: 0.0,
         y: 0.0,
