@@ -15,6 +15,15 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+/** What CSS's color-mix does in sRGB. */
+function mix(a: string, b: string, share: number): string {
+  const channels = [1, 3, 5].map((at) => {
+    const [x, y] = [a, b].map((hex) => Number.parseInt(hex.slice(at, at + 2), 16));
+    return Math.round(x * share + y * (1 - share)).toString(16).padStart(2, "0");
+  });
+  return `#${channels.join("")}`;
+}
+
 for (const { name, colors, ansi } of THEMES) {
   test(`${name} keeps text readable`, () => {
     for (const ground of ["bg", "chrome", "raised"] as const) {
@@ -23,6 +32,18 @@ for (const { name, colors, ansi } of THEMES) {
         // Muted and coloured text on a hovered row may be a little weaker.
         const least = ground === "raised" && ink !== "text" ? 3.5 : 4.5;
         assert.ok(ratio >= least, `${ink} on ${ground}: ${ratio.toFixed(2)}`);
+      }
+    }
+  });
+
+  test(`${name} keeps changed lines readable`, () => {
+    const [, red, green] = ansi.split(" ");
+    for (const tint of [red, green]) {
+      // The shares are those in src/panes/changes.css.
+      assert.ok(contrast(colors.text, mix(tint, colors.bg, 0.14)) >= 4.5, `text on ${tint}`);
+      for (const ground of [colors.bg, colors.raised]) {
+        const ratio = contrast(mix(tint, colors.text, 0.45), ground);
+        assert.ok(ratio >= 3.5, `${tint} on ${ground}: ${ratio.toFixed(2)}`);
       }
     }
   });

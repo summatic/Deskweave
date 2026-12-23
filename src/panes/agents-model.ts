@@ -157,12 +157,16 @@ function describeEvent({ type, message, item }: LogEvent): string[] | null {
   return null;
 }
 
+/** The folder that a job changes, from its first attempt on. */
+export function changedClone({ mission, steps }: MissionDetail): string | null {
+  return mission.workflow_id === "deskweave-change" ? (steps[0]?.workspace ?? null) : null;
+}
+
 /** Run in the original repository, this brings in the branch that the job committed to and shows it. */
 export function fetchCommand(detail: MissionDetail): string | null {
-  const { mission, steps } = detail;
-  const clone = steps[0]?.workspace;
-  if (mission.workflow_id !== "deskweave-change" || mission.status !== "succeeded" || !clone) return null;
-  return fetchFrom(clone, mission.id);
+  const clone = changedClone(detail);
+  if (detail.mission.status !== "succeeded" || !clone) return null;
+  return fetchFrom(clone, detail.mission.id);
 }
 
 export function fetchFrom(clone: string, mission: string): string {

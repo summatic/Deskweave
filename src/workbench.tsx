@@ -36,9 +36,24 @@ function isSide(group: DockviewGroupPanel): boolean {
   return group.api.location.type === "edge";
 }
 
+/** True for a pane that already shows what is asked for. It may have more settings of its own. */
+function shows({ params: state }: IDockviewPanel, kind: string, params: object): boolean {
+  const { kind: shown, params: current } = state as PaneState;
+  return (
+    shown === kind &&
+    Object.entries(params).every(([name, value]) => (current as Record<string, unknown>)[name] === value)
+  );
+}
+
 function openPane(api: DockviewApi, kind: string, params: object = {}, group?: DockviewGroupPanel) {
   const pane = PANES.get(kind);
   if (!pane) throw new Error(`없는 창 종류입니다: ${kind}`);
+  const same = Object.keys(params).length > 0 && api.panels.find((panel) => shows(panel, kind, params));
+  if (same) {
+    if (isSide(same.group)) same.group.api.expand();
+    same.api.setActive();
+    return;
+  }
   const main = [api.activeGroup, ...api.groups].find((group) => group && !isSide(group));
   const target = group?.id ?? (pane.area === "side" ? SIDE : main?.id);
   api.addPanel<PaneState>({

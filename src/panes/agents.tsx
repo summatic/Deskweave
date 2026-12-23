@@ -7,6 +7,7 @@ import {
   AGENT_NAMES,
   type AgentHealth,
   type AttemptDetail,
+  changedClone,
   describeLog,
   duration,
   engineMessage,
@@ -31,7 +32,7 @@ interface Params {
 
 type Props = PaneProps<Params>;
 
-function AgentsPane({ space, visible, params, setParams, notify }: Props) {
+function AgentsPane({ space, visible, params, setParams, open, notify }: Props) {
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [missions, setMissions] = useState<MissionSummary[]>([]);
   const [blocked, setBlocked] = useState<string[]>([]);
@@ -105,7 +106,7 @@ function AgentsPane({ space, visible, params, setParams, notify }: Props) {
         </ul>
       </div>
       {params.selected ? (
-        <MissionView key={params.selected} id={params.selected} visible={visible} notify={notify} />
+        <MissionView key={params.selected} id={params.selected} visible={visible} open={open} notify={notify} />
       ) : (
         <p className="agents-empty">작업을 고르면 진행 상황과 결과가 보입니다.</p>
       )}
@@ -209,7 +210,7 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
   );
 }
 
-function MissionView({ id, visible, notify }: { id: string; visible: boolean; notify: Props["notify"] }) {
+function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props, "visible" | "open" | "notify">) {
   const [detail, setDetail] = useState<MissionDetail | null>(null);
   const [result, setResult] = useState<AttemptDetail | null>(null);
   const [log, setLog] = useState("");
@@ -240,6 +241,7 @@ function MissionView({ id, visible, notify }: { id: string; visible: boolean; no
   if (!detail) return <p className="agents-empty">{error || "불러오는 중입니다…"}</p>;
   const { mission, steps } = detail;
   const attempts = steps.flatMap((step) => step.attempts);
+  const clone = changedClone(detail);
   const command = fetchCommand(detail);
 
   const cancel = async () => {
@@ -267,6 +269,7 @@ function MissionView({ id, visible, notify }: { id: string; visible: boolean; no
             취소
           </button>
         )}
+        {clone && <button onClick={() => open("changes", { folder: clone })}>변경 보기</button>}
       </div>
       {error && <p className="agents-error" role="alert">{error}</p>}
       <p className="agents-prompt">{mission.inputs.prompt}</p>
@@ -293,7 +296,7 @@ function MissionView({ id, visible, notify }: { id: string; visible: boolean; no
       {command && (
         <>
           <h3>
-            원래 저장소에서 변경 보기 <button onClick={() => copy(command)}>복사</button>
+            원래 저장소로 가져와 보는 명령 <button onClick={() => copy(command)}>복사</button>
           </h3>
           <pre>{command}</pre>
         </>

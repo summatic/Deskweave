@@ -152,6 +152,19 @@ impl Herdr {
         Ok(Some(name.unwrap_or("프로그램").to_string()))
     }
 
+    /// The folder that the program in the terminal, or its shell, is working in.
+    pub fn folder(&self, pane: &str) -> Result<String, String> {
+        let list = self.call_json(&["pane", "list"])?;
+        let panes = list["result"]["panes"].as_array();
+        let info = panes.and_then(|panes| panes.iter().find(|info| info["pane_id"] == pane));
+        let info = info.ok_or("터미널이 이미 끝났습니다.")?;
+        info["foreground_cwd"]
+            .as_str()
+            .or_else(|| info["cwd"].as_str())
+            .map(str::to_string)
+            .ok_or_else(|| "터미널의 폴더를 알 수 없습니다.".to_string())
+    }
+
     pub fn close_pane(&self, pane: &str) -> Result<(), String> {
         self.call(&["pane", "close", pane]).map(drop)
     }
