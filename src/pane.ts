@@ -11,6 +11,8 @@ export interface PaneProps<Params extends object = object> {
   space: SpaceInfo;
   /** False while the pane is behind another tab. Pause polling then. */
   visible: boolean;
+  /** True for the one pane that the user is working in. */
+  active: boolean;
   /** Empty when the pane is first opened from the menu. */
   params: Partial<Params>;
   setParams(change: Partial<Params>): void;
@@ -26,6 +28,8 @@ export interface PaneDefinition<Params extends object = object> {
   /** Where a new pane opens. It can be dragged anywhere afterwards. */
   area: "main" | "side";
   component: ComponentType<PaneProps<Params>>;
+  /** Cleans up after the user closes the pane for good. May return a message to show. */
+  onClose?(params: Partial<Params>): Promise<string | void>;
 }
 
 /**
