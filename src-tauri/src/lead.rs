@@ -32,6 +32,7 @@ const PLANNER: &str = "\
 - `level`은 일의 난이도입니다. 설계, 어려운 구현, 검토는 `high`, 보통 구현은 `med`, 찾기나 단순한 수정은 `easy`입니다.
 - 에이전트는 파일을 읽고 고칠 수 있지만 명령을 실행하지 못할 수 있습니다. 테스트, 빌드, 스크립트 실행을 `prompt`에 시키지 말고 `check`에 적습니다.
 - `check`는 그 `change` 노드가 끝난 뒤 앱이 직접 실행하는 셸 명령입니다. 실패하면 그 내용을 받은 에이전트가 다시 고칩니다. 그 프로젝트에 실제로 있는 테스트나 빌드 명령, 또는 고친 부분만 확인하는 짧은 명령을 씁니다. 마땅한 것이 없으면 빈 문자열로 둡니다.
+- `check`가 새로 만든 파일은 캐시나 빌드 결과로 보고 지웁니다. 그 파일이 사용자가 받을 결과물일 때만 `keep_files`를 true로 합니다.
 - `id`는 영문 소문자와 숫자로 짧게, `name`은 사용자가 알아볼 한국어로 짧게 씁니다.
 
 # 계획
@@ -98,6 +99,9 @@ pub struct PlannedNode {
     pub level: Level,
     pub after: Vec<String>,
     pub check: String,
+    /// Whether the files that `check` makes belong to the result.
+    #[serde(default)]
+    pub keep_files: bool,
 }
 
 /// How one node ended, for the lead's report.
@@ -342,6 +346,7 @@ impl Plan {
                     } else {
                         String::new()
                     },
+                    tidy: !node.keep_files,
                     review: false,
                     x,
                     y: row as f64 * ROW,
@@ -410,6 +415,7 @@ fn plan_schema() -> Value {
             "level": { "enum": ["high", "med", "easy"] },
             "after": list(text.clone()),
             "check": text,
+            "keep_files": { "type": "boolean" },
         }))),
     }))
 }
@@ -445,6 +451,7 @@ mod tests {
             level: Level::Med,
             after: after.iter().map(|id| id.to_string()).collect(),
             check: "npm test".into(),
+            keep_files: false,
         }
     }
 

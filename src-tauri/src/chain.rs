@@ -562,6 +562,7 @@ mod tests {
             worker: Worker::Level { level: Level::Med },
             after: after.iter().map(|id| id.to_string()).collect(),
             check: String::new(),
+            tidy: false,
             review,
             x: 0.0,
             y: 0.0,
