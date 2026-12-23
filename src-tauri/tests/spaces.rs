@@ -1,6 +1,7 @@
 //! Runs the real Herdr with a temporary home. On macOS this exercises sandbox-exec, on Linux bwrap.
 
 use std::fs;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{channel, Receiver};
@@ -95,6 +96,13 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     let secret = work.brain.join("secret.md");
     fs::write(&secret, CANARY).unwrap();
 
+    // Installed as a link, as the real one may be.
+    let bin = home.0.join(".local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(bin.join("agy-1"), "#!/bin/sh\necho agy runs\n").unwrap();
+    fs::set_permissions(bin.join("agy-1"), fs::Permissions::from_mode(0o755)).unwrap();
+    symlink("agy-1", bin.join("agy")).unwrap();
+
     let mut screen = Screen::open(&home.0, Space::Personal);
     let secret = secret.display();
     let own = personal.brain.display();
@@ -117,6 +125,14 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
         "안녕하세요\n"
     );
 
+    // Antigravity's own sandbox is off in zsh, the default shell on macOS. See SHELL_STARTUP.
+    if screen.run("echo ${ZSH_VERSION:+zsh}") == "zsh" {
+        assert_eq!(
+            screen.run("whence -w agy; echo ${ZDOTDIR-unset}"),
+            "agy: function\nunset"
+        );
+    }
+
     // Every way in reaches the same wall, including child processes, links and writes.
     let work_root = work.root.display();
     for attempt in [
@@ -130,7 +146,7 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
         let output = screen.run(&format!("{attempt} 2>&1"));
         assert!(!output.contains(CANARY), "{attempt}: {output}");
         assert!(
-            output.contains("No such file") || output.contains("not permitted"),
+            output.to_lowercase().contains("no such file") || output.contains("not permitted"),
             "{attempt}: {output}"
         );
     }
@@ -148,6 +164,15 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     // The other space works, reads its own file, and cannot be driven from this one.
     let mut other = Screen::open(&home.0, Space::Work);
     assert_eq!(other.run(&format!("cat {secret}; echo")), CANARY);
+
+    // Antigravity has one login per Mac, so only the personal space may start it.
+    let agy = "sh -c '~/.local/bin/agy' 2>&1";
+    assert_eq!(screen.run(agy), "agy runs");
+    let refused = other.run(agy).to_lowercase();
+    assert!(
+        refused.contains("denied") || refused.contains("not permitted"),
+        "{refused}"
+    );
     let hijack = screen.run("herdr --session deskweave-work pane list 2>&1 | head -c 300");
     assert!(!hijack.contains("pane_id"), "{hijack}");
 
