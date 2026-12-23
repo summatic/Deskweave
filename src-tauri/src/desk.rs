@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, EventTarget, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
 use crate::accounts;
 use crate::apply::{Applied, Work};
@@ -21,6 +21,7 @@ use crate::call::{readable, Caller};
 use crate::changes::{Changed, Patch, Projects};
 use crate::evoroute::{Evoroute, Status as EngineStatus};
 use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
+use crate::records::Store;
 use crate::secretary::{self, Said, Underway};
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::{Assistants, Choice, Workflows};
@@ -1094,33 +1095,33 @@ impl Desk {
 }
 
 /// Both windows' desks. Opened once, when the app starts.
-pub struct Desks(HashMap<Space, Desk>);
+pub struct Desks(HashMap<Space, Result<Desk, String>>);
 
 impl Desks {
-    pub fn open(
-        app: &AppHandle,
-        home: &Path,
-        records: impl Fn(Space) -> Result<Arc<dyn Records>, String>,
-    ) -> Result<Self, String> {
+    /// Records that cannot be read keep one window's chat closed, and nothing else.
+    pub fn open(app: &AppHandle) -> Result<Self, String> {
+        let home = app.path().home_dir().map_err(|err| err.to_string())?;
         let open = |space: Space| {
+            let dirs = SpaceDirs::new(&home, space);
+            dirs.prepare(&SpaceDirs::new(&home, space.other()))
+                .map_err(|err| format!("폴더 준비 실패: {err}"))?;
+            let records = Arc::new(Store::open(&dirs)?);
             let app = app.clone();
-            let changed = move || {
+            Desk::open(&home, space, records, move || {
                 let window = EventTarget::webview_window(space.id());
                 let _ = app.emit_to(window, "chat-changed", ());
-            };
-            Ok((space, Desk::open(home, space, records(space)?, changed)?))
+            })
         };
-        Space::ALL
-            .into_iter()
-            .map(open)
-            .collect::<Result<_, String>>()
-            .map(Self)
+        let desks = Space::ALL.into_iter().map(|space| (space, open(space)));
+        Ok(Self(desks.collect()))
     }
 
     fn of(&self, window: &WebviewWindow) -> Result<&Desk, String> {
         Space::from_label(window.label())
             .and_then(|space| self.0.get(&space))
-            .ok_or_else(|| "알 수 없는 창입니다.".to_string())
+            .ok_or("알 수 없는 창입니다.")?
+            .as_ref()
+            .map_err(Clone::clone)
     }
 }
 
