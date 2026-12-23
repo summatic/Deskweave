@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deskweave · 개인 창</title>
+<style>
+*{box-sizing:border-box;font-variant-numeric:tabular-nums}body{--card:#313335;--panel:#3c3f41;--line:#4b4d4f;--orange:#cc7832;--green:#6a8759;--blue:#6897bb;--purple:#9876aa;--amber:#ffc66d;margin:0;background:#2b2b2b;color:#e8edf2;font:14px/1.6 'Pretendard Variable',Pretendard,-apple-system,sans-serif;display:flex;flex-direction:column;width:1512px;height:982px;flex:none;transform-origin:top left;word-break:keep-all}
+[hidden]{display:none!important}button,input,textarea,select,dialog{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 16px;min-height:48px}button,summary,select{cursor:pointer}button,.row,header,footer{display:flex;align-items:center;gap:8px}button{justify-content:center;white-space:nowrap}button:hover,summary:hover{background:#515559}button:active,[aria-pressed=true]{background:#214283}button:disabled{opacity:.6;cursor:default}:focus-visible{outline:2px solid var(--amber);outline-offset:-2px}svg{width:19px;height:19px;flex:none;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+header,footer{padding:4px 16px;background:var(--card);border-bottom:2px solid #202123}header{border-top:3px solid #526bb6}strong{font-size:17px}small,time,.muted{color:#abb2bf;font-size:13px}code,time,pre,.idx{font-family:'JetBrains Mono',monospace}.idx{font-size:12px;color:var(--amber)}.push{margin-left:auto}.plain,nav button,footer button{background:transparent;border-color:transparent;padding:8px}.cta,.cta:hover{background:var(--orange);color:#181818;font-weight:700}.cta:hover{filter:brightness(1.15)}.amber{color:var(--amber)}.pass{color:#b1ce9c}.blue{color:#99c8ec}.badge{background:#493d30;color:var(--amber);padding:2px 8px;border-radius:3px;font-size:12px}
+main,section,#work{display:flex;min-height:0;flex:1;min-width:0}nav,aside,article,#inspect{overflow:auto}nav,aside{background:var(--card);padding:16px;width:248px;border-right:1px solid #202123}nav button,nav select,nav input,textarea{width:100%;justify-content:start}nav button{margin-top:8px}h2{font-size:14px;margin:0 0 8px;display:flex;align-items:center;gap:8px}hr{border:0;border-top:1px solid var(--line);margin:24px 0}.dot{width:8px;height:8px;background:var(--green);border-radius:50%}.off{background:var(--amber)}section{flex-direction:column}article{flex:1;scroll-padding:16px}.inner{width:min(760px,94%);margin:auto;padding:24px 0}.date{display:flex;align-items:center;gap:16px;margin-bottom:24px}.date:before,.date:after{content:'';height:1px;background:var(--line);flex:1}.mine{background:#364456;width:fit-content;max-width:90%;margin:8px 0 24px auto;padding:16px;border-radius:4px;overflow-wrap:anywhere}.avatar{display:grid;place-items:center;width:32px;height:32px;background:#493b31;color:#ffa75e;border-radius:4px}.reply{margin-left:40px;font-size:16px}.card,form,pre,dialog{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:16px}.card{border-left:3px solid var(--orange);font-size:14px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.actions button{flex:auto}form{width:min(760px,94%);margin:8px auto 24px;padding:8px;display:flex;align-items:center;gap:8px}form:focus-within{border-color:var(--orange)}form input{flex:1;min-width:0;background:none;border:none}::placeholder{color:#abb2bf}
+#drawer{border-top:2px solid #191919;height:clamp(272px,38vh,440px);display:flex;flex-direction:column}#drawer header,aside header{border-top:none;background:var(--panel);flex-wrap:wrap}#graph{overflow:auto;flex:1;background:radial-gradient(#494949 1px,transparent 1px) 0 0/16px 16px #262728;display:flex}#flow{margin:auto;padding:24px;display:flex;align-items:center}.node{display:block;text-align:left;background:var(--card);border-top:3px solid var(--blue);padding:16px}.node:first-child{border-top-color:var(--purple)}.node b{display:block;margin:8px 0;font-size:15px}.node[aria-pressed=true]{outline:2px solid var(--amber);background:#214283}.wire{width:32px;height:2px;background:var(--blue);position:relative}.wire:after{content:'›';position:absolute;right:0;top:-18px;color:#99c8ec;font-size:22px}#inspect{width:264px;padding:16px;background:var(--card);border-left:1px solid var(--line)}summary{padding:12px 0;color:#a9d1ef}aside{width:360px;border-left:2px solid #202123}aside header{margin:-16px -16px 16px}pre{background:#252627;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}#history{overflow-wrap:anywhere;white-space:pre-wrap}#term{background:#242526;padding:0 16px;border-top:1px solid var(--line)}footer{font-size:13px;overflow:auto;flex:none;white-space:nowrap;border-top:1px solid var(--line)}.personal{background:#394f91;padding:4px 8px;border-radius:3px}meter{width:56px}meter::-webkit-meter-optimum-value{background:var(--blue)}dialog{max-width:min(420px,94vw)}dialog::backdrop{background:#0008}#menu{display:none}
+html{overflow:hidden}
+#drawer{height:344px;flex:none}#terminal{height:120px;overflow:auto;margin:0 0 8px}
+#flow{padding:16px}.wire{width:16px}.node{padding:8px;font-size:13px;min-width:128px}.node.running{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+#inspect{width:240px;flex:none}#list span,#title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}
+#list small,#list svg{flex:none}#review,#inspect,.reply{overflow-wrap:anywhere}
+#queue button{width:100%;white-space:normal;margin-bottom:8px;text-align:left;justify-content:start}
+#fixed{min-height:32px;padding:4px 8px}.reply{margin-bottom:16px}
+</style>
+<header><button id="menu" class="plain" aria-label="메뉴" onclick="side.classList.toggle('show')" data-i="menu"></button>
+<svg style="width:32px;height:32px;color:#ed984e;stroke-width:3" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8l13 16L29 8M3 16l10 12M19 4l10 12-10 12M3 8l10-4 5 6"/></svg><strong>Deskweave</strong><span class="muted wide">　/　 개발　 /　 비서 대화　 ·　 시뮬레이션 〈새로고침 시 초기화〉</span>
+<button class="plain push" data-i="graph" id="db" onclick="toggleWork()" aria-pressed="false">작업면</button><button data-i="chat" class="plain" id="fb" onclick="feedback()" aria-pressed="false">피드백 <span class="badge count">1</span></button></header>
+<main>
+<nav id="side">
+<h2><span class="idx">01 //</span> 봇</h2>
+<button data-i="bot" aria-pressed="true" onclick="home()">비서 <small id="assistantModel" class="push" style="color:inherit">Claude</small><i class="dot"></i></button>
+<p class="muted">채널 에이전트</p>
+<div class="row" style="padding:8px" data-i="hash">Slack <small class="push">연결됨</small><i class="dot"></i></div>
+<div class="row" style="padding:8px" data-i="chat">카카오톡 <small class="push amber">재연결 중</small><i class="dot off"></i></div>
+<hr><h2><span class="idx">02 //</span> 작업</h2>
+<input type="search" placeholder="이름 또는 상태 검색" aria-label="작업 검색" id="search" oninput="filterList()"><div id="list"></div>
+</nav>
+<section aria-label="비서 대화">
+<article id="chat"><div class="inner" id="stream">
+<small class="date">오늘 · 12월 23일</small>
+<div class="row" style="justify-content:end"><time>14:02</time> 나</div>
+<div class="mine" id="original">동기화가 끊기면 같은 작업이 두 번 실행돼. 원인을 찾고 패치해 줘. 적용 전에는 확인받아.</div>
+<div class="row"><span class="avatar" data-i="bot"></span><b>비서</b><time>14:06</time></div>
+<div class="reply"><p>재연결할 때 처리 중인 작업까지 다시 등록되고 있었어요.<br>같은 작업 ID가 대기열에 있으면 건너뛰도록 수정했습니다.</p>
+<div class="card"><div class="row"><span data-i="file" class="blue"></span><strong>동기화 중복 실행 방지</strong><span class="badge push state">피드백 대기</span></div>
+<p class="muted">변경안 v2　·　<code>queue.ts</code>　 <span class="pass">+2</span>　<span style="color:#ffad99">−1</span></p>
+<div class="row pass" data-i="check">단위 테스트 12개 통과</div>
+<div class="actions"><button data-i="graph" onclick="openWork(0)">워크플로우 보기</button><button class="cta" data-i="file" onclick="showArtifact(0)">변경안 검토</button></div></div>
+<p id="next">이 변경안을 적용하고 회귀 테스트를 실행할까요?</p></div>
+</div></article>
+<form onsubmit="send(event)"><input id="msg" aria-label="비서에게 메시지" placeholder="비서에게 작업을 요청하세요" required><button class="cta" aria-label="보내기" data-i="up"></button></form>
+<div id="drawer" hidden><header><span class="idx">04 //</span><b id="title"></b><small id="lead" class="wide">리드 · Codex</small><button class="plain push" onclick="toggleWork()" data-i="close" aria-label="작업면 닫기"></button></header>
+<div id="work"><div id="graph" onclick="if(!event.target.closest('button'))pick(-1)"><div id="flow"></div></div><div id="inspect" aria-live="polite"></div></div></div>
+</section>
+<aside hidden id="review"><header><span class="idx">05 //</span><b>아티팩트 피드백</b><button class="plain push" data-i="close" aria-label="피드백 닫기" onclick="feedback(false)"></button></header>
+<div id="queue"></div><div id="artifact"></div>
+<div id="decide"><hr><b>변경안을 적용할까요?</b><p class="muted">승인하면 검증을 시작합니다. 반려하면 분석부터, 수정 지시는 구현부터 다시 진행합니다.</p>
+<textarea id="note" aria-label="피드백 내용" placeholder="수정할 내용 또는 코멘트" rows="2" oninput="jobs[reviewId].draft=this.value;this.setCustomValidity('')"></textarea>
+<div class="actions"><button onclick="act('코멘트')">코멘트</button><button onclick="act('수정 지시')">수정 지시</button></div>
+<div class="actions"><button onclick="act('반려')">반려</button><button class="cta" onclick="act('승인')">승인</button></div></div></aside>
+</main>
+<div id="term"><button id="tb" aria-expanded="false" class="plain" data-i="terminal" onclick="terminal.hidden=!terminal.hidden;this.setAttribute('aria-expanded',!terminal.hidden);if(!terminal.hidden){terminal.focus();terminal.scrollTop=terminal.scrollHeight;unread=0;refresh()}">터미널 <small id="signal" class="amber">피드백 대기 1</small></button><pre hidden id="terminal" tabindex="0">14:06:02  PASS  queue.test.ts  12/12
+14:06:03  변경안 v2 생성</pre></div>
+<footer><b class="personal">개인 창</b><button class="amber" onclick="feedback(true)">피드백 대기 <span class="count">1</span></button>
+<button id="meters" onclick="usage.showModal()"></button>
+<button class="push" id="balance" role="switch" aria-checked="true" onclick="balanceToggle()"></button>
+<select hidden id="fixed" aria-label="비서와 신규 리드 모델" onchange="refresh()"><option>Codex</option><option>Claude</option></select><span id="models"></span></footer>
+<dialog id="usage"><strong>모델별 모의 사용량</strong><p id="stats"></p>새로고침 시 초기화<button onclick="usage.close()">닫기</button></dialog>
+<script>
+const paths={menu:'M3 6h18M3 12h18M3 18h18',bot:'M12 3v4M5 7h14v13H5zM2 12v4M22 12v4M9 12v2M15 12v2',hash:'M9 3L6 21M18 3l-3 18M3 9h18M3 15h18',chat:'M4 4h16v13H9l-5 4z',graph:'M2 9h6v6H2zM16 3h6v6h-6zM16 15h6v6h-6zM8 12h4V6h4M12 12v6h4',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6',up:'M12 20V4M5 11l7-7 7 7',check:'M4 12l5 5L20 6',close:'M5 5l14 14M19 5L5 19',terminal:'M3 5l7 7-7 7M13 19h8'}
+function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'}
+document.querySelectorAll('[data-i]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.i)))
+function fit(){document.body.style.transform='scale('+Math.min(1,innerWidth/1512,innerHeight/982)+')'}
+addEventListener('resize',fit);fit()
+const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const used={Claude:38,Codex:62}, platforms=['Linux','macOS','Windows']
+let auto=true,current=0,selected=1,reviewId=0,unread=0
+const choose=()=>auto?(used.Claude<=used.Codex?'Claude':'Codex'):fixed.value
+function job(name,model,labels=['요청 분석','변경안 작성','회귀 테스트'],kind='workflow'){
+ return {name,model,labels,kind,states:labels.map(()=>'대기'),sessions:platforms.map(()=> '대기'),versions:[],draft:'',logs:labels.map(()=>[]),revision:''}
+}
+const kindIcon={workflow:'graph',session:'terminal',channel:'chat',doc:'file',agent:'bot'}
+const jobs=[job('동기화 복구','Codex',['원인 분석','복구 패치','회귀 테스트']),job('빌드 최적화','Claude',['병목 분석','캐시 구성','빌드 비교']),job('API 문서 갱신','Claude',['변경 분석','초안 생성','예제 검증']),job('로그 확인','Codex',['세션 실행'],'session'),job('Slack 회신','Claude',['채널 전달'],'channel'),job('회의록 정리','Claude',['문서 작성'],'doc')]
+jobs[0].states=['완료','피드백 대기','대기']
+jobs[0].versions.push({body:'재시도 횟수 제한',notes:['재시도 횟수 대신 작업 ID로 중복을 판단해 주세요.']},{body:'src/sync/queue.ts\n− 42 enqueue(job)\n+ 42 if (!pending.has(job.id))\n+ 43   enqueue(job)',notes:[]})
+jobs[0].logs=[['중복 등록 원인 확인'],['단위 테스트 12/12 통과'],[]]
+for(const j of jobs.slice(1)){j.states.fill('완료');j.sessions.fill('완료')}
+const workflowStatus=j=>j.states.find(s=>s!=='완료')||'완료'
+const pending=()=>jobs.filter(j=>workflowStatus(j)==='피드백 대기')
+function filterList(){
+ list.innerHTML=jobs.map((j,i)=>({j,i})).reverse().filter(({j,i})=>(j.name+workflowStatus(j)).toLowerCase().includes(search.value.trim().toLowerCase())).map(({j,i})=>'<button aria-pressed="'+(!drawer.hidden&&current===i)+'" onclick="openWork('+i+')">'+icon(kindIcon[j.kind]||'graph')+'<span>'+esc(j.name)+'</span><small class="push '+(workflowStatus(j)==='피드백 대기'?'amber':'')+'">'+workflowStatus(j)+'</small></button>').join('')||'<p>일치하는 항목이 없습니다.</p>'
+}
+function home(){drawer.hidden=true;feedback(false);db.ariaPressed='false';filterList();msg.focus()}
+function toggleWork(){if(drawer.hidden)return openWork(current);drawer.hidden=true;db.ariaPressed='false';filterList();db.focus()}
+function openWork(i){
+ current=i;drawer.hidden=false;db.ariaPressed='true';side.classList.remove('show')
+ const k=jobs[i].states.findIndex(s=>s!=='완료')
+ pick(k<0?2:k);filterList()
+}
+function pick(i){
+ selected=i;renderGraph();inspect.scrollTop=0
+ const n=flow.querySelectorAll('button')[i]
+ if(n)graph.scrollLeft=n.offsetLeft-graph.offsetLeft-graph.clientWidth/2+n.offsetWidth/2
+}
+function renderGraph(){
+ const j=jobs[current],types=['에이전트 · '+j.model,'단일 세션 1','멀티세션 3']
+ document.getElementById('title').textContent=j.name
+ lead.textContent='리드 · '+j.model+' · '+workflowStatus(j)
+ flow.innerHTML=j.labels.map((n,k)=>'<button class="node '+(j.states[k]==='실행'?'running':'')+'" aria-pressed="'+(selected===k)+'" onclick="pick('+k+')"><span class="row">'+icon(k?'terminal':'bot')+types[k]+'</span><b>0'+(k+1)+'　'+n+'</b><span class="'+(j.states[k]==='완료'?'pass':'amber')+'">'+j.states[k]+'</span></button>').join('<span class="wire"></span>')
+ const i=selected
+ inspect.innerHTML=i<0?'<b>'+esc(j.name)+'</b><p>노드 3개 · '+workflowStatus(j)+'</p>'+j.states.join(' → '):
+ '<small>'+types[i]+'</small><h2>'+j.labels[i]+' · '+j.states[i]+'</h2>'+
+ (i===0?'지시 · '+esc(j.name):i===1&&j.versions.length?'<button onclick="showArtifact(current)">변경안 v'+j.versions.length+' 열기</button>':i===2?platforms.map((p,k)=>p+'　'+j.sessions[k]).join('<br>'):'')+
+ '<pre>'+esc(j.logs[i].slice(-4).join('\n')||'아직 출력 없음')+'</pre>'
+}
+function refresh(){
+ filterList();if(!drawer.hidden)renderGraph()
+ const waiting=pending()
+ document.querySelectorAll('.count').forEach(e=>e.textContent=waiting.length)
+ signal.textContent=(unread?'새 출력 '+unread+'　':'')+'피드백 대기 '+waiting.length
+ queue.innerHTML=waiting.map(j=>'<button aria-pressed="'+(jobs[reviewId]===j)+'" onclick="showArtifact('+jobs.indexOf(j)+')">피드백 대기 · '+esc(j.name)+'</button>').join('')||'<p>피드백 대기 없음</p>'
+ assistantModel.textContent=choose()
+ models.textContent='비서 '+choose()+'　·　'+(auto?'다음 리드 ':'지정 리드 ')+choose()
+ meters.innerHTML=Object.entries(used).map(([m,v])=>m+' <meter max="100" value="'+v+'"></meter>'+v+'%').join('　')
+ stats.textContent=meters.textContent
+ balance.innerHTML='<i class="dot '+(auto?'':'off')+'"></i>로드밸런싱 '+(auto?'켜짐':'꺼짐')
+ balance.setAttribute('aria-checked',auto);fixed.hidden=auto
+ document.querySelector('.state').textContent=workflowStatus(jobs[0])
+}
+function balanceToggle(){auto=!auto;refresh()}
+function feedback(show=review.hidden){
+ review.hidden=!show;fb.ariaPressed=String(show);side.classList.remove('show')
+ if(show)showArtifact(jobs.indexOf(pending()[0]||jobs[reviewId]))
+ else fb.focus()
+}
+function showArtifact(i){
+ reviewId=i;review.hidden=false;fb.ariaPressed='true'
+ const j=jobs[i],waiting=workflowStatus(j)==='피드백 대기'
+ artifact.innerHTML='<h3>'+esc(j.name)+'</h3><small>'+workflowStatus(j)+' · 리드 '+j.model+'</small>'+
+ j.versions.map((v,k)=>'<details '+(k===j.versions.length-1?'open':'')+'><summary>변경안 v'+(k+1)+'</summary><pre>'+esc(v.body)+'</pre>모의 검증 · '+(i===0&&k===1?'단위 테스트 12/12':'구문 검사')+' 통과 · 실제 적용 전'+v.notes.map(n=>'<p class="amber">'+esc(n)+'</p>').join('')+'</details>').reverse().join('')
+ decide.hidden=!waiting;note.value=j.draft;note.setCustomValidity('');review.scrollTop=0;refresh()
+}
+function say(message,j){
+ const el=document.createElement('div');el.className='reply'
+ el.innerHTML='<b class="blue">비서</b>　'+esc(message)
+ if(j){const b=document.createElement('button');b.textContent='변경안 검토';b.onclick=()=>{openWork(jobs.indexOf(j));showArtifact(jobs.indexOf(j))};el.append(b)}
+ stream.append(el);chat.scrollTop=chat.scrollHeight
+}
+function log(j,k,line){
+ j.logs[k].push(line)
+ terminal.textContent+='\n'+new Date().toTimeString().slice(0,8)+'  '+j.name+' › '+j.labels[k]+' · '+line
+ if(terminal.hidden)unread++;else terminal.scrollTop=terminal.scrollHeight
+ used[j.model]=Math.min(100,used[j.model]+1);refresh()
+}
+const delay=()=>new Promise(resolve=>setTimeout(resolve,1300))
+async function run(j,start=0){
+ const id=jobs.indexOf(j)
+ for(let k=start;k<3;k++){
+  j.states[k]='실행'
+  if(current===id&&!drawer.hidden&&selected===k-1&&k>0)pick(k)
+  log(j,k,k===0?'리드 spawn · '+j.model:k===1?'구현 시작 '+j.revision:'검증 시작')
+  if(k===2){
+   for(let s=0;s<3;s++){
+    j.sessions[s]='실행';log(j,k,platforms[s]+' 실행');await delay()
+    j.sessions[s]='완료';log(j,k,platforms[s]+' PASS')
+   }
+  }else await delay()
+  if(k===1){
+   j.states[k]='피드백 대기'
+   j.versions.push({body:'작업 범위 · '+j.name+'\n+ 요청 사항 구현\n+ 회귀 테스트 추가'+(j.revision?'\n반영 요청 · '+j.revision:''),notes:[]})
+   log(j,k,'변경안 v'+j.versions.length+' 생성 · 피드백 대기')
+   if(review.hidden||!jobs[reviewId].draft)showArtifact(id)
+   say(j.name+' 변경안을 검토해 주세요.',j);return
+  }
+  j.states[k]='완료';log(j,k,k?'검증 완료 · 세션 3/3':'분석 완료 · 구현 세션 배정')
+ }
+ if(reviewId===id&&!review.hidden)showArtifact(id)
+ say(j.name+' 검증을 마쳤습니다. 세 환경에서 모두 통과했습니다.')
+}
+function act(action){
+ const id=reviewId,j=jobs[id],v=note.value.trim()
+ if(workflowStatus(j)!=='피드백 대기')return
+ if(!v&&['수정 지시','코멘트'].includes(action)){note.setCustomValidity('내용을 입력하세요.');note.reportValidity();return}
+ j.versions.at(-1).notes.push(action+' '+v);j.draft=''
+ log(j,1,action+' '+v)
+ if(action==='코멘트')return showArtifact(id)
+ const start=action==='승인'?2:action==='반려'?0:1
+ j.states.fill('대기',start);if(start===2)j.states[1]='완료'
+ j.revision=action+' '+v
+ openWork(id);run(j,start);showArtifact(id)
+ const text=action+' 처리했습니다. '+j.labels[start]+' 단계를 시작합니다.'
+ if(!id)next.textContent=text
+ say(j.name+' · '+text)
+}
+function send(e){
+ e.preventDefault();const value=msg.value.trim();if(!value)return
+ const p=document.createElement('div');p.className='mine';p.textContent=value;stream.append(p);msg.value=''
+ const model=choose();used[model]=Math.min(100,used[model]+1);refresh()
+ if(!/코딩|코드|패치|구현|개발|수정|버그|고쳐|만들|추가|리팩|테스트|함수|로그인|페이지|빌드|api|html|python|fix|build|code/i.test(value)){
+  say('현재 실행 중인 작업은 '+jobs.filter(j=>workflowStatus(j)==='실행').length+'건, 피드백 대기는 '+pending().length+'건입니다. “검색 기능 구현해 줘”처럼 요청하면 작업을 시작할게요.');return
+ }
+ const j=job(value,choose());jobs.push(j);search.value=''
+ openWork(jobs.length-1);side.scrollTop=side.scrollHeight
+ say(j.model+' 리드를 생성했습니다. 분석과 구현 후 적용 전에 확인을 요청할게요.')
+ run(j)
+}
+refresh()
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!usage.open){if(!review.hidden)feedback(false);else if(!drawer.hidden)toggleWork()}})
+</script></html>
