@@ -19,6 +19,7 @@ use crate::accounts;
 use crate::guard::Guard;
 use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
+use crate::workflows::Workflows;
 
 /// 0.2 takes account folders; older ones would use the logins in the home folder. 0.3 takes the
 /// effort of a workflow's step, 0.4 lets the app change schedules, and 0.5 runs independent steps
@@ -521,7 +522,7 @@ pub fn evoroute_submit(window: WebviewWindow, job: Job) -> Result<Value, String>
 
 #[tauri::command(async)]
 pub fn evoroute_missions(window: WebviewWindow) -> Result<Value, String> {
-    evoroute_for(&window)?.missions()
+    Workflows::new(evoroute_for(&window)?).all_runs()
 }
 
 #[tauri::command(async)]

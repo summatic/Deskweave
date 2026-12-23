@@ -24,6 +24,8 @@ export interface FlowNode {
   /** The nodes whose results this one gets. */
   after: string[];
   check: string;
+  /** The nodes after this one wait until the user has approved its result. */
+  review?: boolean;
   x: number;
   y: number;
 }
@@ -53,15 +55,28 @@ export interface RunStep {
 }
 
 export interface RunDetail {
-  /** `workspace` is the clone that holds the changes of all nodes. */
-  mission: Mission & { workflow_ver: number; inputs: Record<string, string>; workspace: string | null };
+  /**
+   * The Evoroute run that this one stands at. `workspace` is the clone that holds the changes of all
+   * nodes, made by the Evoroute run `workspace_run`. `resumable` if it stopped with nodes left to run.
+   */
+  mission: Mission & {
+    inputs: Record<string, string>;
+    workspace: string | null;
+    workspace_run: string | null;
+    resumable: boolean;
+  };
   steps: RunStep[];
+  graph: Workflow;
+  workflow: string;
+  /** The ID that the app knows the whole run by. */
+  first: string;
 }
 
 export interface Question {
   id: string;
+  workflow: string;
   /** The run that asks. */
-  target_id: string;
+  run: string;
   payload: {
     title: string;
     text: string;
@@ -85,9 +100,7 @@ const named = (...names: string[]): Model[] => names.map((name) => ({ name, labe
 const withEfforts = (name: string, label: string, ...efforts: string[]): Model[] =>
   efforts.map((effort) => ({ name: `${name}-${effort}`, label: `${label} · ${effort}` }));
 
-/** The day the lists below were read from the signed-in tools. They differ per account, so any other name can be typed. */
-export const MODELS_READ_ON = "2026년 12월 23일";
-
+/** Shown until the agents have answered, or if they do not. Read from the signed-in tools in December 2026. */
 export const MODELS: Record<AgentName, Model[]> = {
   claude: [
     // These names follow the newest version, so the number is the one of that day.
@@ -214,15 +227,20 @@ const PHASES: Record<string, State> = {
   routing: "running",
   retry_pending: "running",
   waiting_input: "feedback",
+  waiting_review: "feedback",
   succeeded: "done",
   skipped_by_condition: "done",
   failed: "failed",
   upstream_failed: "failed",
+  rejected: "failed",
 };
 
-/** A step that never started because the run was stopped is not waiting for anything any more. */
-export function phaseOf(step: Pick<RunStep, "status">, mission: Pick<Mission, "finished_at">): State {
-  return PHASES[step.status] ?? (mission.finished_at === null ? "waiting" : "failed");
+/**
+ * A step that never started because the run was stopped is not waiting for anything any more. After a
+ * rejection it is, because the user can still approve.
+ */
+export function phaseOf(step: Pick<RunStep, "status">, mission: Pick<Mission, "finished_at" | "status">): State {
+  return PHASES[step.status] ?? (mission.finished_at === null || mission.status === "rejected" ? "waiting" : "failed");
 }
 
 export function countPhases(detail: RunDetail): [State, number][] {
@@ -238,6 +256,8 @@ export function waitReason(step: RunStep, detail: RunDetail, node: FlowNode, nam
   if (step.status === "upstream_failed") return "앞 노드가 멈춰서 실행하지 않았습니다.";
   if (phaseOf(step, detail.mission) !== "waiting") return "";
   if (detail.mission.status === "queued") return "먼저 맡긴 다른 작업이 끝나면 시작합니다.";
+  if (detail.mission.status === "held") return "‘이어서 실행’을 누르면 시작합니다.";
+  if (detail.mission.status === "waiting_review" || detail.mission.status === "rejected") return "승인한 뒤에 시작합니다. 그 전에 ‘편집’에서 할 일이나 모델을 고칠 수 있습니다.";
   const open = node.after.filter((id) => detail.steps.some((other) => other.step_id === id && other.status !== "succeeded"));
   if (open.length > 0) return `${open.map((id) => `‘${names.get(id) ?? id}’`).join(", ")}의 결과를 기다립니다.`;
   return "한 번에 한 노드씩 실행하므로 순서를 기다립니다.";

@@ -17,7 +17,6 @@ import {
   NO_LEVELS,
   type Question,
   removeNodes,
-  type RunDetail,
   TEMPLATES,
   type Workflow,
 } from "../workflows/model.ts";
@@ -143,13 +142,12 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
       await load();
     });
 
-  const elsewhere = questions.filter((question) => view !== "run" || question.target_id !== params.run);
+  const elsewhere = questions.filter((question) => view !== "run" || question.run !== params.run);
   const openQuestion = () =>
     guarded(async () => {
-      const run = elsewhere[0].target_id;
-      const { mission } = await invoke<RunDetail>("evoroute_mission", { id: run });
+      const { workflow, run } = elsewhere[0];
       if (draft) await save();
-      setParams({ workflow: mission.workflow_id.replace(/^dw-/, ""), view: "run", run });
+      setParams({ workflow, view: "run", run });
     });
 
   if (!saved) return <p className="flow-empty">불러오는 중입니다…</p>;

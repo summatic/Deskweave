@@ -63,20 +63,26 @@ const STATUS_NAMES: Record<string, string> = {
   running: "실행",
   waiting_quota: "대기 · 사용량 회복",
   waiting_input: "피드백 대기",
+  waiting_review: "피드백 대기",
+  held: "대기 · 이어서 실행",
   succeeded: "완료",
   failed: "실패",
   canceled: "실패 · 취소함",
   aborted_limit: "실패 · 제한 도달",
+  rejected: "실패 · 반려함",
 };
 
 const MISSION_STATES: Record<string, State> = {
   queued: "waiting",
   waiting_quota: "waiting",
   waiting_input: "feedback",
+  waiting_review: "feedback",
+  held: "waiting",
   succeeded: "done",
   failed: "failed",
   canceled: "failed",
   aborted_limit: "failed",
+  rejected: "failed",
 };
 
 /** Anything else that Evoroute may answer is a step on the way. */

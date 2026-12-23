@@ -9,6 +9,7 @@ import { Graph } from "./Graph.tsx";
 import { countPhases, type FlowNode, phaseOf, type Question, type RunDetail, type Workflow } from "./model.ts";
 import { NodeResult } from "./NodeResult.tsx";
 import { QuestionForm } from "./QuestionForm.tsx";
+import { ReviewForm } from "./ReviewForm.tsx";
 import "../state.css";
 
 interface RunViewProps {
@@ -112,11 +113,11 @@ export function RunView(props: RunViewProps) {
         <Run
           key={run}
           id={run}
-          workflow={workflow.id}
           visible={visible}
-          questions={questions.filter((question) => question.target_id === run)}
+          questions={questions.filter((question) => question.run === run)}
           who={props.who}
           onAnswered={props.onAnswered}
+          onBeforeRun={props.onBeforeRun}
           onShowChanges={props.onShowChanges}
           notify={notify}
         />
@@ -127,34 +128,33 @@ export function RunView(props: RunViewProps) {
   );
 }
 
-interface RunProps extends Pick<RunViewProps, "visible" | "questions" | "who" | "onAnswered" | "onShowChanges" | "notify"> {
+interface RunProps extends Pick<RunViewProps, "visible" | "questions" | "who" | "onAnswered" | "onBeforeRun" | "onShowChanges" | "notify"> {
   id: string;
-  workflow: string;
 }
 
-function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges, notify }: RunProps) {
+function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChanges, notify }: RunProps) {
   const [detail, setDetail] = useState<RunDetail | null>(null);
-  const [graph, setGraph] = useState<Workflow | null>(null);
+  /** Changes when the user carries the run on, so that it is looked at again. */
+  const [turn, setTurn] = useState(0);
+  const [resuming, setResuming] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState("");
   const finished = detail !== null && detail.mission.finished_at !== null;
   useShown(id, visible);
 
-  usePolling(visible && !(finished && graph), id, async (isCurrent) => {
+  usePolling(visible && !finished, `${id} ${turn}`, async (isCurrent) => {
     try {
-      const next = await invoke<RunDetail>("evoroute_mission", { id });
-      const drawn = graph ?? (await invoke<Workflow>("workflow_drawn", { id: workflow, version: next.mission.workflow_ver }));
+      const next = await invoke<RunDetail>("workflow_run_detail", { id });
       if (!isCurrent()) return;
       setDetail(next);
-      setGraph(drawn);
       setError("");
     } catch (cause) {
       if (isCurrent()) setError(String(cause));
     }
   });
 
-  if (!detail || !graph) return <p className="flow-empty">{error || "불러오는 중입니다…"}</p>;
-  const { mission, steps } = detail;
+  if (!detail) return <p className="flow-empty">{error || "불러오는 중입니다…"}</p>;
+  const { mission, steps, graph } = detail;
   const phase = (node: FlowNode) => phaseOf(steps.find((step) => step.step_id === node.id) ?? { status: "pending" }, mission);
   // Until the user picks one: what needs them, what stopped, what runs, or else the last result.
   const main =
@@ -165,13 +165,32 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
 
   const cancel = async () => {
     try {
-      await invoke("evoroute_cancel", { id });
+      await invoke("evoroute_cancel", { id: mission.id });
     } catch (cause) {
       notify(String(cause));
     }
   };
+  const carryOn = () => {
+    setDetail(null);
+    setTurn((count) => count + 1);
+  };
+  const resume = async () => {
+    setResuming(true);
+    try {
+      if (!(await onBeforeRun())) return;
+      await invoke("workflow_resume", { run: id });
+      carryOn();
+    } catch (cause) {
+      notify(String(cause));
+    } finally {
+      setResuming(false);
+    }
+  };
+  const step = steps.find((other) => other.step_id === selected?.id);
+  const standsStill = mission.status === "waiting_review" || mission.status === "held";
+  const goes = !finished && !standsStill;
   const copyCommand = async () => {
-    await navigator.clipboard.writeText(fetchFrom(mission.workspace!, id));
+    await navigator.clipboard.writeText(fetchFrom(mission.workspace!, mission.workspace_run!));
     notify("원래 저장소에서 실행하면 바뀐 코드를 가져오는 명령을 복사했습니다.");
   };
   return (
@@ -184,9 +203,14 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
             {STATE_NAMES[name]} {count}
           </span>
         ))}
-        {!finished && (
+        {goes && (
           <button onClick={cancel} disabled={mission.cancel_requested_at !== null}>
             취소
+          </button>
+        )}
+        {mission.resumable && (
+          <button onClick={resume} disabled={resuming} title="끝난 노드는 다시 실행하지 않습니다. 고친 할 일과 모델이 반영됩니다">
+            {mission.status === "failed" ? "실패한 노드부터 다시" : "이어서 실행"}
           </button>
         )}
         {finished && mission.workspace && <button onClick={copyCommand}>변경 가져오는 명령 복사</button>}
@@ -205,6 +229,20 @@ function Run({ id, workflow, visible, questions, who, onAnswered, onShowChanges,
               detail={detail}
               names={names}
               visible={visible}
+              review={
+                (step?.status === "waiting_review" || step?.status === "rejected") && (
+                  <ReviewForm
+                    key={step.attempts.at(-1)!.id}
+                    run={id}
+                    attempt={step.attempts.at(-1)!.id}
+                    name={selected.name}
+                    rejected={step.status === "rejected"}
+                    blocked={goes ? "함께 도는 노드가 끝나면 정할 수 있습니다." : ""}
+                    onBefore={onBeforeRun}
+                    onDecided={carryOn}
+                  />
+                )
+              }
               onCopied={() => notify("복사했습니다.")}
               onShowChanges={onShowChanges}
             />

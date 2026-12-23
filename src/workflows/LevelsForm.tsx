@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { ChoicePicker } from "./ChoicePicker.tsx";
-import { LEVEL_NAMES, type Levels, LEVELS, MODELS_READ_ON, SUGGESTED_LEVELS } from "./model.ts";
+import { LEVEL_NAMES, type Levels, LEVELS, SUGGESTED_LEVELS } from "./model.ts";
 
 interface LevelsFormProps {
   space: string;
@@ -44,8 +44,7 @@ export function LevelsForm({ space, levels, onSave }: LevelsFormProps) {
         {space === "personal"
           ? "Codex는 파일을 수정하는 노드에만 쓸 수 있습니다."
           : "이 창에서는 Claude Code만 쓸 수 있습니다."}{" "}
-        모델 목록은 {MODELS_READ_ON}에 각 도구에서 읽었고, 계정에 따라 쓸 수 없는 모델이 있을 수 있습니다. 목록에 없으면 ‘직접 입력’을
-        고르세요.
+        모델 목록은 이 창에 로그인한 도구에서 읽습니다. 목록에 없는 모델은 ‘직접 입력’으로 넣습니다.
       </p>
       <div className="flow-row">
         <button type="button" onClick={() => setDraft(SUGGESTED_LEVELS)}>
