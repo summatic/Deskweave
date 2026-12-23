@@ -8,6 +8,7 @@
 - 나누고, 탭으로 묶고, 끌어서 오른쪽 패널로 옮길 수 있는 터미널 여러 개. 배치는 각 창 폴더의 `layout.json`에 저장되어 앱을 다시 켜면 돌아옵니다. 터미널은 [Herdr](https://github.com/herdrdev/herdr)가 실행하므로 앱을 꺼도 계속됩니다.
 - WebKit에서 한글이 자모로 깨지는 [xterm.js 문제](https://github.com/xtermjs/xterm.js/issues/6284)의 보정.
 - 창마다 다른 Claude Code·Codex 계정과 second brain 폴더.
+- 자기 창의 second brain을 원문과 렌더링한 모습으로 보는 창, 에이전트가 만든 HTML과 Markdown을 보는 Artifacts 창.
 - 한 창에서 실행한 프로그램이 다른 창의 폴더를 열지 못하게 하는 차단(macOS `sandbox-exec`). 홈 폴더에서는 자기 창의 폴더와 캐시 같은 일부 폴더만 바꿀 수 있습니다.
 
 각 창의 파일은 `~/Deskweave/personal`과 `~/Deskweave/work`에 있습니다. 기존 `~/.claude`와 `~/.codex` 로그인은 쓰거나 바꾸지 않습니다. 작업할 프로젝트도 각 창의 폴더 안에 두어야 수정할 수 있습니다.
@@ -22,6 +23,29 @@ npm install
 npm run tauri build
 open src-tauri/target/release/bundle/macos/Deskweave.app
 ```
+
+## 문서 창
+
+| 창 | 보여 주는 폴더 | 파일 |
+|---|---|---|
+| Second brain | `~/Deskweave/<personal 또는 work>/second-brain` | Markdown |
+| Artifacts | `~/Deskweave/<personal 또는 work>/artifacts` | HTML, Markdown |
+
+폴더가 바뀌면 몇 초 안에 화면도 바뀝니다. 이름이 `.`으로 시작하는 파일과 폴더, `node_modules`, 심볼릭 링크는 보여 주지 않습니다. 다른 창의 폴더를 가리키는 링크로 차단을 우회하지 못하게 하기 위해서입니다.
+
+앱은 Claude Code와 Codex가 결과물을 Artifacts 폴더에 저장하도록 창마다 안내 파일(`accounts/claude/CLAUDE.md`, `accounts/codex/AGENTS.md`)을 만듭니다. 이미 있는 파일은 바꾸지 않습니다. 이 버전을 쓰기 전부터 켜져 있던 터미널에는 새 폴더 주소가 없으므로 [정리](#정리)의 명령으로 끝내고 다시 여세요.
+
+에이전트가 만든 HTML은 스크립트를 실행할 수 있지만, 앱의 명령, second brain, 인터넷에는 접근하지 못합니다. 그래서 CDN이나 웹 글꼴을 쓰는 HTML은 제대로 보이지 않습니다.
+
+### second brain을 GitHub와 동기화하기 (선택)
+
+기본은 꺼져 있고 창마다 따로 켭니다.
+
+1. GitHub에서 비공개 저장소를 만듭니다. 공개 저장소는 연결하지 않습니다.
+2. [fine-grained 토큰](https://github.com/settings/personal-access-tokens/new)을 만듭니다. 그 저장소 하나만 고르고 **Contents**를 **Read and write**로 둡니다.
+3. Second brain 창의 **GitHub 동기화**에 저장소와 토큰을 넣습니다. 토큰은 macOS 키체인에 저장됩니다.
+
+**지금 동기화**를 누를 때만 동기화합니다. 폴더의 숨김 파일도 올라가므로 제외할 것은 `.gitignore`에 적으세요. 같은 문서가 양쪽에서 바뀌어 합칠 수 없으면 저장소의 내용이 남고, 이 Mac에서 쓴 내용은 저장소의 이전 커밋에 남습니다. 그런 문서는 동기화가 끝난 뒤 이름을 보여 줍니다.
 
 ## Mac에서 확인할 것
 
@@ -75,6 +99,14 @@ scripts/measure-memory.py "두 창에서 Claude Code와 Codex 실행"
 scripts/measure-memory.py "위 상태에 Android VM 추가"
 ```
 
+### 7. GitHub
+
+1. 개인 창의 GitHub 패널에서 **토큰 만들기**를 눌러 개인 계정의 토큰을 만들고 붙여 넣습니다.
+2. 회사 창에서 회사 계정으로 똑같이 합니다. 회사가 토큰 승인을 요구하면 승인되기 전까지 비공개 저장소는 보이지 않습니다.
+3. 두 창에 서로 다른 계정의 PR과 이슈가 보이는지 봅니다.
+
+토큰은 창마다 따로 macOS 키체인에 저장합니다. 앱을 다시 빌드하면 macOS가 키체인 접근을 한 번 더 물을 수 있습니다.
+
 ## Slack 연결 (선택)
 
 Muse, Pickle 같은 외부 봇이 올린 글을 보는 창입니다. 직접 고른 채널을 읽기만 하며, 켜지 않으면 Slack에 접속하지 않습니다. 개인 창과 회사 창은 따로 연결합니다.
@@ -102,7 +134,9 @@ herdr session stop deskweave-work
 - 차단은 실수를 막는 장치입니다. 두 창은 같은 macOS 사용자로 실행되므로, 일부러 우회하려는 프로그램까지 막지는 못합니다.
 - 읽기를 막는 대상은 다른 창의 `~/Deskweave` 폴더뿐입니다. 홈 폴더의 나머지는 두 창에서 모두 읽을 수 있습니다.
 - macOS는 샌드박스 안에서 샌드박스를 또 켜지 못합니다. 그래서 이 앱 안에서는 Codex 자체 샌드박스를 끄고 창 전체의 차단에 맡깁니다. Codex 샌드박스가 기본으로 막던 네트워크 접속은 막지 않습니다. Claude Code의 `/sandbox`와 Antigravity의 `--sandbox`도 켜지 마세요.
+- Antigravity에는 Artifacts 폴더를 자동으로 안내하지 않습니다. 설정이 두 창에 공통이기 때문입니다. `$DESKWEAVE_ARTIFACTS`에 저장하라고 직접 말해 주세요.
 - Antigravity는 로그인과 설정을 Mac 한 대에 하나만 저장하므로 두 창이 같은 계정을 씁니다.
+- 세분화된 GitHub 토큰 하나로는 계정 하나나 조직 하나의 비공개 저장소만 볼 수 있습니다. 창마다 토큰을 하나만 저장합니다.
 - 터미널 안의 프로그램에 마우스 클릭은 전달하지 않습니다.
 
 ## 개발
@@ -112,7 +146,8 @@ herdr session stop deskweave-work
 ```sh
 npm test
 cd src-tauri && cargo test
+cargo run --features tauri/custom-protocol --example artifact_isolation
 npm run tauri dev
 ```
 
-`cargo test`에는 `herdr`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.
+`artifact_isolation`은 `npm run build` 다음에 실행합니다. 악의적인 HTML을 실제 웹뷰에서 열어 앱의 명령이나 네트워크에 닿는지 확인합니다. `cargo test`에는 `herdr`가 필요합니다. Linux에서는 macOS의 `sandbox-exec` 대신 `bwrap`으로 같은 시험을 합니다.
