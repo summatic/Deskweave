@@ -20,9 +20,9 @@ use crate::guard::Guard;
 use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
 
-/// 0.2 takes account folders; older ones would use the logins in the home folder. 0.3 takes the
-/// effort of a workflow's step.
-const MIN_VERSION: (u32, u32) = (0, 3);
+/// 0.2 takes account folders; older ones would use the logins in the home folder. 0.5
+/// runs independent steps of a workflow together.
+const MIN_VERSION: (u32, u32) = (0, 5);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
@@ -551,8 +551,8 @@ mod tests {
     fn only_versions_with_account_folders_are_supported() {
         for (version, supported) in [
             ("0.1.0", false),
-            ("0.2.0", false),
-            ("0.3.0", true),
+            ("0.4.0", false),
+            ("0.5.0", true),
             ("1.0.0", true),
             ("", false),
             ("x", false),
