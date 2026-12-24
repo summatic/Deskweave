@@ -234,7 +234,8 @@ pub struct Remark {
 #[serde(default)] // For passes recorded before a field was added.
 pub struct Pass {
     pub plan: Option<Plan>,
-    /// The workflow made from the plan. Each pass has its own, so its run can be found again.
+    /// The workflow made from the plan. Each plan has its own, so its run can be found again. A pass
+    /// that goes on with the run of the one before has the same.
     pub workflow: Option<String>,
     /// Evoroute's ID of the run.
     pub run: Option<String>,

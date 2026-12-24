@@ -360,12 +360,19 @@ impl<'a> Everything<'a> {
             for (index, pass) in task.passes.iter().enumerate() {
                 let number = index + 1;
                 let is_last = number == task.passes.len();
-                // Each pass has a workflow of its own, so this finds its run and no other.
+                // A pass that went on with the run of the one before has the same workflow.
+                let shared = task.passes[number..]
+                    .iter()
+                    .any(|later| later.workflow.is_some() && later.workflow == pass.workflow);
                 let run = pass.workflow.as_ref().and_then(|workflow| {
                     let place = runs
                         .iter()
                         .position(|run| run.workflow.as_ref() == Some(workflow))?;
-                    Some(runs.remove(place))
+                    Some(if shared {
+                        runs[place].clone()
+                    } else {
+                        runs.remove(place)
+                    })
                 });
                 let time = |kind: &str| times.get(&(kind.into(), task.id.clone(), number)).copied();
                 let work = format!("task:{}", task.id);
