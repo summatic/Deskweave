@@ -20,8 +20,9 @@ use serde_json::Value;
 
 use crate::accounts;
 use crate::attention::agent_name;
-use crate::core::ports::Assistant;
+use crate::core::balance::{not_connected, Accounts};
 pub use crate::core::ports::Request;
+use crate::core::ports::{Allowances, Assistant};
 use crate::core::task::STOPPED;
 use crate::evoroute::Agent;
 use crate::guard::Guard;
@@ -92,7 +93,7 @@ impl Assistant for Caller {
         let file = std::env::split_paths(&path)
             .map(|dir| dir.join(agent.id()))
             .find(|file| file.is_file())
-            .ok_or_else(|| format!("{name}를 찾지 못했습니다. 먼저 설치해 주세요."))?;
+            .ok_or_else(|| not_found(agent))?;
         let guard = Guard::new(&self.home, &self.own, &self.other).map_err(failed)?;
         let start = program.start(request)?;
         let guard = match &start.reach {
@@ -142,6 +143,39 @@ impl Assistant for Caller {
         let stderr = stderr.join().unwrap_or_default();
         program.answer(&stdout, &stderr)
     }
+}
+
+/// Reads what the space's accounts have left, from the agents themselves.
+pub struct Plans(pub SpaceDirs);
+
+impl Allowances for Plans {
+    fn read(&self) -> Accounts {
+        let status = accounts::status(&self.0);
+        Accounts {
+            claude: claude::account(&status.claude),
+            codex: codex::account(&status.codex),
+        }
+    }
+}
+
+/// Why an agent cannot be asked anything. `signed_in` is None if it did not say.
+fn problem(
+    agent: Agent,
+    installed: bool,
+    signed_in: Option<bool>,
+    error: &Option<String>,
+) -> Option<String> {
+    match (signed_in, error) {
+        (Some(true), _) => None,
+        (None, Some(error)) => Some(error.clone()),
+        _ if !installed => Some(not_found(agent)),
+        _ => Some(not_connected(agent)),
+    }
+}
+
+fn not_found(agent: Agent) -> String {
+    let name = agent_name(agent.id());
+    format!("{name}를 찾지 못했습니다. 먼저 설치해 주세요.")
 }
 
 /// One agent's own program: how it is started for a single answer, and how its output is read. It

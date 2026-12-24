@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::agent::Choice;
+use super::balance::Accounts;
 use super::talk::{Digest, Send, Side, Topic, Turn, TurnState};
 use super::task::Task;
 
@@ -44,6 +45,11 @@ pub trait Records: std::marker::Send + Sync {
     fn add_digest(&self, digest: &Digest) -> Result<(), String>;
     /// Of all conversations, oldest first.
     fn digests(&self) -> Result<Vec<Digest>, String>;
+}
+
+/// Tells what the space's accounts have left. Asking takes some seconds.
+pub trait Allowances: std::marker::Send + Sync {
+    fn read(&self) -> Accounts;
 }
 
 /// One question to an agent. It gets everything it needs with it and keeps nothing.

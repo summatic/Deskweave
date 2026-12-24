@@ -15,15 +15,14 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
-use crate::accounts::{self, AccountStatus};
-use crate::agents::{readable, Caller};
+use crate::agents::{readable, Caller, Plans};
 use crate::apply::{Applied, Work};
 use crate::attention::{agent_name, Item, Open, Turn as Whose};
-use crate::balance::{self, Handover, Hold, Pick, Role, MOST_HANDOVERS};
+use crate::balance::{self, Accounts, Handover, Hold, Pick, Role, MOST_HANDOVERS};
 use crate::changes::{Changed, Patch, Projects};
 use crate::contacts;
-use crate::core::ports::Assistant;
 pub use crate::core::ports::Records;
+use crate::core::ports::{Allowances, Assistant};
 pub use crate::core::talk::{From, Turn, TurnState};
 use crate::core::task::STOPPED;
 pub use crate::core::task::{Action, Pass, Remark, Stage, Task, TaskState};
@@ -292,6 +291,7 @@ struct Inner {
     space: Space,
     records: Arc<dyn Records>,
     assistant: Box<dyn Assistant>,
+    allowances: Box<dyn Allowances>,
     /// What came in on KakaoTalk.
     rooms: Arc<kakao::Seen>,
     changed: Box<dyn Fn() + std::marker::Send + Sync>,
@@ -306,7 +306,7 @@ struct Inner {
     looked: Mutex<Looked>,
     /// What the accounts had left, and when that was read. Held while it is read, so that several
     /// threads ask once.
-    left: Mutex<Option<(Instant, Arc<AccountStatus>)>>,
+    left: Mutex<Option<(Instant, Arc<Accounts>)>>,
     /// Who answered last.
     talker: Mutex<Option<Agent>>,
     /// Counts what can end a hold early.
@@ -336,6 +336,7 @@ struct Looked {
 /// The tools that a desk works with, besides its records.
 pub struct Ports {
     pub assistant: Box<dyn Assistant>,
+    pub allowances: Box<dyn Allowances>,
 }
 
 #[derive(Clone)]
@@ -352,6 +353,7 @@ impl Desk {
     ) -> Result<Self, String> {
         let ports = Ports {
             assistant: Box::new(Caller::new(home, space)),
+            allowances: Box::new(Plans(SpaceDirs::new(home, space))),
         };
         Self::open_with(home, space, records, ports, changed)
     }
@@ -369,6 +371,7 @@ impl Desk {
             space,
             records,
             assistant: ports.assistant,
+            allowances: ports.allowances,
             rooms: Arc::default(),
             changed: Box::new(changed),
             talking: Mutex::default(),
@@ -934,11 +937,11 @@ impl Desk {
     fn as_secretary<T>(&self, call: impl Fn(&Choice) -> Result<T, String>) -> Result<T, String> {
         loop {
             let nudges = self.0.nudges.load(Ordering::Relaxed);
-            let status = self.left(GOOD_FOR);
+            let accounts = self.left(GOOD_FOR);
             let assistants = self.assistants()?;
             let last = *lock(&self.0.talker);
             let role = Role::Secretary;
-            let choice = match balance::pick(self.0.space, &status, &assistants, role, last) {
+            let choice = match balance::pick(self.0.space, &accounts, &assistants, role, last) {
                 Pick::Use(choice) => choice,
                 Pick::Wait(hold) => {
                     self.show_secretary(|secretary| secretary.hold = Some(hold.clone()));
@@ -960,10 +963,10 @@ impl Desk {
 
     /// For what can be put off: who would answer now, without waiting for one.
     fn secretary_now(&self) -> Result<Choice, String> {
-        let status = self.left(GOOD_FOR);
+        let accounts = self.left(GOOD_FOR);
         let last = *lock(&self.0.talker);
         let role = Role::Secretary;
-        match balance::pick(self.0.space, &status, &self.assistants()?, role, last) {
+        match balance::pick(self.0.space, &accounts, &self.assistants()?, role, last) {
             Pick::Use(choice) => Ok(choice),
             Pick::Wait(hold) => Err(hold.reason),
         }
@@ -991,12 +994,12 @@ impl Desk {
     fn lead(&self, id: &str, stopped: &AtomicBool) -> Result<Choice, String> {
         loop {
             let nudges = self.0.nudges.load(Ordering::Relaxed);
-            let status = self.left(GOOD_FOR);
+            let accounts = self.left(GOOD_FOR);
             let assistants = self.assistants()?;
             let task = self.task(id)?;
             let last = task.lead().map(|lead| lead.agent);
             let role = Role::Lead;
-            let choice = match balance::pick(self.0.space, &status, &assistants, role, last) {
+            let choice = match balance::pick(self.0.space, &accounts, &assistants, role, last) {
                 Pick::Use(choice) => choice,
                 Pick::Wait(hold) => {
                     self.hold(id, hold.clone())?;
@@ -1016,7 +1019,7 @@ impl Desk {
                 let handover = Handover {
                     from: before.clone(),
                     to: choice.clone(),
-                    reason: balance::reason(&status, before, &choice, wanted),
+                    reason: balance::reason(&accounts, before, &choice, wanted),
                     at: now(),
                 };
                 self.update(id, |task| {
@@ -1061,16 +1064,16 @@ impl Desk {
     }
 
     /// What the accounts have left, read again if it is older than `age`.
-    fn left(&self, age: Duration) -> Arc<AccountStatus> {
+    fn left(&self, age: Duration) -> Arc<Accounts> {
         let mut left = lock(&self.0.left);
-        if let Some((at, status)) = &*left {
+        if let Some((at, accounts)) = &*left {
             if at.elapsed() < age {
-                return status.clone();
+                return accounts.clone();
             }
         }
-        let status = Arc::new(accounts::status(&self.dirs()));
-        *left = Some((Instant::now(), status.clone()));
-        status
+        let accounts = Arc::new(self.0.allowances.read());
+        *left = Some((Instant::now(), accounts.clone()));
+        accounts
     }
 
     fn show_secretary(&self, change: impl FnOnce(&mut Secretary)) {
@@ -1480,14 +1483,14 @@ impl Desk {
                 }
             }
         };
-        let status = self.left(LOOK_AGAIN);
+        let accounts = self.left(LOOK_AGAIN);
         let last = *lock(&self.0.talker);
         let role = Role::Secretary;
-        let choice = match balance::pick(self.0.space, &status, &assistants, role, last) {
+        let choice = match balance::pick(self.0.space, &accounts, &assistants, role, last) {
             Pick::Use(choice) => choice,
             Pick::Wait(_) => assistants.secretary,
         };
-        let problem = balance::problem(&status, choice.agent);
+        let problem = balance::problem(&accounts, choice.agent);
         Secretary {
             ready: problem.is_none(),
             model: Some(shown(&choice)),
