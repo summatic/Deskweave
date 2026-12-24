@@ -105,7 +105,7 @@ fn hand_over(store: &Store) {
     store.say("r1", asked.clone()).unwrap();
     (asked.id, asked.from, asked.state) = ("c2".into(), From::Secretary, TurnState::Done);
     asked.task = Some("t1".into());
-    store.reply("c1", &asked, Some(&task)).unwrap();
+    store.reply("c1", &asked, Some(&task), &[]).unwrap();
     let mut task = task;
     let pass = &mut task.passes[0];
     pass.plan = Some(Plan {

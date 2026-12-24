@@ -24,8 +24,9 @@ use crate::changes::{Changed, Patch, Projects};
 use crate::evoroute::{Agent, Evoroute, Status as EngineStatus};
 use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
 use crate::memory::{self, Context, Digest, Side, Topic};
-use crate::records::Store;
+use crate::records::{Send, SendState, Store};
 use crate::secretary::{self, Asked, Said, Talk, Underway};
+use crate::slack::{Links, Settings};
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::{Assistants, Choice, Workflows};
 
@@ -172,15 +173,23 @@ pub struct Task {
 }
 
 /// Where a window's conversation and tasks are kept.
-pub trait Records: Send + Sync {
+pub trait Records: std::marker::Send + Sync {
     /// All turns in the order they were said.
     fn turns(&self) -> Result<Vec<Turn>, String>;
     /// Adds what the user said, unless `request` was added before. Returns what is kept, and
     /// whether it is new.
     fn say(&self, request: &str, turn: Turn) -> Result<(Turn, bool), String>;
     fn set_turn(&self, id: &str, state: TurnState, error: Option<&str>) -> Result<(), String>;
-    /// In one step: the user's turn `to` is done, `reply` follows, and `task` begins.
-    fn reply(&self, to: &str, reply: &Turn, task: Option<&Task>) -> Result<(), String>;
+    /// In one step: the user's turn `to` is done, `reply` follows, `task` begins, and `sends` wait.
+    fn reply(
+        &self,
+        to: &str,
+        reply: &Turn,
+        task: Option<&Task>,
+        sends: &[Send],
+    ) -> Result<(), String>;
+    /// All messages to agents in channels, in the order they were written.
+    fn sends(&self) -> Result<Vec<Send>, String>;
     fn tasks(&self) -> Result<Vec<Task>, String>;
     /// Keeps the task as it now is. What it was before has to stay in the history.
     fn save_task(&self, task: &Task) -> Result<(), String>;
@@ -199,6 +208,8 @@ pub trait Records: Send + Sync {
 pub struct Chat {
     pub turns: Vec<Turn>,
     pub tasks: Vec<TaskView>,
+    /// What was written to agents in channels.
+    pub sends: Vec<Send>,
     pub sides: Vec<Side>,
     pub topics: Vec<Topic>,
     pub secretary: Secretary,
@@ -459,11 +470,33 @@ impl Task {
     }
 }
 
+/// What waits for the user among the messages to agents in channels.
+fn send_news(send: &Send) -> Option<Item> {
+    let what = match send.state {
+        SendState::Feedback => "보낼 글",
+        SendState::Failed => "보내지 못한 글",
+        SendState::Unknown => "보냈는지 모르는 글",
+        _ => return None,
+    };
+    Some(Item {
+        id: format!("send:{}:{what}", send.id),
+        turn: Whose::Answer,
+        agent: "Slack".into(),
+        title: format!("{}에게 {what}", send.agent_name),
+        detail: Some(send.text.clone()),
+        since: Some(send.at),
+        open: Open {
+            kind: "send",
+            params: json!({ "send": send.id }),
+        },
+    })
+}
+
 struct Inner {
     home: PathBuf,
     space: Space,
     records: Arc<dyn Records>,
-    changed: Box<dyn Fn() + Send + Sync>,
+    changed: Box<dyn Fn() + std::marker::Send + Sync>,
     /// Held while the secretary answers, so that it answers one thing after the other.
     talking: Mutex<()>,
     /// Held while the user's word on a result is carried out.
@@ -512,7 +545,7 @@ impl Desk {
         home: &Path,
         space: Space,
         records: Arc<dyn Records>,
-        changed: impl Fn() + Send + Sync + 'static,
+        changed: impl Fn() + std::marker::Send + Sync + 'static,
     ) -> Result<Self, String> {
         let desk = Self(Arc::new(Inner {
             home: home.to_path_buf(),
@@ -567,6 +600,7 @@ impl Desk {
         Ok(Chat {
             turns: self.0.records.turns()?,
             tasks: self.0.records.tasks()?.iter().map(Task::view).collect(),
+            sends: self.0.records.sends()?,
             sides: self.0.records.sides()?,
             topics: self.0.records.topics()?,
             secretary: lock(&self.0.looked).secretary.clone(),
@@ -910,7 +944,11 @@ impl Desk {
         let tasks = self.0.records.tasks()?;
         let passes = tasks.iter().flat_map(|task| &task.passes);
         let latest = News {
-            items: tasks.iter().filter_map(Task::news).collect(),
+            items: tasks
+                .iter()
+                .filter_map(Task::news)
+                .chain(self.0.records.sends()?.iter().filter_map(send_news))
+                .collect(),
             workflows: passes.filter_map(|pass| pass.workflow.clone()).collect(),
         };
         *news = Some(latest.clone());
@@ -918,7 +956,7 @@ impl Desk {
     }
 
     /// Has to follow every change of the records.
-    fn announce(&self) {
+    pub fn announce(&self) {
         *lock(&self.0.news) = None;
         (self.0.changed)();
     }
@@ -967,11 +1005,13 @@ impl Desk {
         turns.retain(|turn| !waiting(turn));
         turns.push(next);
         let next = turns.last().expect("just added");
+        // Fixed for the whole answer, so that it cannot name anybody who was not on its list.
+        let agents = Settings::load(&self.dirs().settings).unwrap_or_default();
         // A new topic began, and the talk before it has not been put away yet.
         if next.side.is_none() {
             self.tidy(None, true);
         }
-        match self.answer(&turns) {
+        match self.answer(&turns, &agents) {
             Ok((answer, by)) => {
                 let task = match answer.task {
                     Some(handed) => Some(Task::new(new_id('t')?, handed.order(&next.text))),
@@ -989,7 +1029,12 @@ impl Desk {
                     side: next.side.clone(),
                     adopted: None,
                 };
-                records.reply(&next.id, &reply, task.as_ref())?;
+                let sends: Vec<Send> = answer
+                    .messages
+                    .into_iter()
+                    .filter_map(|message| message.send(&agents, &reply))
+                    .collect::<Result<_, _>>()?;
+                records.reply(&next.id, &reply, task.as_ref(), &sends)?;
                 if let Some(task) = task {
                     self.start(&task.id);
                 }
@@ -1004,7 +1049,11 @@ impl Desk {
     }
 
     /// Answers the last of `turns`, and says who did.
-    fn answer(&self, turns: &[Turn]) -> Result<(secretary::Reply, Choice), String> {
+    fn answer(
+        &self,
+        turns: &[Turn],
+        agents: &Settings,
+    ) -> Result<(secretary::Reply, Choice), String> {
         let next = turns.last().ok_or("답할 말이 없습니다.")?;
         let side = next.side.as_deref();
         let (digests, sides) = (self.0.records.digests()?, self.0.records.sides()?);
@@ -1029,6 +1078,8 @@ impl Desk {
             main,
             tasks: tasks.iter().map(Task::underway).collect(),
             projects: self.projects().list(),
+            agents: secretary::reachable(agents),
+            sends: secretary::written(&self.0.records.sends()?),
         };
         self.as_secretary(|choice| {
             let never = AtomicBool::new(false);
@@ -1612,7 +1663,7 @@ impl Desk {
 }
 
 /// Both windows' desks. Opened once, when the app starts.
-pub struct Desks(HashMap<Space, Result<Desk, String>>);
+pub struct Desks(HashMap<Space, Result<(Desk, Arc<Store>), String>>);
 
 impl Desks {
     /// Records that cannot be read keep one window's chat closed, and nothing else.
@@ -1624,10 +1675,15 @@ impl Desks {
                 .map_err(|err| format!("폴더 준비 실패: {err}"))?;
             let records = Arc::new(Store::open(&dirs)?);
             let app = app.clone();
-            Desk::open(&home, space, records, move || {
+            let desk = Desk::open(&home, space, records.clone(), move || {
                 let window = EventTarget::webview_window(space.id());
                 let _ = app.emit_to(window, "chat-changed", ());
-            })
+                // The secretary may have written to somebody.
+                if let Some(links) = app.try_state::<Links>() {
+                    links.wake(space);
+                }
+            })?;
+            Ok((desk, records))
         };
         let desks = Space::ALL.into_iter().map(|space| (space, open(space)));
         Ok(Self(desks.collect()))
@@ -1636,8 +1692,21 @@ impl Desks {
     /// Nothing if the space's records are closed. Its chat says so already.
     pub fn news(&self, space: Space) -> Result<News, String> {
         match self.0.get(&space) {
-            Some(Ok(desk)) => desk.news(),
+            Some(Ok((desk, _))) => desk.news(),
             _ => Ok(News::default()),
+        }
+    }
+
+    /// The records of a space, or why they are closed.
+    pub fn store(&self, space: Space) -> Result<Arc<Store>, String> {
+        let (_, store) = self.0[&space].as_ref().map_err(Clone::clone)?;
+        Ok(store.clone())
+    }
+
+    /// Has to follow every change of a space's records that its desk did not make.
+    pub fn announce(&self, space: Space) {
+        if let Ok((desk, _)) = &self.0[&space] {
+            desk.announce();
         }
     }
 
@@ -1646,6 +1715,7 @@ impl Desks {
             .and_then(|space| self.0.get(&space))
             .ok_or("알 수 없는 창입니다.")?
             .as_ref()
+            .map(|(desk, _)| desk)
             .map_err(Clone::clone)
     }
 }
@@ -1857,13 +1927,13 @@ fn shown(choice: &Choice) -> String {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |since| since.as_millis() as u64)
 }
 
 /// Letters and digits only, because the ID also names files, workflows and parts of addresses.
-fn new_id(kind: char) -> Result<String, String> {
+pub(crate) fn new_id(kind: char) -> Result<String, String> {
     let mut bytes = [0; 8];
     fs::File::open("/dev/urandom")
         .and_then(|mut source| std::io::Read::read_exact(&mut source, &mut bytes))

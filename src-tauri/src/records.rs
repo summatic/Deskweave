@@ -4,6 +4,8 @@
 //! Every change is saved in one transaction with the event that tells of it. The database itself
 //! refuses to change or delete what was written, so it also holds if this code has a mistake.
 
+mod sends;
+
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -20,12 +22,14 @@ use serde_json::{json, Map, Value};
 use crate::desk::{From as Speaker, Pass, Records, Task, Turn, TurnState};
 use crate::memory::{Digest, Side, Topic};
 use crate::space::SpaceDirs;
+pub use sends::{Send, SendState, Step};
 
 /// Each entry takes the database one version up. Entries are only added, at the end.
 const MIGRATIONS: &[&str] = &[
     include_str!("records.sql"),
     include_str!("records-2.sql"),
     include_str!("records-3.sql"),
+    include_str!("records/sends.sql"),
     include_str!("history.sql"),
 ];
 const MAX_EVENTS: usize = 500;
@@ -257,7 +261,13 @@ impl Records for Store {
         self.write(|db| set_turn(db, id, state, error))
     }
 
-    fn reply(&self, to: &str, reply: &Turn, task: Option<&Task>) -> Result<(), String> {
+    fn reply(
+        &self,
+        to: &str,
+        reply: &Turn,
+        task: Option<&Task>,
+        sends: &[Send],
+    ) -> Result<(), String> {
         if reply.task.as_ref() != task.map(|task| &task.id) {
             return Err("답과 작업이 서로 맞지 않습니다.".into());
         }
@@ -266,8 +276,13 @@ impl Records for Store {
             if let Some(task) = task {
                 add_task(db, task)?;
             }
-            add_turn(db, reply, None, Some(to))
+            add_turn(db, reply, None, Some(to))?;
+            sends.iter().try_for_each(|send| sends::add(db, send, None))
         })
+    }
+
+    fn sends(&self) -> Result<Vec<Send>, String> {
+        Store::sends(self)
     }
 
     fn tasks(&self) -> Result<Vec<Task>, String> {

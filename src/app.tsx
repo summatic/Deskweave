@@ -22,6 +22,7 @@ import { Resizer } from "./resizer.tsx";
 import { Chat } from "./secretary/Chat.tsx";
 import { tasksToReview } from "./secretary/model.ts";
 import { startChat, useChat } from "./secretary/store.ts";
+import { sendsToReview } from "./slack/model.ts";
 import { Settings } from "./settings.tsx";
 import { SidePanel } from "./side/SidePanel.tsx";
 import { StateMark } from "./state.tsx";
@@ -107,7 +108,7 @@ export function App() {
   useEffect(
     () =>
       startInbox(({ open: { kind, params }, turn }) => {
-        if (kind !== "task") open(kind, params);
+        if (kind !== "task" && kind !== "send") open(kind, params);
         // The conversation, which is always there, shows what has ended.
         else if (turn === "answer") change(showFeedback);
       }),
@@ -119,7 +120,8 @@ export function App() {
 
   const questions = questionsOf(inbox.items);
   const reviews = tasksToReview(chat.tasks);
-  const waiting = questions.length + reviews.length;
+  const sends = sendsToReview(chat.sends);
+  const waiting = questions.length + reviews.length + sends.length;
   const changeSide = ({ size = layout.side.size, ...next }: Partial<Side>) => {
     const most = Math.round(window.innerWidth * 0.5);
     change(({ side, ...layout }) => ({
@@ -210,6 +212,7 @@ export function App() {
               questions={questions}
               tasks={chat.tasks}
               reviews={reviews}
+              sends={sends}
               artifacts={work.documents}
               brain={work.brain}
               onChange={changeSide}

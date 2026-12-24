@@ -1,0 +1,62 @@
+import { useState } from "react";
+import { ChannelIcon } from "../icons.tsx";
+import { decideSend } from "../secretary/store.ts";
+import type { Send } from "../slack/model.ts";
+
+const TITLES = { feedback: "보낼 글", failed: "보내지 못한 글", unknown: "보냈는지 모르는 글" };
+
+interface SendReviewProps {
+  send: Send;
+  onOpen(kind: string, params: object): void;
+}
+
+/** A message to an agent outside that waits for the user, or that did not go out. */
+export function SendReview({ send, onOpen }: SendReviewProps) {
+  const [text, setText] = useState(send.text);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const waits = send.state === "feedback";
+
+  const decide = async (decision: "send" | "drop") => {
+    setSending(true);
+    setError("");
+    try {
+      await decideSend(send.id, decision, text);
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <article>
+      <h3>{send.agent_name}에게 {TITLES[send.state as keyof typeof TITLES]}</h3>
+      <p className="feedback-meta">Slack #{send.channel_name}에 내 이름으로 올라가고, 채널에 있는 모두가 봅니다</p>
+      {send.reason && <p className={waits ? "" : "feedback-error"}>{send.reason}</p>}
+      {send.state === "unknown" && <p>이미 올라갔을 수 있습니다. 채널을 보고 없을 때만 다시 보내세요.</p>}
+      <textarea
+        aria-label={`${send.agent_name}에게 보낼 글`}
+        rows={Math.min(10, Math.max(3, text.split("\n").length + 1))}
+        value={text}
+        disabled={sending}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <div className="feedback-row">
+        <button className="primary" disabled={sending || text.trim() === ""} onClick={() => decide("send")}>
+          {sending ? "처리하는 중…" : waits ? "승인하고 보내기" : "다시 보내기"}
+        </button>
+        <button disabled={sending} onClick={() => decide("drop")}>
+          {waits ? "보내지 않기" : "닫기"}
+        </button>
+        <button onClick={() => onOpen("slack", { channel: send.channel, manage: false })}>
+          <ChannelIcon /> 채널 보기
+        </button>
+      </div>
+      {error && (
+        <p className="feedback-error" role="alert">
+          {error}
+        </p>
+      )}
+    </article>
+  );
+}
