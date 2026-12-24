@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::call::{shortened, Caller, Request};
-use crate::evoroute::Mode;
+use crate::evoroute::{Agent, Mode};
 use crate::workflows::{Choice, Level, Levels, Node, Worker, Workflow};
 
 const TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -367,7 +367,7 @@ impl Plan {
                     worker: if levels.get(node.level).is_some() {
                         Worker::Level { level: node.level }
                     } else {
-                        Worker::Choice(lead.clone())
+                        Worker::Choice(worker(lead, node.mode))
                     },
                     after,
                     check: if node.mode == Mode::Change {
@@ -425,6 +425,14 @@ impl Report {
     }
 }
 
+/// Codex cannot be kept from changing files in Evoroute's runs, so reading goes to Claude Code.
+fn worker(lead: &Choice, mode: Mode) -> Choice {
+    if lead.agent == Agent::Codex && mode == Mode::Ask {
+        return Choice::default_of(Agent::Claude);
+    }
+    lead.clone()
+}
+
 /// An object that has exactly these fields.
 fn object(properties: Value) -> Value {
     let required: Vec<&String> = properties
@@ -451,8 +459,8 @@ fn plan_schema() -> Value {
             "id": text,
             "name": text,
             "prompt": text,
-            "mode": { "enum": ["ask", "change"] },
-            "level": { "enum": ["high", "med", "easy"] },
+            "mode": { "type": "string", "enum": ["ask", "change"] },
+            "level": { "type": "string", "enum": ["high", "med", "easy"] },
             "after": list(text.clone()),
             "check": text,
             "keep_files": { "type": "boolean" },
@@ -463,7 +471,7 @@ fn plan_schema() -> Value {
 fn report_schema(has_comments: bool) -> Value {
     let text = json!({ "type": "string" });
     let mut fields = json!({
-        "status": { "enum": ["done", "failed", "needs_feedback"] },
+        "status": { "type": "string", "enum": ["done", "failed", "needs_feedback"] },
         "conclusion": text,
         "artifact": object(json!({ "title": text, "body": text })),
         "verification": list(object(json!({ "what": text, "criterion": text, "result": text }))),
@@ -488,7 +496,6 @@ fn report_schema(has_comments: bool) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::evoroute::Agent;
 
     fn node(id: &str, mode: Mode, after: &[&str]) -> PlannedNode {
         PlannedNode {
@@ -546,6 +553,11 @@ mod tests {
         assert_eq!(flow.nodes[0].check, "");
         assert_eq!(flow.nodes[1].check, "npm test");
         assert_eq!(flow.nodes[1].worker, Worker::Choice(lead.clone()));
+        let codex = Choice::default_of(Agent::Codex);
+        let flow = plan.workflow("t1", "이름", &Levels::default(), &codex);
+        assert_eq!(flow.nodes[1].worker, Worker::Choice(codex));
+        let claude = Choice::default_of(Agent::Claude);
+        assert_eq!(flow.nodes[0].worker, Worker::Choice(claude));
         let levels = Levels {
             med: Some(lead.clone()),
             ..Levels::default()

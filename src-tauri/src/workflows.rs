@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::WebviewWindow;
 
+use crate::call;
 use crate::chain::{at_first, origin};
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
 use crate::space::Space;
@@ -116,19 +117,32 @@ pub struct Levels {
 pub struct Assistants {
     pub secretary: Choice,
     pub lead: Choice,
+    /// Whether another agent stands in for them when they run low. See `balance`.
+    #[serde(default = "on")]
+    pub balance: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+impl Choice {
+    /// The agent with the model it uses by itself.
+    pub fn default_of(agent: Agent) -> Self {
+        Self {
+            agent,
+            model: String::new(),
+            effort: String::new(),
+        }
+    }
 }
 
 impl Default for Assistants {
-    /// Claude Code with the model it uses by itself.
     fn default() -> Self {
-        let choice = Choice {
-            agent: Agent::Claude,
-            model: String::new(),
-            effort: String::new(),
-        };
         Self {
-            secretary: choice.clone(),
-            lead: choice,
+            secretary: Choice::default_of(Agent::Claude),
+            lead: Choice::default_of(Agent::Claude),
+            balance: true,
         }
     }
 }
@@ -435,9 +449,10 @@ impl Workflows {
     }
 
     pub fn save_assistants(&self, assistants: &Assistants) -> Result<(), String> {
-        let claude = |choice: &Choice| choice.agent == Agent::Claude;
-        if !claude(&assistants.secretary) || !claude(&assistants.lead) {
-            return Err("비서와 리드는 아직 Claude Code만 맡을 수 있습니다.".into());
+        for choice in [&assistants.secretary, &assistants.lead] {
+            if !call::AGENTS.contains(&choice.agent) {
+                return Err("비서와 리드는 Claude Code나 Codex만 맡을 수 있습니다.".into());
+            }
         }
         self.write_json(ASSISTANTS_FILE, assistants)
     }

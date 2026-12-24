@@ -18,10 +18,15 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::desk::{From as Speaker, Pass, Records, Task, Turn, TurnState};
+use crate::memory::{Digest, Side, Topic};
 use crate::space::SpaceDirs;
 
 /// Each entry takes the database one version up. Entries are only added, at the end.
-const MIGRATIONS: &[&str] = &[include_str!("records.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("records.sql"),
+    include_str!("records-2.sql"),
+    include_str!("records-3.sql"),
+];
 const MAX_EVENTS: usize = 500;
 /// The fields of a `Pass` that are written once. The others can change, and each change is an event.
 const OUTCOMES: &[&str] = &[
@@ -145,17 +150,105 @@ impl Records for Store {
 
     fn say(&self, request: &str, turn_: Turn) -> Result<(Turn, bool), String> {
         self.write(|db| {
-            let known = db
-                .query_row(&format!("{TURNS} WHERE request = ?1"), [request], turn)
-                .optional()?;
-            if let Some(known) = known {
-                if known.text != turn_.text {
-                    return refuse("같은 요청 ID로 다른 말이 왔습니다.");
-                }
+            if let Some(known) = known(db, request, &turn_)? {
                 return Ok((known, false));
             }
             add_turn(db, &turn_, Some(request), None)?;
             Ok((turn_, true))
+        })
+    }
+
+    fn begin_side(&self, side: &Side, request: &str, turn_: Turn) -> Result<(Turn, bool), String> {
+        if turn_.side.as_ref() != Some(&side.id) {
+            return Err("사이드 대화와 첫 말이 서로 맞지 않습니다.".into());
+        }
+        self.write(|db| {
+            if let Some(known) = known(db, request, &turn_)? {
+                return Ok((known, false));
+            }
+            db.execute(
+                "INSERT INTO sides (id, title, after, at, closed) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![side.id, side.title, side.after, side.at as i64, side.closed],
+            )?;
+            add_turn(db, &turn_, Some(request), None)?;
+            let body = json!({"side": side.id, "title": side.title, "after": side.after});
+            event(db, "side.begun", Some(&turn_.id), None, &body)?;
+            Ok((turn_, true))
+        })
+    }
+
+    fn close_side(&self, id: &str, closed: bool) -> Result<(), String> {
+        self.write(|db| {
+            let changed = db.execute(
+                "UPDATE sides SET closed = ?2 WHERE id = ?1 AND closed != ?2",
+                params![id, closed],
+            )?;
+            if changed == 0 {
+                return Ok(());
+            }
+            let kind = if closed { "side.closed" } else { "side.opened" };
+            event(db, kind, None, None, &json!({"side": id}))
+        })
+    }
+
+    fn sides(&self) -> Result<Vec<Side>, String> {
+        self.read(|db| {
+            let sql = "SELECT id, title, after, at, closed FROM sides ORDER BY seq";
+            all(db, sql, [], |row| {
+                Ok(Side {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    after: row.get(2)?,
+                    at: row.get::<_, i64>(3)? as u64,
+                    closed: row.get(4)?,
+                })
+            })
+        })
+    }
+
+    fn begin_topic(&self, topic: &Topic) -> Result<(), String> {
+        self.write(|db| {
+            db.execute(
+                "INSERT INTO topics (after, at) VALUES (?1, ?2)",
+                params![topic.after, topic.at as i64],
+            )?;
+            event(db, "topic.begun", Some(&topic.after), None, &json!({}))
+        })
+    }
+
+    fn topics(&self) -> Result<Vec<Topic>, String> {
+        self.read(|db| {
+            all(db, "SELECT after, at FROM topics ORDER BY seq", [], |row| {
+                Ok(Topic {
+                    after: row.get(0)?,
+                    at: row.get::<_, i64>(1)? as u64,
+                })
+            })
+        })
+    }
+
+    fn add_digest(&self, digest: &Digest) -> Result<(), String> {
+        self.write(|db| {
+            db.execute(
+                "INSERT INTO digests (id, side, through, body) VALUES (?1, ?2, ?3, ?4)",
+                params![digest.id, digest.side, digest.through, to_json(digest)],
+            )?;
+            let body = json!({
+                "digest": digest.id,
+                "side": digest.side,
+                "notes": digest.notes.len(),
+                "closed": digest.closed.len(),
+                "model": digest.model,
+            });
+            event(db, "memory.saved", Some(&digest.through), None, &body)
+        })
+    }
+
+    fn digests(&self) -> Result<Vec<Digest>, String> {
+        self.read(|db| {
+            all(db, "SELECT body FROM digests ORDER BY seq", [], |row| {
+                from_json(row, 0)
+            })
         })
     }
 
@@ -291,7 +384,19 @@ fn connect(folder: &Path) -> Result<Connection, Failure> {
     Ok(db)
 }
 
-const TURNS: &str = "SELECT id, speaker, text, at, state, error, task FROM turns";
+const TURNS: &str =
+    "SELECT id, speaker, text, at, state, error, task, side, adopted, model FROM turns";
+
+/// What came with this request before, if anything did.
+fn known(db: &Transaction, request: &str, new: &Turn) -> Result<Option<Turn>, Failure> {
+    let known = db
+        .query_row(&format!("{TURNS} WHERE request = ?1"), [request], turn)
+        .optional()?;
+    match known {
+        Some(known) if known.text != new.text => refuse("같은 요청 ID로 다른 말이 왔습니다."),
+        known => Ok(known),
+    }
+}
 
 fn turn(row: &Row) -> rusqlite::Result<Turn> {
     Ok(Turn {
@@ -302,6 +407,12 @@ fn turn(row: &Row) -> rusqlite::Result<Turn> {
         state: from_word(row, 4)?,
         error: row.get(5)?,
         task: row.get(6)?,
+        side: row.get(7)?,
+        adopted: row.get(8)?,
+        by: match row.get_ref(9)?.data_type() {
+            Type::Null => None,
+            _ => Some(from_json(row, 9)?),
+        },
     })
 }
 
@@ -312,8 +423,8 @@ fn add_turn(
     answers: Option<&str>,
 ) -> Result<(), Failure> {
     db.execute(
-        "INSERT INTO turns (id, request, speaker, text, at, answers, task, state, error)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO turns (id, request, speaker, text, at, answers, task, state, error, side, adopted, model)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             turn.id,
             request,
@@ -323,14 +434,18 @@ fn add_turn(
             answers,
             turn.task,
             word(&turn.state),
-            turn.error
+            turn.error,
+            turn.side,
+            turn.adopted,
+            turn.by.as_ref().map(to_json)
         ],
     )?;
     let kind = match turn.from {
         Speaker::User => "turn.said",
         Speaker::Secretary => "turn.answered",
     };
-    let body = json!({"answers": answers});
+    let body =
+        json!({"answers": answers, "side": turn.side, "adopted": turn.adopted, "model": turn.by});
     event(db, kind, Some(&turn.id), turn.task.as_deref(), &body)
 }
 
