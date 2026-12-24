@@ -5,4 +5,5 @@ pub mod agent;
 pub mod ports;
 pub mod talk;
 pub mod task;
+pub mod way;
 pub mod workflow;

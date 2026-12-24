@@ -137,6 +137,10 @@ pub struct Levels {
     pub high: Option<Choice>,
     pub med: Option<Choice>,
     pub easy: Option<Choice>,
+    /// How to go about changing code, in the user's words. `None` for the app's own way, empty for
+    /// none. See `way`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<String>,
 }
 
 impl Levels {
