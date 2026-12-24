@@ -49,6 +49,47 @@
   margin: 6px 0;
 }
 
+.slack-connect summary {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.slack-connect > button {
+  align-self: flex-start;
+}
+
+.slack-connect input[type="checkbox"] {
+  margin: 0 6px 0 0;
+}
+
+.slack-hint {
+  color: var(--muted);
+}
+
+.slack-manifest pre {
+  max-height: 200px;
+  margin: 6px 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+  font-size: 11px;
+}
+
+.slack-token-field {
+  display: block;
+  margin-top: 8px;
+}
+
+.slack-token-field input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  margin-top: 2px;
+}
+
 .slack-token {
   display: flex;
   gap: 6px;

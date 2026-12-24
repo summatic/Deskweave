@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { definePane, type PaneProps } from "../pane.ts";
 import { AgentChooser } from "../slack/AgentChooser.tsx";
 import { AgentComposer } from "../slack/AgentComposer.tsx";
+import { Connect } from "../slack/Connect.tsx";
 import { type Feed, type Message, withNewest, withOlder } from "../slack/feed.ts";
-import manifest from "../slack/manifest.json";
 import { type Channel, lastWritten, type Settings } from "../slack/model.ts";
 import { markRead } from "../slack/seen.ts";
 import { type Piece, parseSlackText } from "../slack/text.ts";
@@ -18,7 +18,6 @@ interface Params {
 }
 
 const REFRESH_MS = 10_000;
-const NEW_APP_URL = `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(manifest))}`;
 
 const openLink = (url: string) => invoke<void>("open_link", { url });
 
@@ -40,6 +39,19 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
     },
     [notify],
   );
+
+  async function connect(reader: string, sender: string) {
+    let connected: Settings | undefined;
+    try {
+      connected = await invoke<Settings>("slack_connect", { token: reader });
+      if (sender) connected = await invoke<Settings>("slack_connect_sender", { token: sender });
+      notify("");
+    } catch (error) {
+      const half = "읽기만 연결했습니다. 채널을 고른 뒤 보내기 연결에서 다시 해 주세요. ";
+      notify(connected ? half + String(error) : String(error));
+    }
+    if (connected) setSettings(connected);
+  }
 
   usePolling(
     visible,
@@ -65,7 +77,7 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
 
   if (!settings) return <div className="slack" />;
   if (settings.team === null) {
-    return <Connect open={open} connect={(token) => change("slack_connect", { token })} />;
+    return <Connect open={open} connect={connect} />;
   }
   if (!settings.enabled) {
     return (
@@ -110,46 +122,6 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
         <AgentComposer key={`to:${channel.id}`} settings={settings} channel={channel} agents={agents} onConnect={() => setChoosing(true)} />
       )}
     </div>
-  );
-}
-
-function Connect({ open, connect }: { open(url: string): void; connect(token: string): Promise<void> }) {
-  const [token, setToken] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    await connect(token);
-    setBusy(false);
-  }
-
-  return (
-    <form className="slack slack-connect" onSubmit={submit}>
-      <h2>Slack 연결</h2>
-      <p>먼저 고른 채널을 읽기만 합니다. 보내기는 연결한 뒤에 따로 켭니다. 토큰은 이 창의 키체인 항목에만 저장됩니다.</p>
-      <ol>
-        <li>
-          <button type="button" onClick={() => open(NEW_APP_URL)}>
-            Slack 앱 만들기
-          </button>
-          를 눌러 워크스페이스를 고르고 Create를 누릅니다.
-        </li>
-        <li>Install App에서 워크스페이스에 설치합니다. 회사 워크스페이스는 관리자 승인이 필요할 수 있습니다.</li>
-        <li>OAuth & Permissions의 Bot User OAuth Token을 붙여 넣습니다.</li>
-      </ol>
-      <div className="slack-token">
-        <input
-          type="password"
-          aria-label="Bot User OAuth Token"
-          placeholder="xoxb-…"
-          autoComplete="off"
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
-        />
-        <button disabled={busy || token.trim() === ""}>{busy ? "확인 중…" : "연결"}</button>
-      </div>
-    </form>
   );
 }
 

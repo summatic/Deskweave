@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { CopyManifest } from "./CopyManifest.tsx";
+import { APPS_URL } from "./manifest.ts";
 import type { Channel, ChannelAgent, Poster, Settings } from "./model.ts";
 
 interface AgentChooserProps {
@@ -84,16 +86,17 @@ function SenderSettings({ sender, change, open }: { sender: string | null } & Pi
       <p>봇에게 보내는 글은 내 Slack 이름으로 올라가고, 옆에 Deskweave 앱으로 보냈다는 표시가 붙습니다.</p>
       <ol>
         <li>
-          <button type="button" onClick={() => open("https://api.slack.com/apps")}>
+          <button type="button" onClick={() => open(APPS_URL)}>
             Slack 앱 목록
           </button>
           에서 읽기에 쓴 앱을 고릅니다.
         </li>
         <li>
-          OAuth & Permissions의 <strong>User Token Scopes</strong>에 <code>chat:write</code>만 추가하고 다시 설치합니다. 회사
-          워크스페이스는 관리자 승인이 필요할 수 있습니다.
+          처음에 보내기까지 준비했다면 이 단계는 건너뜁니다. 아니면 <strong>App Manifest</strong>의 내용을 아래 것으로 바꿔
+          저장하고, <strong>Install App</strong>에서 다시 설치합니다. 늘어나는 권한은 <code>chat:write</code> 하나입니다.
+          <CopyManifest sending />
         </li>
-        <li>User OAuth Token을 붙여 넣습니다.</li>
+        <li>OAuth & Permissions의 User OAuth Token을 붙여 넣습니다.</li>
       </ol>
       <form className="slack-token" onSubmit={submit}>
         <input
