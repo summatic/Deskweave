@@ -1,5 +1,6 @@
 /** Workflows as src-tauri/src/workflows.rs keeps them, and what the screens work out from them. */
 
+import type { Bot } from "../bots/model.ts";
 import { type State, STATES } from "../states.ts";
 import type { Agent, Attempt, Mission, Mode } from "../panes/agents-model.ts";
 
@@ -13,7 +14,8 @@ export interface Choice {
   effort: string;
 }
 
-export type Worker = { by: "level"; level: Level } | ({ by: "choice" } & Choice);
+/** A bot without a model of its own gets the one of the level. */
+export type Worker = { by: "level"; level: Level } | { by: "bot"; bot: string; level: Level } | ({ by: "choice" } & Choice);
 
 export interface FlowNode {
   id: string;
@@ -26,6 +28,8 @@ export interface FlowNode {
   check: string;
   /** The nodes after this one wait until the user has approved its result. */
   review?: boolean;
+  /** Only in a run: the bot in charge as it was then. */
+  bot?: Bot;
   x: number;
   y: number;
 }
@@ -278,6 +282,24 @@ export function waitReason(step: RunStep, detail: RunDetail, node: FlowNode, nam
 
 export function describeChoice(choice: Choice, agentNames: Record<string, string>): string {
   return [agentNames[choice.agent], choice.model, choice.effort].filter(Boolean).join(" · ");
+}
+
+/** Who does a node's work, for its card. */
+export function describeWorker({ worker, bot }: FlowNode, levels: Levels, bots: Bot[], agentNames: Record<string, string>): string {
+  if (worker.by === "bot") {
+    const own = bots.find(({ id }) => id === worker.bot);
+    if (!own) return "삭제된 봇";
+    const choice = own.choice ?? levels[worker.level];
+    return [own.name, choice && describeChoice(choice, agentNames)].filter(Boolean).join(" · ");
+  }
+  const choice = worker.by === "level" ? levels[worker.level] : worker;
+  const level = worker.by === "level" && `난이도 ${LEVEL_NAMES[worker.level]}`;
+  return [bot?.name, level, choice && describeChoice(choice, agentNames)].filter(Boolean).join(" · ");
+}
+
+/** Whether a person approves a node's result first: the node's own setting, or its bot's. */
+export function needsReview({ worker, review }: FlowNode, bots: Bot[]): boolean {
+  return Boolean(review || (worker.by === "bot" && bots.find(({ id }) => id === worker.bot)?.review));
 }
 
 type Draft = Omit<FlowNode, "id" | "after" | "check" | "worker"> & { level: Level; after: number[]; check?: string };

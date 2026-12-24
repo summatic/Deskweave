@@ -24,6 +24,8 @@ interface GraphProps<N extends Drawn> {
   selected: string;
   /** Who does the node's work, as shown on it. */
   who(node: N): string;
+  /** Whether the person approves the result first. Without it, what the node itself says. */
+  reviewed?(node: N): boolean;
   /** Set for a run. */
   phase?(node: N): State;
   onSelect(id: string): void;
@@ -73,11 +75,11 @@ function Refit() {
 }
 
 /** The workflow drawn as connected cards. The library keeps sizes and selection, the caller the rest. */
-export function Graph<N extends Drawn>({ nodes, selected, who, phase, onSelect, edit }: GraphProps<N>) {
+export function Graph<N extends Drawn>({ nodes, selected, who, reviewed = (node) => node.review ?? false, phase, onSelect, edit }: GraphProps<N>) {
   const [cards, setCards] = useState<Card[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   // What the cards show, so that a poll without news does not redraw them.
-  const shown = JSON.stringify(nodes.map((node) => [node, who(node), phase?.(node)]));
+  const shown = JSON.stringify(nodes.map((node) => [node, who(node), reviewed(node), phase?.(node)]));
 
   useEffect(() => {
     setCards((old) => {
@@ -89,7 +91,7 @@ export function Graph<N extends Drawn>({ nodes, selected, who, phase, onSelect, 
         position: { x: node.x, y: node.y },
         selected: node.id === selected,
         ariaLabel: node.name,
-        data: { name: node.name, who: who(node), review: node.review ?? false, phase: phase?.(node) },
+        data: { name: node.name, who: who(node), review: reviewed(node), phase: phase?.(node) },
       }));
     });
     setEdges((old) => {
