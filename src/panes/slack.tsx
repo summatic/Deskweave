@@ -1,24 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { definePane, type PaneProps } from "../pane.ts";
+import { AgentChooser } from "../slack/AgentChooser.tsx";
+import { AgentComposer } from "../slack/AgentComposer.tsx";
 import { type Feed, type Message, withNewest, withOlder } from "../slack/feed.ts";
 import manifest from "../slack/manifest.json";
+import { type Channel, lastWritten, type Settings } from "../slack/model.ts";
+import { markRead } from "../slack/seen.ts";
 import { type Piece, parseSlackText } from "../slack/text.ts";
+import { usePolling } from "../polling.ts";
 import "../slack/slack.css";
-
-interface Channel {
-  id: string;
-  name: string;
-}
-
-interface Settings {
-  enabled: boolean;
-  team: string | null;
-  channels: Channel[];
-}
 
 interface Params {
   channel: string;
+  /** Whether the choice of channels and bots is open. */
+  manage: boolean;
 }
 
 const REFRESH_MS = 10_000;
@@ -28,7 +24,8 @@ const openLink = (url: string) => invoke<void>("open_link", { url });
 
 function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<Params>) {
   const [settings, setSettings] = useState<Settings>();
-  const [choosing, setChoosing] = useState(false);
+  const choosing = params.manage ?? false;
+  const setChoosing = (manage: boolean) => setParams({ manage });
   const channel = settings?.channels.find(({ id }) => id === params.channel) ?? settings?.channels[0];
 
   /** Runs a command that returns the changed settings. */
@@ -44,7 +41,24 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
     [notify],
   );
 
-  useEffect(() => void change("slack_settings"), [change]);
+  usePolling(
+    visible,
+    "",
+    async (isCurrent) => {
+      try {
+        const settings = await invoke<Settings>("slack_settings");
+        if (isCurrent()) setSettings(settings);
+      } catch (error) {
+        notify(String(error));
+      }
+    },
+    REFRESH_MS / 2,
+  );
+  const agents = settings?.agents.filter((agent) => agent.channel === channel?.id) ?? [];
+  useEffect(() => {
+    if (!settings || !visible || !document.hasFocus()) return;
+    for (const agent of agents) markRead(agent, lastWritten(settings, agent));
+  }, [settings, visible, channel?.id]);
   useEffect(() => setTitle(channel ? `Slack #${channel.name}` : "Slack"), [setTitle, channel?.name]);
 
   const open = (url: string) => void openLink(url).catch((error) => notify(String(error)));
@@ -70,7 +84,7 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
           </button>
         ))}
         <button aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-          채널 관리
+          채널과 봇 관리
         </button>
       </nav>
       {(choosing || !channel) && (
@@ -83,6 +97,7 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
               void change("slack_set_channels", { channels });
             }}
           />
+          {channel && <AgentChooser key={channel.id} settings={settings} channel={channel} change={change} open={open} />}
           <footer>
             <span>{settings.team}</span>
             <button onClick={() => change("slack_enable", { enabled: false })}>Slack 끄기</button>
@@ -91,6 +106,9 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
         </section>
       )}
       {channel && <ChannelFeed key={channel.id} channel={channel.id} visible={visible} open={open} />}
+      {channel && agents.length > 0 && (
+        <AgentComposer key={`to:${channel.id}`} settings={settings} channel={channel} agents={agents} onConnect={() => setChoosing(true)} />
+      )}
     </div>
   );
 }
@@ -109,7 +127,7 @@ function Connect({ open, connect }: { open(url: string): void; connect(token: st
   return (
     <form className="slack slack-connect" onSubmit={submit}>
       <h2>Slack 연결</h2>
-      <p>고른 채널을 읽기만 합니다. 토큰은 이 창의 키체인 항목에만 저장됩니다.</p>
+      <p>먼저 고른 채널을 읽기만 합니다. 보내기는 연결한 뒤에 따로 켭니다. 토큰은 이 창의 키체인 항목에만 저장됩니다.</p>
       <ol>
         <li>
           <button type="button" onClick={() => open(NEW_APP_URL)}>

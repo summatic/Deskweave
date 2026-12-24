@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::WebviewWindow;
 
+use crate::bots::Bot;
 use crate::call;
 use crate::chain::{at_first, origin};
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
@@ -46,6 +47,16 @@ pub struct Workflow {
     pub id: String,
     pub name: String,
     pub nodes: Vec<Node>,
+    /// Only in the graph of a run that workflows before this one led to: what they came to. The
+    /// nodes that follow no other node get it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub given: Vec<Given>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Given {
+    pub name: String,
+    pub result: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -66,6 +77,10 @@ pub struct Node {
     /// Whether the user has to approve the result before the nodes after it start.
     #[serde(default)]
     pub review: bool,
+    /// The bot in charge, as it was when the work was given to it. `worker` then says with which
+    /// model. A workflow of the user has the bot in `worker` instead, so that it follows changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<Box<Bot>>,
     pub x: f64,
     pub y: f64,
 }
@@ -74,7 +89,14 @@ pub struct Node {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "by", rename_all = "snake_case")]
 pub enum Worker {
-    Level { level: Level },
+    Level {
+        level: Level,
+    },
+    /// The level is for a bot without a model of its own.
+    Bot {
+        bot: String,
+        level: Level,
+    },
     Choice(Choice),
 }
 
@@ -180,7 +202,7 @@ impl Workflow {
         levels: &Levels,
         version: u64,
     ) -> Result<(String, Vec<&'static str>), String> {
-        self.compile_part(space, levels, version, None)
+        self.compile_part(space, levels, &self.registered_id(), version, None)
     }
 
     /// Without `rest`, the part up to the first results that the user has to approve.
@@ -188,6 +210,7 @@ impl Workflow {
         &self,
         space: Space,
         levels: &Levels,
+        id: &str,
         version: u64,
         rest: Option<&Rest>,
     ) -> Result<(String, Vec<&'static str>), String> {
@@ -228,11 +251,16 @@ impl Workflow {
                 Worker::Level { level } => levels
                     .get(*level)
                     .ok_or_else(|| problem("난이도별 모델을 먼저 정해 주세요."))?,
+                Worker::Bot { .. } => return Err(problem("맡은 봇을 찾지 못했습니다.")),
             };
             if choice.agent == Agent::Auto {
                 return Err(problem("에이전트를 골라 주세요."));
             }
-            let agent = agents_for(space, node.mode, choice.agent).map_err(|err| problem(&err))?[0];
+            let agent = match &node.bot {
+                Some(bot) => bot.can_use(space, node.mode, choice.agent),
+                None => agents_for(space, node.mode, choice.agent).map(|agents| agents[0]),
+            }
+            .map_err(|err| problem(&err))?;
             // A run shows who did the work, also after the levels have changed.
             if let Worker::Level { .. } = node.worker {
                 drawn.worker = Worker::Choice(choice.clone());
@@ -258,6 +286,20 @@ impl Workflow {
                 inputs[&name] = json!({ "type": "string", "default": text });
                 format!("{{{{inputs.{name}}}}}")
             };
+            if let Some(bot) = &node.bot {
+                let role = format!("당신은 ‘{}’입니다.\n{}", bot.name, bot.instructions);
+                prompt += &format!(
+                    "\n\n# 맡은 역할\n{}",
+                    give(format!("role_{}", node.id), &role)
+                );
+            }
+            if node.after.is_empty() {
+                for (at, given) in self.given.iter().enumerate() {
+                    let name = given.name.replace(['{', '}'], "");
+                    let result = give(format!("given_{at}"), &given.result);
+                    prompt += &format!("\n\n# 앞 워크플로우 ‘{name}’의 결과\n{result}");
+                }
+            }
             for id in &node.after {
                 let name = by_id[id.as_str()].name.replace(['{', '}'], "");
                 let result = match rest.and_then(|rest| rest.results.get(id)) {
@@ -296,7 +338,7 @@ impl Workflow {
             } else {
                 1
             };
-            steps.push(json!({
+            let mut step = json!({
                 "id": node.id,
                 "kind": if node.mode == Mode::Change { "change" } else { "research" },
                 "depends_on": node.after.iter().filter(|id| part.contains(*id)).collect::<Vec<_>>(),
@@ -312,11 +354,20 @@ impl Workflow {
                     "max_transient_reroutes": 0,
                 },
                 "verify": verify,
-            }));
+            });
+            if let Some(bot) = &node.bot {
+                if let Some(guard) = bot.guard() {
+                    step["guard"] = guard;
+                }
+                if let Some(minutes) = bot.max_minutes {
+                    step["timeout_minutes"] = json!(minutes);
+                }
+            }
+            steps.push(step);
         }
         let most = steps.len() * CHECKED_ATTEMPTS + ATTEMPTS_FOR_QUESTIONS;
         let definition = json!({
-            "id": rest.map_or_else(|| self.registered_id(), |rest| rest.id.clone()),
+            "id": id,
             "version": version,
             "description": self.name,
             "inputs": inputs,
@@ -422,7 +473,7 @@ impl Workflows {
         })
     }
 
-    fn levels(&self) -> Result<Levels, String> {
+    pub(crate) fn levels(&self) -> Result<Levels, String> {
         self.read_or_default(LEVELS_FILE)
     }
 
@@ -458,7 +509,7 @@ impl Workflows {
     }
 
     /// Writes a new file and renames it, so that a crash cannot leave half a workflow.
-    fn write(&self, name: &str, content: &[u8]) -> Result<PathBuf, String> {
+    pub(crate) fn write(&self, name: &str, content: &[u8]) -> Result<PathBuf, String> {
         let path = self.folder.join(name);
         let next = self.folder.join(format!("{name}.next"));
         fs::create_dir_all(path.parent().unwrap_or(&self.folder))
@@ -495,6 +546,11 @@ impl Workflows {
                     .into(),
             );
         }
+        if let Some(joined) = self.joined_with(id)? {
+            return Err(format!(
+                "연결 ‘{joined}’에서 쓰고 있습니다. 그 연결에서 먼저 빼 주세요."
+            ));
+        }
         fs::remove_file(self.folder.join(format!("{}.json", checked(id)?)))
             .map_err(|err| format!("삭제 실패: {err}"))
     }
@@ -515,6 +571,7 @@ impl Workflows {
         let _publishing = PUBLISHING.lock().unwrap_or_else(|err| err.into_inner());
         let space = self.engine.dirs().space;
         let levels = self.levels()?;
+        let workflow = &self.staffed(workflow)?;
         workflow.compile(space, &levels, 1)?;
         let id = workflow.registered_id();
         let latest = self.latest(&id)?;
@@ -541,13 +598,29 @@ impl Workflows {
     /// Registers what is left of a run. Only that run uses it.
     pub(crate) fn publish_rest(&self, graph: &Workflow, rest: &Rest) -> Result<Published, String> {
         let _publishing = PUBLISHING.lock().unwrap_or_else(|err| err.into_inner());
-        let version = self.latest(&rest.id)?.unwrap_or(0) + 1;
+        self.publish_once(graph, &rest.id, Some(rest))
+    }
+
+    /// Registers a graph under an id of its own, for a single run.
+    pub(crate) fn publish_for(&self, graph: &Workflow, id: &str) -> Result<Published, String> {
+        let _publishing = PUBLISHING.lock().unwrap_or_else(|err| err.into_inner());
+        self.publish_once(graph, id, None)
+    }
+
+    fn publish_once(
+        &self,
+        graph: &Workflow,
+        id: &str,
+        rest: Option<&Rest>,
+    ) -> Result<Published, String> {
+        let version = self.latest(id)?.unwrap_or(0) + 1;
         let space = self.engine.dirs().space;
         let (definition, agents) =
-            graph.compile_part(space, &self.levels()?, version, Some(rest))?;
-        self.register(&rest.id, version, &definition)?;
+            self.staffed(graph)?
+                .compile_part(space, &self.levels()?, id, version, rest)?;
+        self.register(id, version, &definition)?;
         Ok(Published {
-            id: rest.id.clone(),
+            id: id.to_string(),
             version,
             agents,
         })
@@ -603,11 +676,7 @@ impl Workflows {
         if !prompt.trim().is_empty() {
             inputs["prompt"] = json!(prompt);
         }
-        let title = match title_of(prompt) {
-            title if title.is_empty() => workflow.name.clone(),
-            title => format!("{} · {title}", workflow.name),
-        };
-        self.start(&published, inputs, &title)
+        self.start(&published, inputs, &titled(&workflow.name, prompt))
     }
 
     pub(crate) fn start(
@@ -648,7 +717,12 @@ impl Workflows {
     /// Newest first. A run that was carried on is one row.
     pub fn runs(&self, id: &str) -> Result<Value, String> {
         let path = format!("/api/missions?workflow=dw-{}&limit=30", checked(id)?);
-        Ok(self.as_runs(&self.engine.call("GET", &path, None)?))
+        let mut runs = self.engine.call("GET", &path, None)?;
+        if let Some(rows) = runs["missions"].as_array_mut() {
+            rows.extend(self.joined_missions(id)?);
+            rows.sort_by_key(|row| std::cmp::Reverse(row["created_at"].as_u64()));
+        }
+        Ok(self.as_runs(&runs))
     }
 
     /// All runs of the space, as `runs`.
@@ -682,6 +756,14 @@ impl Workflows {
         }
         let path = format!("/api/interactions/{}/decide", checked(question)?);
         self.engine.call("POST", &path, Some(answer))
+    }
+}
+
+/// What a run is called.
+pub(crate) fn titled(name: &str, prompt: &str) -> String {
+    match title_of(prompt) {
+        title if title.is_empty() => name.to_string(),
+        title => format!("{name} · {title}"),
     }
 }
 
@@ -762,6 +844,7 @@ mod tests {
             check: String::new(),
             tidy: false,
             review: false,
+            bot: None,
             x: 0.0,
             y: 0.0,
         }
@@ -772,6 +855,7 @@ mod tests {
             id: "w1".into(),
             name: "이름".into(),
             nodes,
+            given: Vec::new(),
         }
     }
 

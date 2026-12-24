@@ -16,9 +16,9 @@ export interface Snapshot {
   errors: string[];
 }
 
-/** The page lists the leads' tasks from the chat. The core reports them for notifications only. */
+/** The page lists the leads' tasks and the messages to agents outside from the chat. The core reports them for notifications only. */
 export const withoutTasks = ({ items, errors }: Snapshot): Snapshot => ({
-  items: items.filter(({ open }) => open.kind !== "task"),
+  items: items.filter(({ open }) => open.kind !== "task" && open.kind !== "send"),
   errors,
 });
 

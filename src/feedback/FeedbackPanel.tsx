@@ -3,6 +3,8 @@ import { ChangesIcon, DocumentIcon, WorkflowIcon } from "../icons.tsx";
 import { elapsed, type Item } from "../inbox/items.ts";
 import type { FeedbackAction, Task } from "../secretary/model.ts";
 import { giveFeedback } from "../secretary/store.ts";
+import type { Send } from "../slack/model.ts";
+import { SendReview } from "./SendReview.tsx";
 import "./feedback.css";
 
 /**
@@ -19,16 +21,21 @@ interface FeedbackListProps {
   questions: Item[];
   /** Results of leads that the user has to decide on. */
   tasks: Task[];
+  /** Messages to agents outside that the user has to approve, or that did not go out. */
+  sends: Send[];
   onOpen(kind: string, params: object): void;
 }
 
 /** Everything that stands still until the user decides. */
-export function FeedbackList({ questions, tasks, onOpen }: FeedbackListProps) {
+export function FeedbackList({ questions, tasks, sends, onOpen }: FeedbackListProps) {
   return (
     <div className="feedback">
-      {questions.length + tasks.length === 0 && (
+      {questions.length + tasks.length + sends.length === 0 && (
         <p className="empty">지금은 기다리는 일이 없습니다. 터미널에서 켠 에이전트도 답이 필요하면 여기에 나타납니다.</p>
       )}
+      {sends.map((send) => (
+        <SendReview key={send.id} send={send} onOpen={onOpen} />
+      ))}
       {tasks.map((task) => (
         <TaskReview key={task.id} task={task} onOpen={onOpen} />
       ))}

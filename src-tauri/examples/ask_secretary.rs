@@ -70,6 +70,9 @@ fn main() -> Result<(), String> {
                 main: None,
                 tasks: vec![],
                 projects: vec![project.clone()],
+                bots: vec![],
+                agents: vec![],
+                sends: vec![],
             };
             let answer = reply(&caller, &own, &assistants.secretary, &asked, &never)?;
             println!("\n[{:.1?}] {text}\n{answer:#?}", started.elapsed());
@@ -92,7 +95,7 @@ fn main() -> Result<(), String> {
             stopped: &never,
         };
         let started = Instant::now();
-        let plan = lead.plan()?;
+        let plan = lead.plan(own.space, &[])?;
         println!("\n[{:.1?}] plan\n{plan:#?}", started.elapsed());
         // As if the plan had run and its first node had failed.
         let outcomes = [Outcome {
@@ -172,6 +175,9 @@ fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), St
         main: None,
         tasks: vec![],
         projects: vec![],
+        bots: vec![],
+        agents: vec![],
+        sends: vec![],
     };
     let started = Instant::now();
     let answer = reply(caller, dirs, choice, &asked, &AtomicBool::new(false))?;

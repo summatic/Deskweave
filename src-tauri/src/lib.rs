@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod apply;
 pub mod attention;
 pub mod balance;
+pub mod bots;
 pub mod call;
 pub mod chain;
 pub mod changes;
@@ -11,6 +12,7 @@ pub mod evoroute;
 pub mod github;
 pub mod guard;
 pub mod herdr;
+pub mod joined;
 pub mod layout;
 pub mod lead;
 pub mod links;
@@ -372,7 +374,6 @@ pub fn run() {
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .manage(Views::default())
         .manage(Logins::default())
-        .manage(slack::Connections::default())
         .manage(attention::Attention::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
@@ -408,6 +409,9 @@ pub fn run() {
             schedules::schedules,
             schedules::save_schedule,
             schedules::delete_schedule,
+            bots::bots,
+            bots::bot_save,
+            bots::bot_delete,
             workflows::workflow_library,
             workflows::workflow_save,
             workflows::workflow_delete,
@@ -418,6 +422,14 @@ pub fn run() {
             chain::workflow_review,
             chain::workflow_resume,
             chain::workflow_pause,
+            joined::joined_library,
+            joined::joined_save,
+            joined::joined_delete,
+            joined::joined_start,
+            joined::joined_runs,
+            joined::joined_run,
+            joined::joined_hold,
+            joined::joined_retry,
             workflows::workflow_questions,
             workflows::workflow_answer,
             desk::chat_open,
@@ -456,6 +468,13 @@ pub fn run() {
             slack::slack_enable,
             slack::slack_invited_channels,
             slack::slack_set_channels,
+            slack::slack_posters,
+            slack::slack_set_agent,
+            slack::slack_remove_agent,
+            slack::slack_connect_sender,
+            slack::slack_disconnect_sender,
+            slack::slack_send,
+            slack::slack_decide,
             slack::slack_messages,
             slack::slack_replies
         ])
@@ -473,6 +492,8 @@ pub fn run() {
         .setup(|app| {
             // Before the windows, whose pages ask for the conversation at once.
             app.manage(Desks::open(app.handle())?);
+            let links = slack::Links::open(app.handle(), &app.state::<Desks>())?;
+            app.manage(links);
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
                 let window = WebviewWindowBuilder::new(app, space.id(), WebviewUrl::default())
@@ -498,6 +519,7 @@ pub fn run() {
                     }
                 });
             }
+            joined::watch(app.path().home_dir()?);
             attention::start(app.handle())?;
             Ok(())
         })
