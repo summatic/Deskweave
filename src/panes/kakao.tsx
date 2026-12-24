@@ -7,7 +7,7 @@ import "../slack/slack.css";
 
 const REFRESH_MS = 5000;
 
-function KakaoPane({ space, visible, notify }: PaneProps) {
+function KakaoPane({ space, visible, open, notify }: PaneProps) {
   const here = space.id === "personal";
   const [view, setView] = useState<KakaoView>();
   const [choosing, setChoosing] = useState(false);
@@ -49,7 +49,7 @@ function KakaoPane({ space, visible, notify }: PaneProps) {
     return (
       <div className="slack slack-connect">
         <h2>카카오톡 연결</h2>
-        <p>Mac의 Android 가상 기기에 켜 둔 카카오톡 화면을 읽고, 승인한 글만 보냅니다. 준비 방법은 README에 있습니다.</p>
+        <p>앱 안의 Android 가상 기기에서 카카오톡 화면을 읽고, 승인한 글만 보냅니다. 켜 두면 앱과 함께 가상 기기도 켜지고 꺼지며, 메모리를 4~5GB 씁니다. 준비 방법은 README에 있습니다.</p>
         <ul>
           <li>고른 방의 글은 비서에게 카카오톡 이야기를 할 때 AI 회사(Claude나 Codex)로 전달됩니다. 다른 사람이 쓴 글도 포함됩니다.</li>
           <li>카카오가 제공하는 방식이 아니라서 계정 이용이 제한될 수 있습니다.</li>
@@ -64,7 +64,13 @@ function KakaoPane({ space, visible, notify }: PaneProps) {
   return (
     <div className="slack">
       <nav>
-        <button disabled={busy} onClick={() => run("kakao_open")}>
+        <button
+          disabled={busy}
+          onClick={() => {
+            open("device");
+            void run("kakao_open");
+          }}
+        >
           가상 기기에서 열기
         </button>
         <button aria-expanded={choosingNow} onClick={() => setChoosing(!choosing)}>
