@@ -14,8 +14,9 @@ use deskweave_lib::attention::Turn as Whose;
 use deskweave_lib::desk::{Action, Desk, From, Records, TaskState, TurnState};
 use deskweave_lib::evoroute::Evoroute;
 use deskweave_lib::lead::Status;
-use deskweave_lib::records::{Span, Store};
+use deskweave_lib::records::{SendState, Span, Step, Store};
 use deskweave_lib::review::NewNote;
+use deskweave_lib::slack::{ChannelAgent, Settings};
 use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use deskweave_lib::workflows::Workflows;
 
@@ -51,6 +52,10 @@ if (role.includes("비서입니다")) {
   const said = prompt.split("\n").filter((line) => line.startsWith('{"from"')).map((line) => JSON.parse(line));
   const last = said.at(-1).text;
   if (last === "로그인" && !fs.existsSync(process.env.DESKWEAVE_ARTIFACTS + "/../signed-in")) out({ is_error: true, result: "Not logged in" });
+  if (last.startsWith("전해")) {
+    const [agent] = JSON.parse(prompt.split("# 채널 에이전트\n")[1].split("\n")[0]);
+    answer({ reply: "썼습니다.", task: null, messages: [{ to: agent.to, text: agent.name + "에게 할 말" }] });
+  }
   if (!last.startsWith("맡겨")) answer({ reply: said.length + "번째 말: " + last, task: null });
   const [project] = JSON.parse(prompt.split("\n")[1]);
   answer({ reply: "맡겼습니다.", task: { title: "a.txt 고치기", brief: "배경", constraints: ["조심"], exclusions: ["삭제"], folder: project } });
@@ -194,6 +199,32 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert_eq!(turns[3].text, "3번째 말: 또?");
     assert!(records.tasks().unwrap().is_empty());
     until(|| desk.chat().unwrap().secretary.ready.then_some(()));
+
+    // A message to an agent outside is kept for the user, together with the answer.
+    let mut slack = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    slack.set_agent(ChannelAgent {
+        id: "U1".into(),
+        name: "Pickle".into(),
+        channel: "C1".into(),
+        automatic: false,
+    });
+    slack.save(&dirs.settings).unwrap();
+    desk.say("r2b", "전해 줘").unwrap();
+    let answer = settled().last().unwrap().id.clone();
+    let send = desk.chat().unwrap().sends.pop().unwrap();
+    assert_eq!(send.turn, Some(answer));
+    assert_eq!((send.channel.as_str(), send.agent.as_str()), ("C1", "U1"));
+    assert_eq!(send.text, "Pickle에게 할 말");
+    assert_eq!(send.state, SendState::New);
+    let wait = Step::to(SendState::Feedback);
+    records.step_send(&send.id, &[send.state], &wait).unwrap();
+    desk.announce();
+    let news = desk.news().unwrap().items;
+    assert_eq!(news[0].open.kind, "send");
+    assert_eq!(news[0].turn, Whose::Answer);
 
     // A failed call keeps the words, and the next try answers them.
     let failed = desk.say("r3", "로그인").unwrap();
@@ -383,7 +414,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     records.say("r0", turn.clone()).unwrap();
     (turn.id, turn.from, turn.state) = ("c00".into(), From::Secretary, TurnState::Done);
     turn.task = Some("t0".into());
-    records.reply("c0", &turn, Some(&task)).unwrap();
+    records.reply("c0", &turn, Some(&task), &[]).unwrap();
     desk.cancel(&id).unwrap();
     ended(&desk, &id);
     let again = open();

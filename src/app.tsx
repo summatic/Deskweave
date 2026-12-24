@@ -93,7 +93,7 @@ export function App() {
   useEffect(
     () =>
       startInbox(({ open: { kind, params }, turn }) => {
-        if (kind !== "task") open(kind, params);
+        if (kind !== "task" && kind !== "send") open(kind, params);
         // The conversation, which is always there, shows what has ended.
         else if (turn === "answer") showFeedback();
       }),

@@ -254,6 +254,9 @@ export function WorkbenchView({ zone, onChange, onOpened, onEmpty, ...services }
   useEffect(() => {
     if (!api || zone.queue.length === 0) return;
     zone.queue.forEach((pane) => openPane(api, pane));
+    // Dockview reports the change a moment later. A hidden zone with neither panes nor a queue is
+    // taken off the screen, so until then it would lose what was just opened.
+    onChange(api.toJSON());
     onOpened(zone.queue);
   }, [api, zone.queue]);
 

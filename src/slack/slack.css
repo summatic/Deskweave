@@ -151,3 +151,88 @@
   padding: 6px 0 6px 10px;
   border-left: 2px solid var(--line);
 }
+
+.slack-manage h3 {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.slack-bot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.slack-bot > :first-child {
+  min-width: 96px;
+}
+
+.slack-bot > button {
+  margin-left: auto;
+}
+
+.slack-manage ol {
+  padding-left: 20px;
+}
+
+.slack-send {
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.slack-send form {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.slack-send select {
+  max-width: 120px;
+}
+
+.slack-send textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+}
+
+.slack-send .slack-error {
+  padding: 0;
+}
+
+.slack-send summary {
+  padding-bottom: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.slack-send ul {
+  max-height: 160px;
+  margin: 0 0 6px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.slack-send li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.slack-send li > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slack-send li small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
