@@ -11,8 +11,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use deskweave_lib::attention::Turn as Whose;
+use deskweave_lib::bots::{Bot, Limits};
+use deskweave_lib::chain::Verdict;
 use deskweave_lib::desk::{Action, Desk, From, Records, TaskState, TurnState};
-use deskweave_lib::evoroute::Evoroute;
+use deskweave_lib::evoroute::{Evoroute, Mode};
 use deskweave_lib::lead::Status;
 use deskweave_lib::records::{SendState, Span, Step, Store};
 use deskweave_lib::review::NewNote;
@@ -44,6 +46,7 @@ if (!args.includes("--json-schema")) {
     try { text += "ran: " + execSync(line.slice(2), { encoding: "utf8", stdio: "pipe" }); }
     catch (error) { out({ is_error: true, result: String(error.stderr) }); }
   }
+  if (prompt.includes("# 맡은 역할")) text += args.join(" ") + "\nrole: " + prompt.split("# 맡은 역할\n")[1].split("\n\n# ")[0];
   out({ result: text + "\nasked: " + prompt.split("# 전체 요청")[1].split("# 사용자에게")[0] });
 }
 const answer = (structured_output) => out({ result: "", structured_output });
@@ -63,6 +66,8 @@ if (role.includes("비서입니다")) {
 const again = prompt.includes("# 앞선 1회차");
 const node = (id, mode, prompt, after = []) => ({ id, name: "노드 " + id, prompt, mode, level: "med", after, check: "" });
 if (role.includes("계획을 만듭니다")) {
+  const [bot] = JSON.parse(prompt.split("# 봇\n")[1].split("\n")[0]);
+  if (prompt.includes("봇에게")) answer({ nodes: [{ ...node("own", prompt.includes("# 돌려받은 답") ? "ask" : "change", "일"), bot: bot.id }] });
   if (prompt.includes("물어봐")) answer({ nodes: [node("ask", "ask", "ASK")] });
   if (prompt.includes("멈췄다가")) answer({ nodes: [node("first", "ask", "$ sleep 3"), node("then", "ask", "$ echo old", ["first"])] });
   if (prompt.includes("느리게")) answer({ nodes: [node("slow", "ask", "$ sleep 60")] });
@@ -370,6 +375,55 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert_eq!(ended(&desk, &id).state, TaskState::Feedback);
     desk.remark(&id, Action::Reject, "").unwrap();
     assert_eq!(ended(&desk, &id).state, TaskState::Failed);
+
+    // A bot gets its instructions and limits, and its result waits for the user if it has to. The
+    // stand-in first gives it a change, which this bot may not make.
+    let bot = Bot {
+        id: "bot1".into(),
+        name: "검토자".into(),
+        description: "검토".into(),
+        instructions: "꼼꼼히 읽는다".into(),
+        choice: None,
+        mode: Mode::Ask,
+        review: true,
+        limits: Limits {
+            commands: vec!["git commit".into()],
+            max_turns: Some(7),
+            ..Limits::default()
+        },
+        hooks: Vec::new(),
+        max_minutes: Some(5),
+        ignored: Vec::new(),
+    };
+    assert_eq!(flows.save_bot(&bot).unwrap(), None);
+    desk.say("r8", "맡겨: 봇에게").unwrap();
+    let id = settled().last().unwrap().task.clone().unwrap();
+    let task = ended(&desk, &id);
+    assert!(
+        task.state == TaskState::Feedback && task.result.is_none(),
+        "{task:#?}"
+    );
+    let run = last_task().passes[0].run.clone().unwrap();
+    let detail = flows.run_detail(&run).unwrap();
+    assert_eq!(detail["graph"]["nodes"][0]["bot"]["name"], "검토자");
+    let attempt = detail["mission"]["reviews"][0]["attempt"].as_str().unwrap();
+    flows.review(&run, attempt, Verdict::Approve, "").unwrap();
+    until(|| last_task().passes[0].report.clone());
+    let task = ended(&desk, &id);
+    let written = dirs.artifacts.join(task.result.unwrap().artifact.path);
+    let written = fs::read_to_string(written).unwrap();
+    for part in [
+        "--max-turns 7",
+        "Bash(git commit*)",
+        "role: 당신은 ‘검토자’입니다.",
+    ] {
+        assert!(written.contains(part), "{part}: {written}");
+    }
+    // Finished work does not keep a bot from being deleted, and still shows who did it.
+    flows.delete_bot("bot1").unwrap();
+    assert!(flows.bots().unwrap().bots.is_empty());
+    let detail = flows.run_detail(&run).unwrap();
+    assert_eq!(detail["graph"]["nodes"][0]["bot"]["name"], "검토자");
 
     // Edits during a pause lead to a new Evoroute run, and the task follows it.
     desk.say("r7", "맡겨: 멈췄다가").unwrap();

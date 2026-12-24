@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod apply;
 pub mod attention;
 pub mod balance;
+pub mod bots;
 pub mod call;
 pub mod chain;
 pub mod changes;
@@ -408,6 +409,9 @@ pub fn run() {
             schedules::schedules,
             schedules::save_schedule,
             schedules::delete_schedule,
+            bots::bots,
+            bots::bot_save,
+            bots::bot_delete,
             workflows::workflow_library,
             workflows::workflow_save,
             workflows::workflow_delete,

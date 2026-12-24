@@ -1096,6 +1096,7 @@ impl Desk {
             main,
             tasks: tasks.iter().map(Task::underway).collect(),
             projects: self.projects().list(),
+            bots: self.workflows()?.bots()?.bots,
             agents: secretary::reachable(agents),
             sends: secretary::written(&self.0.records.sends()?),
         };
@@ -1292,6 +1293,7 @@ impl Desk {
         let rounds = self.rounds(&task);
 
         if task.pass().plan.is_none() {
+            let bots = flows.bots()?.bots;
             let plan = self.as_lead(id, Stage::Planning, stopped, |choice| {
                 Lead {
                     caller: &self.caller(),
@@ -1301,7 +1303,7 @@ impl Desk {
                     folder: &folder,
                     stopped,
                 }
-                .plan()
+                .plan(self.0.space, &bots)
             })?;
             self.update(id, |task| {
                 task.pass_mut().plan = Some(plan);
@@ -1415,7 +1417,9 @@ impl Desk {
         let task = self.task(id)?;
         let plan = task.pass().plan.as_ref().ok_or("계획이 없습니다.")?;
         let flow_id = format!("{id}r{}", task.passes.len());
-        let mut flow = plan.workflow(&flow_id, &task.order.title, &flows.library()?.levels, lead);
+        let levels = flows.library()?.levels;
+        let bots = flows.bots()?.bots;
+        let mut flow = plan.workflow(&flow_id, &task.order.title, &levels, lead, &bots)?;
         let mut request = task.order.text();
         if request.len() > MOST_REQUEST_BYTES {
             for node in &mut flow.nodes {
@@ -1465,7 +1469,14 @@ impl Desk {
                 .unwrap_or_default()
                 .to_string();
             let status = status.as_str();
-            let ended = ["succeeded", "failed", "canceled", "aborted_limit"].contains(&status);
+            let ended = [
+                "succeeded",
+                "failed",
+                "canceled",
+                "aborted_limit",
+                "rejected",
+            ];
+            let ended = ended.contains(&status);
             let gave_up = cancelled.is_some_and(|at| at.elapsed() > CANCEL_TIMEOUT);
             if status == "canceled" || (cancelled.is_some() && (ended || gave_up)) {
                 self.update(id, |task| {
@@ -1482,7 +1493,7 @@ impl Desk {
                 return Ok(detail);
             }
             let state = match status {
-                "waiting_input" => Some(TaskState::Feedback),
+                "waiting_input" | "waiting_review" => Some(TaskState::Feedback),
                 "waiting_quota" => Some(TaskState::Waiting),
                 "" => None,
                 _ => Some(TaskState::Running),

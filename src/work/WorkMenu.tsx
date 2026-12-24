@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ComponentType, useState } from "react";
+import { BotMenu } from "../bots/BotMenu.tsx";
 import { AgentIcon, DocumentIcon, PlusIcon, SessionIcon, WorkflowIcon } from "../icons.tsx";
 import { elapsed } from "../inbox/items.ts";
 import { Popover } from "../popover.tsx";
 import { PANES } from "../registry.ts";
 import type { Secretary } from "../secretary/model.ts";
 import { StateMark } from "../state.tsx";
-import { ChannelBots } from "../slack/ChannelBots.tsx";
 import { type State, STATE_NAMES, STATES } from "../states.ts";
 import { filterWork, type WorkItem, type WorkKind } from "./items.ts";
 import type { Work } from "./use-work.ts";
@@ -45,13 +45,7 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, notify }
   };
   return (
     <nav className="work-menu" aria-label="봇과 작업">
-      <h2>봇</h2>
-      <button className="work-row" onClick={onSecretary}>
-        <AgentIcon />
-        <span className="work-title">비서</span>
-        <span className="work-meta">{secretary.ready ? (secretary.model ?? "준비됨") : "연결 안 됨"}</span>
-      </button>
-      <ChannelBots slack={work.slack} onOpen={onOpen} />
+      <BotMenu secretary={secretary} slack={work.slack} onOpen={onOpen} onSecretary={onSecretary} />
 
       <div className="work-head">
         <h2>작업</h2>
