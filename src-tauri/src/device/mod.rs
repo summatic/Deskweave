@@ -298,7 +298,7 @@ fn lost(status: tonic::Status) -> String {
 fn only_personal(window: &WebviewWindow) -> Result<(), String> {
     match Space::from_label(window.label()) {
         Some(Space::Personal) => Ok(()),
-        _ => Err("가상 기기는 개인 창에서만 쓸 수 있습니다.".into()),
+        _ => Err("가상 기기는 이 창에서 쓸 수 없습니다. 다른 창에서 쓰세요.".into()),
     }
 }
 
