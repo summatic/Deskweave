@@ -9,8 +9,8 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::agents::{Caller, Request};
 use crate::bots::Bot;
+use crate::core::ports::{Assistant, Request};
 use crate::core::talk::shortened;
 pub use crate::core::task::{
     Addressed, Comment, Draft, Feedback, FeedbackOption, Order, Plan, PlannedNode, Report, Round,
@@ -82,7 +82,7 @@ pub struct Outcome {
 
 /// One lead at work on one task.
 pub struct Lead<'a> {
-    pub caller: &'a Caller,
+    pub caller: &'a dyn Assistant,
     pub choice: &'a Choice,
     pub order: &'a Order,
     pub rounds: &'a [Round],

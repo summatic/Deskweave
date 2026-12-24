@@ -10,8 +10,22 @@ const STD: &[&str] = &[
     "fmt",
     "marker",
     "ops",
+    "path",
     "sync",
     "time::Duration",
+];
+/// A path may be compared and shown, but not looked up on the disk.
+const LOOKS: &[&str] = &[
+    ".canonicalize(",
+    ".exists(",
+    ".is_dir(",
+    ".is_file(",
+    ".is_symlink(",
+    ".metadata(",
+    ".read_dir(",
+    ".read_link(",
+    ".symlink_metadata(",
+    ".try_exists(",
 ];
 const CRATES: &[&str] = &["serde", "serde_json"];
 
@@ -50,7 +64,8 @@ fn ways_out(code: &str, crates: &[String]) -> Vec<String> {
         .map(|line| line.split("//").next().unwrap_or_default())
         .collect::<Vec<_>>()
         .join("\n");
-    let mut found = Vec::new();
+    let looks = LOOKS.iter().filter(|look| code.contains(*look));
+    let mut found: Vec<String> = looks.map(|look| look.to_string()).collect();
     for (at, _) in code.match_indices("::") {
         let is_name = |c: char| c.is_alphanumeric() || c == '_';
         let before = &code[..at];
@@ -100,6 +115,7 @@ fn a_way_out_is_found_wherever_it_is_written() {
         "std::time::SystemTime::now()",
         "use tauri::State;",
         "rusqlite::params![]",
+        "path.is_dir()",
     ] {
         assert_eq!(ways_out(code, &crates).len(), 1, "{code}");
     }

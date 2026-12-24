@@ -21,6 +21,7 @@ use crate::apply::{Applied, Work};
 use crate::attention::{agent_name, Item, Open, Turn as Whose};
 use crate::balance::{self, Handover, Hold, Pick, Role, MOST_HANDOVERS};
 use crate::changes::{Changed, Patch, Projects};
+use crate::core::ports::Assistant;
 pub use crate::core::ports::Records;
 pub use crate::core::talk::{From, Turn, TurnState};
 use crate::core::task::STOPPED;
@@ -289,6 +290,7 @@ struct Inner {
     home: PathBuf,
     space: Space,
     records: Arc<dyn Records>,
+    assistant: Box<dyn Assistant>,
     /// What came in on KakaoTalk.
     rooms: Arc<kakao::Seen>,
     changed: Box<dyn Fn() + std::marker::Send + Sync>,
@@ -330,6 +332,11 @@ struct Looked {
     looking: bool,
 }
 
+/// The tools that a desk works with, besides its records.
+pub struct Ports {
+    pub assistant: Box<dyn Assistant>,
+}
+
 #[derive(Clone)]
 pub struct Desk(Arc<Inner>);
 
@@ -342,10 +349,25 @@ impl Desk {
         records: Arc<dyn Records>,
         changed: impl Fn() + std::marker::Send + Sync + 'static,
     ) -> Result<Self, String> {
+        let ports = Ports {
+            assistant: Box::new(Caller::new(home, space)),
+        };
+        Self::open_with(home, space, records, ports, changed)
+    }
+
+    /// As `open`, with other tools behind it.
+    pub fn open_with(
+        home: &Path,
+        space: Space,
+        records: Arc<dyn Records>,
+        ports: Ports,
+        changed: impl Fn() + std::marker::Send + Sync + 'static,
+    ) -> Result<Self, String> {
         let desk = Self(Arc::new(Inner {
             home: home.to_path_buf(),
             space,
             records,
+            assistant: ports.assistant,
             rooms: Arc::default(),
             changed: Box::new(changed),
             talking: Mutex::default(),
@@ -564,7 +586,7 @@ impl Desk {
             return Ok(false);
         };
         let digest = memory::digest(
-            &self.caller(),
+            &*self.0.assistant,
             &self.secretary_now()?,
             &self.dirs().root,
             &context,
@@ -896,7 +918,8 @@ impl Desk {
         };
         self.as_secretary(|choice| {
             let never = AtomicBool::new(false);
-            let answer = secretary::reply(&self.caller(), &self.dirs(), choice, &asked, &never)?;
+            let answer =
+                secretary::reply(&*self.0.assistant, &self.dirs(), choice, &asked, &never)?;
             Ok((answer, choice.clone()))
         })
     }
@@ -1090,7 +1113,7 @@ impl Desk {
             let bots = flows.bots()?.bots;
             let plan = self.as_lead(id, Stage::Planning, stopped, |choice| {
                 Lead {
-                    caller: &self.caller(),
+                    caller: &*self.0.assistant,
                     choice,
                     order: &task.order,
                     rounds: &rounds,
@@ -1144,7 +1167,7 @@ impl Desk {
             let succeeded = detail["mission"]["status"] == "succeeded";
             let report = self.as_lead(id, Stage::Reporting, stopped, |choice| {
                 Lead {
-                    caller: &self.caller(),
+                    caller: &*self.0.assistant,
                     choice,
                     order: &task.order,
                     rounds: &rounds,
@@ -1473,10 +1496,6 @@ impl Desk {
 
     fn projects(&self) -> Projects {
         Projects::new(&self.0.home, self.0.space)
-    }
-
-    fn caller(&self) -> Caller {
-        Caller::new(&self.0.home, self.0.space)
     }
 
     fn engine(&self) -> Result<Evoroute, String> {

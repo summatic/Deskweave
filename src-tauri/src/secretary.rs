@@ -8,8 +8,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::agents::{Caller, Request};
 use crate::bots::Bot;
+use crate::core::ports::{Assistant, Request};
 use crate::core::talk::shortened;
 use crate::desk::{new_id, From, Turn};
 use crate::kakao;
@@ -314,7 +314,7 @@ pub struct Asked {
 }
 
 pub fn reply(
-    caller: &Caller,
+    caller: &dyn Assistant,
     dirs: &SpaceDirs,
     choice: &Choice,
     asked: &Asked,
