@@ -14,8 +14,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::accounts::{last_line, shell_args, READY};
-use crate::guard::Guard;
+use crate::accounts::{last_line, shell, READY};
 use crate::space::{Space, SpaceDirs};
 
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -130,7 +129,7 @@ impl Login {
             fs::write(&browser, BROWSER)?;
             make_executable(&browser)?;
             remove_if_present(&address)?;
-            guarded(home, &own, agent, start)?
+            guarded(&own, agent, start)?
                 .env("DESKWEAVE_LOGIN_BROWSER", &browser)
                 .env("DESKWEAVE_LOGIN_URL", &address)
                 .stdin(Stdio::piped())
@@ -301,7 +300,7 @@ pub fn logout(home: &Path, space: Space, agent: Agent) -> Result<(), String> {
         Agent::Antigravity => "exec agy logout 2>&1",
     };
     let run = || -> io::Result<_> {
-        let child = guarded(home, &own, agent, start)?
+        let child = guarded(&own, agent, start)?
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -333,21 +332,14 @@ fn allowed(home: &Path, space: Space, agent: Agent) -> Result<SpaceDirs, String>
     Ok(SpaceDirs::new(home, space))
 }
 
-/// Runs under the same limits as the space's terminals, where these commands are known to work.
-fn guarded(home: &Path, own: &SpaceDirs, agent: Agent, start: &str) -> io::Result<Command> {
-    let other = SpaceDirs::new(home, own.space.other());
-    let guard = Guard::new(home, own, &other)?.for_accounts();
+fn guarded(own: &SpaceDirs, agent: Agent, start: &str) -> io::Result<Command> {
     let program = agent.program();
     // The terminals' `agy` is a shell function, which would hide that the program is missing.
     let script = format!(
         "unset -f {program} 2>/dev/null; command -v {program} >/dev/null || exit 1; \
          printf '\\n{READY}\\n'; {start}"
     );
-    let (shell, args) = shell_args(&script);
-    let mut command = guard.command(shell)?;
-    own.apply_env(&mut command);
-    command.args(args).current_dir(&own.root);
-    Ok(command)
+    shell(own, &script)
 }
 
 fn codex_requests() -> [Value; 3] {

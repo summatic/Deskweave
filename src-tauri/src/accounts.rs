@@ -1,7 +1,7 @@
 //! Reads which account each agent uses and how much of its plan is used up, by asking the agents
 //! themselves. The app never touches their tokens.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::guard::Guard;
 use crate::login::Agent;
 use crate::space::{Space, SpaceDirs};
 
@@ -247,17 +248,19 @@ pub(crate) fn login_path(dirs: &SpaceDirs) -> Result<String, String> {
 
 /// An interactive login shell, because the user's shell files set PATH and can override the space's
 /// environment. That is exactly the mistake the warnings have to catch.
-pub(crate) fn shell(dirs: &SpaceDirs, script: &str) -> Command {
-    let (shell, args) = shell_args(script);
-    let mut command = Command::new(shell);
-    dirs.apply_env(&mut command);
-    command.args(args).current_dir(&dirs.root);
-    command
-}
-
-pub(crate) fn shell_args(script: &str) -> (String, [&str; 4]) {
+///
+/// It runs under the same limits as the space's terminals, because it reads files that the space's
+/// agents can change: the shell startup file and the settings of Claude Code and Codex.
+pub(crate) fn shell(dirs: &SpaceDirs, script: &str) -> io::Result<Command> {
+    let other = SpaceDirs::new(&dirs.home, dirs.space.other());
+    let guard = Guard::new(&dirs.home, dirs, &other)?.for_accounts();
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-    (shell, ["-l", "-i", "-c", script])
+    let mut command = guard.command(shell)?;
+    dirs.apply_env(&mut command);
+    command
+        .args(["-l", "-i", "-c", script])
+        .current_dir(&dirs.root);
+    Ok(command)
 }
 
 /// What a program said last, without the question that stood before it on the same line.
@@ -280,16 +283,18 @@ pub(crate) struct Talk {
 /// Sends `requests` once the script is ready and reads until `done`. The input stays open until
 /// then, because agents quit at its end even if an answer is still on its way.
 pub(crate) fn ask(
-    mut command: Command,
+    command: io::Result<Command>,
     requests: &[Value],
     mut done: impl FnMut(&Value) -> bool,
 ) -> Talk {
     let mut talk = Talk::default();
-    let child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
+    let child = command.and_then(|mut command| {
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+    });
     let mut child = match child {
         Ok(child) => child,
         Err(err) => {
@@ -393,10 +398,10 @@ mod tests {
     use crate::space::Space;
     use std::path::Path;
 
-    fn sh(script: &str) -> Command {
+    fn sh(script: &str) -> io::Result<Command> {
         let mut command = Command::new("sh");
         command.args(["-c", script]);
-        command
+        Ok(command)
     }
 
     #[test]
