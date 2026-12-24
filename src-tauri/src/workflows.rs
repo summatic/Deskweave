@@ -12,9 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::WebviewWindow;
 
-use crate::bots::Bot;
 use crate::call;
 use crate::chain::{at_first, origin};
+pub use crate::core::agent::{Assistants, Choice, Level, Levels};
+pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
 use crate::space::Space;
 
@@ -42,123 +43,6 @@ const HOW_TO_ASK: &str = r#"# 사용자에게 물어야 할 때
 /// Saving reads the registered versions first, and two saves must not pick the same next one.
 static PUBLISHING: Mutex<()> = Mutex::new(());
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Workflow {
-    pub id: String,
-    pub name: String,
-    pub nodes: Vec<Node>,
-    /// Only in the graph of a run that workflows before this one led to: what they came to. The
-    /// nodes that follow no other node get it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub given: Vec<Given>,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Given {
-    pub name: String,
-    pub result: String,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Node {
-    pub id: String,
-    pub name: String,
-    pub prompt: String,
-    pub mode: Mode,
-    pub worker: Worker,
-    /// The nodes whose results this one gets.
-    pub after: Vec<String>,
-    /// A shell command that has to succeed in the changed copy. Empty for none.
-    pub check: String,
-    /// Whether new files that the command leaves behind are deleted, so that they do not count as
-    /// the node's work. Ignored files stay. A lead's nodes have it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub tidy: bool,
-    /// Whether the user has to approve the result before the nodes after it start.
-    #[serde(default)]
-    pub review: bool,
-    /// The bot in charge, as it was when the work was given to it. `worker` then says with which
-    /// model. A workflow of the user has the bot in `worker` instead, so that it follows changes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bot: Option<Box<Bot>>,
-    pub x: f64,
-    pub y: f64,
-}
-
-/// Who does a node's work: whatever the user chose for a difficulty, or one choice for this node.
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(tag = "by", rename_all = "snake_case")]
-pub enum Worker {
-    Level {
-        level: Level,
-    },
-    /// The level is for a bot without a model of its own.
-    Bot {
-        bot: String,
-        level: Level,
-    },
-    Choice(Choice),
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Level {
-    High,
-    Med,
-    Easy,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Choice {
-    pub agent: Agent,
-    /// Empty for the agent's own default. The same goes for the effort.
-    pub model: String,
-    pub effort: String,
-}
-
-/// Empty until the user has chosen. The app never picks a model by itself.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
-pub struct Levels {
-    pub high: Option<Choice>,
-    pub med: Option<Choice>,
-    pub easy: Option<Choice>,
-}
-
-/// Who the secretary and the leads are.
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Assistants {
-    pub secretary: Choice,
-    pub lead: Choice,
-    /// Whether another agent stands in for them when they run low. See `balance`.
-    #[serde(default = "on")]
-    pub balance: bool,
-}
-
-fn on() -> bool {
-    true
-}
-
-impl Choice {
-    /// The agent with the model it uses by itself.
-    pub fn default_of(agent: Agent) -> Self {
-        Self {
-            agent,
-            model: String::new(),
-            effort: String::new(),
-        }
-    }
-}
-
-impl Default for Assistants {
-    fn default() -> Self {
-        Self {
-            secretary: Choice::default_of(Agent::Claude),
-            lead: Choice::default_of(Agent::Claude),
-            balance: true,
-        }
-    }
-}
-
 #[derive(Debug, Serialize)]
 pub struct Library {
     pub workflows: Vec<Workflow>,
@@ -182,16 +66,6 @@ pub(crate) struct Rest {
     pub results: HashMap<String, String>,
     /// What a node is told besides its prompt.
     pub notes: HashMap<String, String>,
-}
-
-impl Levels {
-    pub(crate) fn get(&self, level: Level) -> Option<&Choice> {
-        match level {
-            Level::High => self.high.as_ref(),
-            Level::Med => self.med.as_ref(),
-            Level::Easy => self.easy.as_ref(),
-        }
-    }
 }
 
 impl Workflow {

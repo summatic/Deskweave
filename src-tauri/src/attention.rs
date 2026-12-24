@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
+pub(crate) use crate::core::agent::agent_name;
 use crate::desk::{Desks, News};
 use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
 use crate::notify::{self, Notice};
@@ -129,15 +130,6 @@ fn terminal_item(agent: &TerminalAgent, screen: impl Fn() -> Option<String>) -> 
             params: json!({ "terminal": agent.pane }),
         },
     })
-}
-
-pub(crate) fn agent_name(name: &str) -> &str {
-    match name {
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        "agy" => "Antigravity",
-        other => other,
-    }
 }
 
 /// The end of the screen, from the last line drawn across it. That is where agents ask.

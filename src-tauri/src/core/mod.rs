@@ -1,0 +1,8 @@
+//! What the app is about, whichever tools do the work. Nothing here starts programs, reads files or
+//! knows a module outside this one. `tests/boundaries.rs` checks that.
+
+pub mod agent;
+pub mod ports;
+pub mod talk;
+pub mod task;
+pub mod workflow;

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
@@ -21,12 +21,16 @@ use crate::attention::{agent_name, Item, Open, Turn as Whose};
 use crate::balance::{self, Handover, Hold, Pick, Role, MOST_HANDOVERS};
 use crate::call::{readable, Caller};
 use crate::changes::{Changed, Patch, Projects};
+pub use crate::core::ports::Records;
+pub use crate::core::talk::{From, Turn, TurnState};
+use crate::core::task::STOPPED;
+pub use crate::core::task::{Action, Pass, Remark, Stage, Task, TaskState};
 use crate::evoroute::{Agent, Evoroute, Status as EngineStatus};
 use crate::kakao;
-use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
+use crate::lead::{self, Lead, Outcome, Report, Round, Status};
 use crate::memory::{self, Context, Digest, Side, Topic};
 use crate::records::{Send, SendState, Store};
-use crate::review::{self, Note};
+use crate::review;
 use crate::secretary::{self, Asked, Contacts, Said, Talk, Underway};
 use crate::slack::Links;
 use crate::space::{Space, SpaceDirs};
@@ -49,164 +53,6 @@ const MOST_REQUEST_BYTES: usize = 40_000;
 const CLOSED: &str = "앱이 꺼져 멈췄습니다. 다시 시도해 주세요.";
 /// Of a side chat, which is named after its first words.
 const MOST_TITLE: usize = 40;
-const STOPPED: &str = "중단했습니다.";
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum From {
-    User,
-    Secretary,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TurnState {
-    /// The user's words, not answered yet.
-    Waiting,
-    Done,
-    /// Not answered. The words stay and can be tried again.
-    Failed,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Turn {
-    pub id: String,
-    pub from: From,
-    pub text: String,
-    /// Unix milliseconds.
-    pub at: u64,
-    pub state: TurnState,
-    pub error: Option<String>,
-    /// The task that this reply handed to a lead.
-    pub task: Option<String>,
-    /// Who wrote this reply.
-    pub by: Option<Choice>,
-    /// The side chat that it was said in. None for the main conversation.
-    pub side: Option<String>,
-    /// The side chat that the user took this over from. Nobody answers it.
-    pub adopted: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TaskState {
-    Waiting,
-    Running,
-    Feedback,
-    Done,
-    Failed,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Stage {
-    Planning,
-    Running,
-    Reporting,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Action {
-    Approve,
-    Reject,
-    /// Do the work again as the comment says.
-    Revise,
-    /// The comment answers the lead's question.
-    Answer,
-    /// The user pressed "try again" on a task that had ended.
-    Retry,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Remark {
-    pub action: Action,
-    pub comment: String,
-    pub at: u64,
-}
-
-/// One pass of the lead over a task: a plan, its run and the result.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)] // For passes recorded before a field was added.
-pub struct Pass {
-    pub plan: Option<Plan>,
-    /// The workflow made from the plan. Each pass has its own, so its run can be found again.
-    pub workflow: Option<String>,
-    /// Evoroute's ID of the run.
-    pub run: Option<String>,
-    /// The copy that holds the run's changes.
-    pub workspace: Option<String>,
-    /// The original project's commit that the work started from. Only on a pass that did not go on
-    /// from an earlier one's copy.
-    pub base: Option<String>,
-    /// The commit in `workspace` that holds the result, if it differs from the original.
-    pub commit: Option<String>,
-    /// The original had changed when the user approved, so nothing was applied.
-    pub conflict: bool,
-    /// Starts from the original again, because the pass before ended in a conflict.
-    pub fresh: bool,
-    /// When the changes went into the original project.
-    pub applied: Option<u64>,
-    pub report: Option<Report>,
-    /// The written result, relative to the window's artifacts folder.
-    pub artifact: Option<String>,
-    /// The user's comments on parts of the result. They can change until there is a remark.
-    pub notes: Vec<Note>,
-    pub remark: Option<Remark>,
-    /// The user ended the run, so it cannot go on.
-    pub cancelled: bool,
-    /// Every change of the lead, oldest first.
-    pub handovers: Vec<Handover>,
-    /// How many of them the user has seen and let go on.
-    pub confirmed: usize,
-    /// Set while no agent can go on.
-    pub hold: Option<Hold>,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Task {
-    pub id: String,
-    pub order: Order,
-    pub state: TaskState,
-    pub stage: Option<Stage>,
-    pub error: Option<String>,
-    pub created: u64,
-    pub updated: u64,
-    /// Never empty. The last one is current.
-    pub passes: Vec<Pass>,
-}
-
-/// Where a window's conversation and tasks are kept.
-pub trait Records: std::marker::Send + Sync {
-    /// All turns in the order they were said.
-    fn turns(&self) -> Result<Vec<Turn>, String>;
-    /// Adds what the user said, unless `request` was added before. Returns what is kept, and
-    /// whether it is new.
-    fn say(&self, request: &str, turn: Turn) -> Result<(Turn, bool), String>;
-    fn set_turn(&self, id: &str, state: TurnState, error: Option<&str>) -> Result<(), String>;
-    /// In one step: the user's turn `to` is done, `reply` follows, `task` begins, and `sends` wait.
-    fn reply(
-        &self,
-        to: &str,
-        reply: &Turn,
-        task: Option<&Task>,
-        sends: &[Send],
-    ) -> Result<(), String>;
-    /// All messages to agents in channels, in the order they were written.
-    fn sends(&self) -> Result<Vec<Send>, String>;
-    fn tasks(&self) -> Result<Vec<Task>, String>;
-    /// Keeps the task as it now is. What it was before has to stay in the history.
-    fn save_task(&self, task: &Task) -> Result<(), String>;
-    /// Like `say`, and begins the side chat that `turn` is the first of.
-    fn begin_side(&self, side: &Side, request: &str, turn: Turn) -> Result<(Turn, bool), String>;
-    fn close_side(&self, id: &str, closed: bool) -> Result<(), String>;
-    fn sides(&self) -> Result<Vec<Side>, String>;
-    fn begin_topic(&self, topic: &Topic) -> Result<(), String>;
-    fn topics(&self) -> Result<Vec<Topic>, String>;
-    fn add_digest(&self, digest: &Digest) -> Result<(), String>;
-    /// Of all conversations, oldest first.
-    fn digests(&self) -> Result<Vec<Digest>, String>;
-}
 
 #[derive(Debug, Serialize)]
 pub struct Chat {
@@ -295,28 +141,6 @@ pub struct ArtifactView {
 }
 
 impl Task {
-    fn new(id: String, order: Order) -> Self {
-        let now = now();
-        Self {
-            id,
-            order,
-            state: TaskState::Waiting,
-            stage: None,
-            error: None,
-            created: now,
-            updated: now,
-            passes: vec![Pass::default()],
-        }
-    }
-
-    fn pass(&self) -> &Pass {
-        self.passes.last().expect("a task has a pass")
-    }
-
-    fn pass_mut(&mut self) -> &mut Pass {
-        self.passes.last_mut().expect("a task has a pass")
-    }
-
     fn view(&self) -> TaskView {
         let pass = self.pass();
         TaskView {
@@ -356,12 +180,6 @@ impl Task {
             created: self.created,
             updated: self.updated,
         }
-    }
-
-    /// Who the lead was last. None if it never changed.
-    fn lead(&self) -> Option<&Choice> {
-        let mut passes = self.passes.iter().rev();
-        passes.find_map(|pass| Some(&pass.handovers.last()?.to))
     }
 
     /// Nothing while it runs, while a node asks, which the run tells by itself, or if the user ended it.
@@ -420,43 +238,6 @@ impl Task {
         }
     }
 
-    fn is_over(&self) -> bool {
-        matches!(self.state, TaskState::Done | TaskState::Failed)
-    }
-
-    /// The passes that came to a result, for a lead that goes on from them.
-    fn history(&self) -> Vec<Round> {
-        self.passes
-            .iter()
-            .filter_map(|pass| {
-                let report = pass.report.as_ref()?;
-                let remark = pass.remark.as_ref()?;
-                Some(Round {
-                    conclusion: report.conclusion.clone(),
-                    artifact: report.artifact.body.clone(),
-                    next: report.next.clone(),
-                    question: report.feedback.as_ref().map(|it| it.question.clone()),
-                    feedback: match remark.action {
-                        Action::Retry => "다시 해 주세요.".to_string(),
-                        Action::Revise if remark.comment.is_empty() => {
-                            "comments대로 고쳐 주세요.".to_string()
-                        }
-                        _ => remark.comment.clone(),
-                    },
-                    comments: review::comments(&pass.notes),
-                    lost_changes: None,
-                })
-            })
-            .collect()
-    }
-
-    /// The passes before `end` that build on each other's copies.
-    fn chain(&self, end: usize) -> &[Pass] {
-        let passes = &self.passes[..end];
-        let start = passes.iter().rposition(|pass| pass.fresh);
-        &passes[start.unwrap_or(0)..]
-    }
-
     /// The earlier pass's copy that the current one goes on with. None for the original.
     fn copy(&self) -> Option<&str> {
         if self.pass().fresh {
@@ -476,14 +257,6 @@ impl Task {
             base: chain.iter().rev().find_map(|pass| pass.base.as_deref())?,
             commit: last.commit.as_deref()?,
         })
-    }
-
-    fn next_pass(&mut self) {
-        let fresh = self.pass().conflict;
-        self.passes.push(Pass {
-            fresh,
-            ..Pass::default()
-        });
     }
 }
 
@@ -1051,7 +824,7 @@ impl Desk {
                     answer.leave_it_to_the_user();
                 }
                 let task = match answer.task {
-                    Some(handed) => Some(Task::new(new_id('t')?, handed.order(&next.text))),
+                    Some(handed) => Some(Task::new(new_id('t')?, handed.order(&next.text), now())),
                     None => None,
                 };
                 let reply = Turn {

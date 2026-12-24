@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::{json, Value};
 
+pub use crate::core::agent::Space;
+
 /// Credentials that would override a space's own login if they leaked in from the parent process.
 const SCRUBBED_ENV: &[&str] = &[
     "ANTHROPIC_API_KEY",
@@ -37,41 +39,7 @@ const AGENT_GUIDE: &str = "\
 /// find there, which could be the one of an app in use.
 pub const EVOROUTE_PORTS: &str = "DESKWEAVE_EVOROUTE_PORTS";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Space {
-    Personal,
-    Work,
-}
-
 impl Space {
-    pub const ALL: [Space; 2] = [Space::Personal, Space::Work];
-
-    /// The window label is assigned by the core, so it is the only trusted source of the space.
-    pub fn from_label(label: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|space| space.id() == label)
-    }
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Space::Personal => "personal",
-            Space::Work => "work",
-        }
-    }
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Space::Personal => "개인",
-            Space::Work => "회사",
-        }
-    }
-
-    pub fn other(self) -> Self {
-        match self {
-            Space::Personal => Space::Work,
-            Space::Work => Space::Personal,
-        }
-    }
-
     /// Port of the Evoroute that the app runs for this space. The guard closes both to agents.
     pub fn evoroute_port(self) -> u16 {
         let first = std::env::var(EVOROUTE_PORTS)

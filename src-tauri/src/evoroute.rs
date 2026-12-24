@@ -17,6 +17,9 @@ use serde_json::{json, Value};
 use tauri::{Manager, WebviewWindow};
 
 use crate::accounts;
+pub(crate) use crate::core::agent::{agents_for, AGY_IS_PERSONAL};
+pub use crate::core::agent::{Agent, Mode};
+pub(crate) use crate::core::workflow::checked;
 use crate::guard::Guard;
 use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
@@ -46,36 +49,6 @@ const WORKFLOW_VERSION: u32 = 1;
 
 /// Two windows or a double click must not start the same instance twice.
 static STARTING: Mutex<()> = Mutex::new(());
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Mode {
-    /// Reads the folder and answers.
-    Ask,
-    /// Works in a clone of the repository and commits the result to a branch there.
-    Change,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Agent {
-    Auto,
-    Claude,
-    Codex,
-    Agy,
-}
-
-impl Agent {
-    /// The name of its command, which Evoroute uses too.
-    pub fn id(self) -> &'static str {
-        match self {
-            Agent::Auto => "auto",
-            Agent::Claude => "claude",
-            Agent::Codex => "codex",
-            Agent::Agy => "agy",
-        }
-    }
-}
 
 #[derive(Debug, Deserialize)]
 pub struct Job {
@@ -429,10 +402,6 @@ impl Evoroute {
     }
 }
 
-/// Antigravity keeps one login per Mac, so in the work window it would use the personal account.
-const AGY_IS_PERSONAL: &str =
-    "Antigravity는 회사 창에서도 개인 계정으로 실행되므로 개인 창에서만 쓸 수 있습니다.";
-
 /// Versions before the records kept Evoroute's folder inside the space, where agents could read its
 /// token and change its database. Called only while Evoroute is not running.
 fn move_out_of_reach(dirs: &SpaceDirs) -> io::Result<()> {
@@ -480,30 +449,6 @@ fn register(command: impl Fn() -> io::Result<Command>, file: &Path) -> Result<()
 pub(crate) fn title_of(prompt: &str) -> String {
     let line = prompt.trim().lines().next().unwrap_or_default();
     line.chars().take(80).collect()
-}
-
-/// Which agents may take the job, in the order Evoroute should try them.
-pub(crate) fn agents_for(
-    space: Space,
-    mode: Mode,
-    agent: Agent,
-) -> Result<Vec<&'static str>, String> {
-    let agents = match (agent, mode, space) {
-        // Codex runs without its own sandbox here, so nothing would stop it from changing files.
-        (Agent::Codex, Mode::Ask, _) => {
-            return Err("Codex는 읽기 전용을 보장하지 못해 수정 작업에만 쓸 수 있습니다.".into())
-        }
-        (Agent::Claude, ..) => vec!["claude"],
-        (Agent::Codex, ..) => vec!["codex"],
-        (Agent::Agy, _, Space::Work) => return Err(AGY_IS_PERSONAL.into()),
-        (Agent::Agy, ..) => vec!["agy"],
-        // Codex is taken to have a personal account only.
-        // Antigravity comes last because headless `agy` ends at its first shell command.
-        (Agent::Auto, Mode::Ask, Space::Personal) => vec!["claude", "agy"],
-        (Agent::Auto, _, Space::Work) => vec!["claude"],
-        (Agent::Auto, Mode::Change, Space::Personal) => vec!["claude", "codex", "agy"],
-    };
-    Ok(agents)
 }
 
 /// Names the model the way Evoroute reads it: `agent/model`.
@@ -555,12 +500,6 @@ fn read_remotes(file: &Path) -> Result<Remotes, String> {
 fn is_supported(version: &str) -> bool {
     let mut parts = version.split('.').map(|part| part.parse::<u32>().ok());
     matches!((parts.next(), parts.next()), (Some(Some(major)), Some(Some(minor))) if (major, minor) >= MIN_VERSION)
-}
-
-/// Ids come from the page and go into a URL path.
-pub(crate) fn checked(id: &str) -> Result<&str, String> {
-    let valid = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-    valid.then_some(id).ok_or("잘못된 ID입니다.".to_string())
 }
 
 pub(crate) fn evoroute_for(window: &WebviewWindow) -> Result<Evoroute, String> {
@@ -617,20 +556,6 @@ pub fn evoroute_log(window: WebviewWindow, id: String) -> Result<Value, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn work_never_reaches_the_shared_login_or_an_unsandboxed_reader_by_itself() {
-        let auto = |space, mode| agents_for(space, mode, Agent::Auto).unwrap();
-        for mode in [Mode::Ask, Mode::Change] {
-            assert_eq!(auto(Space::Work, mode), ["claude"]);
-            assert!(agents_for(Space::Work, mode, Agent::Agy).is_err());
-            assert!(agents_for(Space::Personal, mode, Agent::Agy).is_ok());
-        }
-        for space in Space::ALL {
-            assert!(!auto(space, Mode::Ask).contains(&"codex"));
-            assert!(agents_for(space, Mode::Ask, Agent::Codex).is_err());
-        }
-    }
 
     #[test]
     fn a_model_needs_an_agent() {

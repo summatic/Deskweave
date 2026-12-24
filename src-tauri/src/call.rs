@@ -16,6 +16,9 @@ use serde_json::{json, Value};
 
 use crate::accounts;
 use crate::attention::agent_name;
+pub use crate::core::agent::AGENTS;
+pub use crate::core::talk::shortened;
+use crate::core::task::STOPPED;
 use crate::evoroute::Agent;
 use crate::guard::Guard;
 use crate::reader;
@@ -24,8 +27,6 @@ use crate::workflows::Choice;
 
 /// An answer that breaks the app's rules goes back this many times in total, with the reason.
 const TRIES: usize = 2;
-/// Who can be held to a format and kept from changing files here.
-pub const AGENTS: [Agent; 2] = [Agent::Claude, Agent::Codex];
 /// Everything of Codex that runs commands, brings in the user's own setup or reaches other services.
 /// All of them have been there since 0.170, the oldest version checked, and 0.180 refuses unknown ones.
 const CODEX_WITHOUT: &[&str] = &[
@@ -172,7 +173,7 @@ impl Caller {
                 break Ok(());
             }
             if request.stopped.load(Ordering::Relaxed) {
-                break Err("중단했습니다.".to_string());
+                break Err(STOPPED.to_string());
             }
             if Instant::now() >= deadline {
                 let minutes = request.timeout.as_secs().div_ceil(60);
@@ -412,16 +413,6 @@ fn claude_answer(stdout: &str, stderr: &str) -> Result<Value, String> {
     ))
 }
 
-/// Cuts a long text and says so, because an agent must not take a part for the whole.
-pub fn shortened(text: &str, most: usize) -> String {
-    let length = text.chars().count();
-    if length <= most {
-        return text.to_string();
-    }
-    let kept: String = text.chars().take(most).collect();
-    format!("{kept}\n[앱이 뒤의 {}자를 뺐습니다]", length - most)
-}
-
 /// The folder if it is there, or else the space's own.
 pub fn readable(folder: &str, dirs: &SpaceDirs) -> PathBuf {
     fs::canonicalize(folder)
@@ -475,14 +466,5 @@ mod tests {
         assert!(codex_answer("", "a\nboom").unwrap_err().contains("boom"));
         let plain = item(r#"{"type":"agent_message","text":"a"}"#);
         assert!(codex_answer(&[plain.as_str(), done].join("\n"), "").is_err());
-    }
-
-    #[test]
-    fn a_cut_text_says_so() {
-        assert_eq!(shortened("가나다", 3), "가나다");
-        assert_eq!(
-            shortened("가나다라", 3),
-            "가나다\n[앱이 뒤의 1자를 뺐습니다]"
-        );
     }
 }

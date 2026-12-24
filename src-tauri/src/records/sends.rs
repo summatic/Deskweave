@@ -1,46 +1,10 @@
 //! Messages to agents in channels outside. See `sends.sql`.
 
 use rusqlite::{params, OptionalExtension, Row, Transaction};
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{all, event, from_word, refuse, word, Failure, Store};
-use crate::desk::From as Author;
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SendState {
-    /// Written by the secretary. Nobody has checked yet whether it may go out by itself.
-    New,
-    Feedback,
-    Sending,
-    Sent,
-    /// Certainly not sent.
-    Failed,
-    /// It may have been sent.
-    Unknown,
-    /// The user decided against it, or closed it, or it was replaced.
-    Dropped,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Send {
-    pub id: String,
-    pub author: Author,
-    pub turn: Option<String>,
-    pub replaces: Option<String>,
-    pub channel: String,
-    pub channel_name: String,
-    pub agent: String,
-    pub agent_name: String,
-    pub text: String,
-    /// Unix milliseconds.
-    pub at: u64,
-    pub state: SendState,
-    pub automatic: bool,
-    pub reason: Option<String>,
-    pub link: Option<String>,
-}
+pub use crate::core::talk::{Send, SendState};
 
 const SENDS: &str = "SELECT id, author, turn, replaces, channel, channel_name, agent, agent_name,
     text, at, state, automatic, reason, link FROM sends";
