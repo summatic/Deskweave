@@ -1,14 +1,15 @@
 {
   "display_information": {
     "name": "Deskweave",
-    "description": "Deskweave에서 고른 채널을 읽기만 합니다."
+    "description": "Deskweave에서 고른 채널을 읽고, 내가 허용한 글만 내 이름으로 보냅니다."
   },
   "features": {
     "bot_user": { "display_name": "Deskweave" }
   },
   "oauth_config": {
     "scopes": {
-      "bot": ["channels:read", "channels:history", "groups:read", "groups:history", "users:read"]
+      "bot": ["channels:read", "channels:history", "groups:read", "groups:history", "users:read"],
+      "user": ["chat:write"]
     }
   },
   "settings": {

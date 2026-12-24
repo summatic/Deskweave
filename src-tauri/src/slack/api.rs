@@ -157,6 +157,15 @@ impl From<CallError> for String {
     }
 }
 
+/// Why a token was refused, and the shortest way to a right one. Taking rights away from an app is
+/// slow: Slack keeps some of them locked while the app listens to events.
+pub fn wrong_app(why: &str, scopes: &[&str]) -> String {
+    format!(
+        "이 토큰은 {why} 연결하지 않았습니다: {}. 권한을 하나씩 고치지 말고, 이 창의 manifest로 Slack 앱을 새로 만들어 그 토큰을 넣어 주세요.",
+        scopes.join(", ")
+    )
+}
+
 /// The scopes named in the header of an answer.
 pub fn granted(scopes: &str) -> Vec<&str> {
     let scopes = scopes.split(',').map(str::trim);

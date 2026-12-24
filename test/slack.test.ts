@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Feed, withNewest, withOlder } from "../src/slack/feed.ts";
+import { appManifest, newAppUrl } from "../src/slack/manifest.ts";
 import { type ChannelAgent, describeLast, reachOf, type Send, sendsOfTurn, sendsToReview, type Settings } from "../src/slack/model.ts";
 import { parseSlackText } from "../src/slack/text.ts";
 
@@ -85,4 +86,15 @@ test("the time of a bot's last message is told in words", () => {
   assert.equal(describeLast("", 0), "최근 글 없음");
   assert.equal(describeLast("60.000100", 70_000), "방금");
   assert.equal(describeLast("60.000100", 60_000 * 6), "4분 전");
+});
+
+test("the Slack app is made from a manifest with no more rights than were chosen", () => {
+  const bot = ["channels:read", "channels:history", "groups:read", "groups:history", "users:read"];
+  const scopes = (sending: boolean) => {
+    const filled = new URL(newAppUrl(sending)).searchParams.get("manifest_json")!;
+    assert.deepEqual(JSON.parse(filled), JSON.parse(appManifest(sending)));
+    return JSON.parse(filled).oauth_config.scopes;
+  };
+  assert.deepEqual(scopes(true), { bot, user: ["chat:write"] });
+  assert.deepEqual(scopes(false), { bot });
 });

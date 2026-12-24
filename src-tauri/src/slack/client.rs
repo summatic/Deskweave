@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::api::{self, escape, granted, list, text, Api, CallError};
+use super::api::{self, escape, granted, list, text, wrong_app, Api, CallError};
 use super::SlackChannel;
 
 const PAGE: &str = "50";
@@ -317,17 +317,14 @@ fn check_scopes(scopes: &str) -> Result<(), String> {
         .filter(|scope| !granted.contains(scope))
         .collect();
     if !missing.is_empty() {
-        return Err(format!("앱에 권한이 부족합니다: {}", missing.join(", ")));
+        return Err(wrong_app("권한이 부족해", &missing));
     }
     let extra: Vec<&str> = granted
         .into_iter()
         .filter(|scope| !SCOPES.contains(scope))
         .collect();
     if !extra.is_empty() {
-        return Err(format!(
-            "읽기에 필요 없는 권한이 있어 연결하지 않았습니다: {}",
-            extra.join(", ")
-        ));
+        return Err(wrong_app("읽기에 쓰지 않는 권한이 있어", &extra));
     }
     Ok(())
 }
