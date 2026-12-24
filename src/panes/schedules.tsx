@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { definePane, type PaneProps } from "../pane.ts";
+import { useShown } from "../inbox/store.ts";
 import { usePolling } from "../polling.ts";
 import { type Agent, type EngineStatus, engineMessage, statusName } from "./agents-model.ts";
 import {
@@ -45,6 +46,8 @@ function SchedulesPane({ space, visible, open, notify }: PaneProps) {
   // An answer that was asked for before a change must not undo the change on the screen.
   const changes = useRef(0);
   const running = engine?.state === "running";
+  // The list says for each schedule why its last turn could not start.
+  useShown("schedules", visible && running && !error && answer !== null && draft === null);
 
   const connect = async () => {
     setEngine(null);

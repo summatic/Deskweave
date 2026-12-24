@@ -8,8 +8,10 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use deskweave_lib::attention::Turn;
 use deskweave_lib::changes::{Projects, Since};
 use deskweave_lib::evoroute::{Agent, Evoroute, Job, Mode, Status};
+use deskweave_lib::runs::runs;
 use deskweave_lib::schedules::{self, Schedule, Timing};
 use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use serde_json::Value;
@@ -322,6 +324,35 @@ fn delegated_work_stays_in_its_space() {
     let changed = theirs.save_schedule(&once).unwrap();
     assert_eq!(changed["schedules"][0]["cron"], "0 9 * * 1-5");
     assert!(changed["schedules"][0]["next_run_at"].is_number());
+
+    // One whose turn comes to nothing is reported with the reason, because no run shows it.
+    let gone = work.root.join("gone");
+    fs::create_dir(&gone).unwrap();
+    let soon = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        + Duration::from_secs(2);
+    once.folder = gone.display().to_string();
+    once.timing = Timing::RunAt(soon.as_millis() as i64);
+    theirs.save_schedule(&once).unwrap();
+    fs::remove_dir(&gone).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let missed = loop {
+        let mut items = runs(&home.0, Space::Work).unwrap();
+        items.retain(|item| item.turn == Turn::NotStarted);
+        if let Some(item) = items.pop() {
+            break item;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{:#}",
+            theirs.schedules().unwrap()
+        );
+        thread::sleep(Duration::from_millis(200));
+    };
+    assert_eq!(missed.title, "한 번");
+    assert!(missed.detail.is_some_and(|reason| !reason.is_empty()));
+
     let left = theirs.delete_schedule(&id).unwrap();
     assert_eq!(left["schedules"][0], Value::Null);
 }

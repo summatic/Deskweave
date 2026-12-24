@@ -56,6 +56,7 @@ const TURN_STATES: Record<Item["turn"], State> = {
   working: "running",
   waiting: "waiting",
   done: "done",
+  not_started: "failed",
 };
 
 export function terminalTitle(terminal: string): string {
@@ -196,10 +197,11 @@ export const isAbout = (news: Item, { open }: WorkItem): boolean => {
   return runOf(news) !== "" && runOf(news) === (run ?? selected);
 };
 
-/** Finished runs in the inbox that failed, for the list of what to look at now. */
+/** Work in the inbox that failed or could not start, for the list of what to look at now. */
 export function failedRuns(items: Item[], seen: ReadonlySet<string>, missions: MissionSummary[]): Item[] {
   const failed = new Set(missions.filter(({ status }) => missionState(status) === "failed").map(({ id }) => id));
   return items.filter(
-    (item) => item.turn === "done" && !seen.has(item.id) && failed.has(runOf(item)),
+    (item) =>
+      !seen.has(item.id) && (item.turn === "not_started" || (item.turn === "done" && failed.has(runOf(item)))),
   );
 }

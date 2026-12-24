@@ -36,6 +36,12 @@ test("a run counts as seen while it is shown, and stays seen while Evoroute is s
   assert.equal(seenAfter(seen, { items: [], errors: [] }, []).size, 1);
 });
 
+test("a schedule that could not start counts as seen once the list of schedules is shown", () => {
+  const missed = { ...item("run:schedule:r1", "not_started"), open: { kind: "schedules", params: {} } };
+  assert.equal(seenAfter(new Set(), { items: [missed], errors: [] }, ["m1"]).size, 0);
+  assert.equal(seenAfter(new Set(), { items: [missed], errors: [] }, ["schedules"]).size, 1);
+});
+
 test("waiting time is short and unknown when it began before the app", () => {
   const minutes = (count: number) => elapsed(0, count * 60_000);
   assert.deepEqual([minutes(0), minutes(5), minutes(61), minutes(1500)], ["방금", "5분", "1시간", "1일"]);

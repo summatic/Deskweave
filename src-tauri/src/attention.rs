@@ -36,6 +36,8 @@ pub enum Turn {
     Answer,
     /// Finished. The page hides it once the user has looked at it.
     Done,
+    /// Its turn came, but it could not start, and it is not tried again by itself. `detail` says why.
+    NotStarted,
     Working,
     /// Waits for something other than the user. `detail` says for what.
     Waiting,
@@ -191,7 +193,7 @@ impl Watch {
                 known.settled = true;
                 // A run waits for the one before it all the time, but a task only for the account's limit.
                 let stands = item.turn == Turn::Waiting && item.open.kind == "task";
-                if stands || matches!(item.turn, Turn::Answer | Turn::Done) {
+                if stands || matches!(item.turn, Turn::Answer | Turn::Done | Turn::NotStarted) {
                     changes.fresh.push(item.clone());
                 }
             }
@@ -307,6 +309,7 @@ fn open(app: &AppHandle, space: Space, id: String) {
 fn notice(space: Space, item: &Item) -> Notice {
     let state = match item.turn {
         Turn::Answer => "답을 기다립니다",
+        Turn::NotStarted => "시작하지 못했습니다",
         Turn::Waiting => "사용량이 회복되기를 기다립니다",
         _ => "작업이 끝났습니다",
     };
@@ -424,6 +427,17 @@ mod tests {
         for _ in 0..3 {
             assert!(fresh(&mut watch, snapshot(&[("new", Turn::Working)])).is_empty());
         }
+    }
+
+    #[test]
+    fn what_could_not_start_is_not_announced_as_finished() {
+        let mut watch = Watch::default();
+        let failed = || snapshot(&[("s", Turn::NotStarted)]);
+        fresh(&mut watch, snapshot(&[]));
+        fresh(&mut watch, failed());
+        assert_eq!(fresh(&mut watch, failed()), ["s"]);
+        let title = notice(Space::Personal, &failed().items[0]).title;
+        assert!(title.ends_with("시작하지 못했습니다"), "{title}");
     }
 
     #[test]

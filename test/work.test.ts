@@ -97,6 +97,9 @@ test("only failed runs that were not looked at are pointed out", () => {
     item("done", "agents", { selected: "m3" }),
   ];
   assert.deepEqual(failedRuns(items, new Set([items[2].id]), missions), [items[0]]);
+  const schedule = item("not_started", "schedules", {});
+  assert.deepEqual(failedRuns([schedule], new Set(), missions), [schedule]);
+  assert.deepEqual(failedRuns([schedule], new Set([schedule.id]), missions), []);
 });
 
 const hidden = (item: string, at: number) => ({ item, name: null, hidden: at, title: "" });

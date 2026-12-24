@@ -597,11 +597,11 @@ impl Workflows {
                     continue;
                 };
                 items.push(Item {
-                    id: format!("joined:{}:{}:{}", run.id, item.member.id, error.at),
-                    turn: Turn::Done,
+                    id: format!("run:joined:{}:{}:{}", run.id, item.member.id, error.at),
+                    turn: Turn::NotStarted,
                     agent: "워크플로우 연결".into(),
                     title: format!("{} · {}", run.name, item.name),
-                    detail: Some(format!("시작하지 못했습니다. {}", error.text)),
+                    detail: Some(error.text.clone()),
                     since: Some(error.at),
                     open: Open {
                         kind: "workflows",
