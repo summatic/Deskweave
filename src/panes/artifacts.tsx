@@ -1,4 +1,5 @@
 import { DocumentPane, type DocumentParams, newestFirst } from "../documents/DocumentPane.tsx";
+import { SaveToDrive } from "../drive/SaveToDrive.tsx";
 import { definePane, type PaneProps } from "../pane.ts";
 import { latestResults, taskOfFile } from "../results/model.ts";
 import { useChat } from "../secretary/store.ts";
@@ -18,7 +19,12 @@ function ArtifactsPane(props: PaneProps<DocumentParams>) {
       }}
       actions={(path) => {
         const task = taskOfFile(tasks, path);
-        return task && <button onClick={() => props.open("task-result", { task: task.id })}>코멘트와 버전</button>;
+        return (
+          <>
+            {task && <button onClick={() => props.open("task-result", { task: task.id })}>코멘트와 버전</button>}
+            <SaveToDrive key={path} path={path} visible={props.visible} notify={props.notify} />
+          </>
+        );
       }}
     />
   );

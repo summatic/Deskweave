@@ -10,6 +10,7 @@ pub mod core;
 pub mod desk;
 pub mod device;
 pub mod documents;
+pub mod drive;
 pub mod evoroute;
 pub mod github;
 pub mod guard;
@@ -405,10 +406,20 @@ pub fn run() {
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .manage(Views::default())
         .manage(Logins::default())
+        .manage(drive::Drives::default())
         .manage(attention::Attention::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
             rename_space,
+            drive::drive_status,
+            drive::drive_connect,
+            drive::drive_cancel,
+            drive::drive_disconnect,
+            drive::drive_list,
+            drive::drive_read,
+            drive::drive_create,
+            drive::drive_update,
+            drive::drive_copy,
             load_layout,
             save_layout,
             open_terminal,

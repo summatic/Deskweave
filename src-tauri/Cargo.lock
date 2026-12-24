@@ -637,6 +637,7 @@ dependencies = [
 name = "deskweave"
 version = "0.0.1"
 dependencies = [
+ "base64 0.22.1",
  "block2",
  "libc",
  "objc2",
@@ -648,6 +649,7 @@ dependencies = [
  "security-framework",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-window-state",
