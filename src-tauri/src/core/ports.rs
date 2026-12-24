@@ -69,6 +69,9 @@ pub trait Runs: std::marker::Send + Sync {
     fn look(&self, run: &str) -> Result<Run, String>;
     /// What a step's attempt came to.
     fn answer(&self, attempt: &str) -> Result<Answer, String>;
+    /// Lets a run that is `Spent` or has failed go on from the steps that are not finished, with the
+    /// workflow as it is given here. False if the run does something else by now.
+    fn restart(&self, run: &str, workflow: &Workflow) -> Result<bool, String>;
     fn cancel(&self, part: &str) -> Result<(), String>;
 }
 
@@ -88,8 +91,8 @@ pub enum RunState {
     Working,
     /// A step waits for the user.
     Asking,
-    /// A step waits until its agent's plan starts over.
-    Spent,
+    /// A step waits until its agent's plan starts over. With the IDs of all steps not finished yet.
+    Spent(Vec<String>),
     Cancelled,
     Ended(Ended),
 }
@@ -102,12 +105,25 @@ pub struct Ended {
     pub steps: Vec<Step>,
 }
 
+impl Ended {
+    /// The steps that are not finished, if the run failed because an agent's plan was used up.
+    pub fn spent(&self) -> Vec<String> {
+        if self.succeeded || !self.steps.iter().any(|step| step.spent) {
+            return Vec::new();
+        }
+        let open = self.steps.iter().filter(|step| step.status != "succeeded");
+        open.map(|step| step.id.clone()).collect()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub id: String,
     pub status: String,
     /// The last one. None if it never began.
     pub attempt: Option<String>,
+    /// Whether that one ended because its agent's plan was used up.
+    pub spent: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

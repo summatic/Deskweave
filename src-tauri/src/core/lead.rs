@@ -445,7 +445,7 @@ impl Report {
 }
 
 /// Codex cannot be kept from changing files in Evoroute's runs, so reading goes to Claude Code.
-fn worker(lead: &Choice, mode: Mode) -> Choice {
+pub(crate) fn worker(lead: &Choice, mode: Mode) -> Choice {
     if lead.agent == Agent::Codex && mode == Mode::Ask {
         return Choice::default_of(Agent::Claude);
     }

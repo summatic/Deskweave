@@ -455,6 +455,27 @@ impl Workflows {
         self.engine.cancel(&last).map(|_| ())
     }
 
+    /// Lets a run that failed or waits for an agent's plan go on in a new part, as `workflow` says now.
+    pub(crate) fn restart_spent(&self, run: &str, workflow: &Workflow) -> Result<bool, String> {
+        let _continuing = CONTINUING.lock().unwrap_or_else(|err| err.into_inner());
+        let chain = self.chain_of(run)?;
+        let waits = chain.status() == "waiting_quota";
+        if !waits && chain.status() != "failed" {
+            return Ok(false);
+        }
+        if let Some(problem) = self.save(workflow)? {
+            return Err(problem);
+        }
+        let last = chain.last()["id"].as_str().unwrap_or_default().to_string();
+        // In this order for the same reason as in `pause`.
+        self.save_decisions(&chain)?;
+        self.carry_on(&chain)?;
+        if waits {
+            self.engine.cancel(&last)?;
+        }
+        Ok(true)
+    }
+
     /// Whether the user changed a node that has not started. A node in the middle of its tries, as
     /// after an answer to its question, would lose them in a new part.
     fn can_restart_edited(&self, chain: &Chain) -> bool {

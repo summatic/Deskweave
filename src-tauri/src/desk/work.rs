@@ -506,15 +506,27 @@ impl Desk {
     }
 
     /// Gives nodes whose model for their difficulty is about to run out to another agent. Returns
-    /// what to tell the user about it. A model that was chosen for one node stays.
-    fn move_from_spent(&self, flow: &mut Workflow, levels: &Levels) -> Result<Vec<String>, String> {
+    /// what to tell the user about it. A model that was chosen for one node stays. `lead` is given
+    /// if nodes without a model for their difficulty went to the lead's.
+    fn move_from_spent(
+        &self,
+        flow: &mut Workflow,
+        levels: &Levels,
+        lead: Option<&Choice>,
+        may: impl Fn(&str) -> bool,
+    ) -> Result<Vec<String>, String> {
         let assistants = self.assistants()?;
         let mut moved = Vec::new();
         for node in &mut flow.nodes {
-            let Worker::Level { level } = &node.worker else {
-                continue;
+            let wanted = match &node.worker {
+                Worker::Level { level } => levels.get(*level),
+                Worker::Choice(choice) if node.bot.is_none() => {
+                    let from_lead = lead.map(|lead| lead::worker(lead, node.mode));
+                    Some(choice).filter(|choice| from_lead.as_ref() == Some(choice))
+                }
+                _ => None,
             };
-            let Some(wanted) = levels.get(*level) else {
+            let Some(wanted) = wanted.filter(|_| may(&node.id)) else {
                 continue;
             };
             // Only Claude Code keeps a bot's limits.
@@ -536,6 +548,35 @@ impl Desk {
         Ok(moved)
     }
 
+    /// Gives what is left of a run that ran out of its agent's plan to another agent. False if none
+    /// has enough.
+    fn move_on(&self, id: &str, run: &str, open: &[String]) -> Result<bool, String> {
+        let task = self.task(id)?;
+        let pass = task.pass();
+        let library = self.workflows()?.library()?;
+        let mut flows = library.workflows.into_iter();
+        let Some(mut flow) = flows.find(|flow| Some(&flow.id) == pass.workflow.as_ref()) else {
+            return Ok(false);
+        };
+        let assistants = self.assistants()?;
+        let lead = task.lead().unwrap_or(&assistants.lead);
+        let planned = pass.plan.as_ref().is_some_and(|plan| plan.saved.is_none());
+        let moved = self.move_from_spent(
+            &mut flow,
+            &library.levels,
+            planned.then_some(lead),
+            |node| open.iter().any(|id| id == node),
+        )?;
+        if moved.is_empty() || !self.0.runs.restart(run, &flow)? {
+            return Ok(false);
+        }
+        self.update(id, |task| {
+            task.pass_mut().moved.extend(moved);
+            Ok(())
+        })?;
+        Ok(true)
+    }
+
     /// Starts the plan's workflow, unless an earlier try did and its answer got lost.
     fn launch(
         &self,
@@ -551,7 +592,7 @@ impl Desk {
         let levels = flows.library()?.levels;
         let bots = flows.bots()?.bots;
         let mut flow = plan.workflow(&flow_id, &task.order.title, &levels, lead, &bots)?;
-        let moved = self.move_from_spent(&mut flow, &levels)?;
+        let moved = self.move_from_spent(&mut flow, &levels, None, |_| true)?;
         let mut request = task.order.text();
         if request.len() > MOST_REQUEST_BYTES {
             for node in &mut flow.nodes {
@@ -582,11 +623,28 @@ impl Desk {
         self.enter(id, Stage::Running)?;
         let mut reached = Instant::now();
         let mut cancelled: Option<Instant> = None;
+        let mut tried: Option<Instant> = None;
         loop {
             let seen = runs.look(&run)?;
             part = seen.part.unwrap_or(part);
             if !matches!(seen.state, RunState::OutOfReach(_)) {
                 reached = Instant::now();
+            }
+            let left = match &seen.state {
+                RunState::Spent(open) if tried.is_none_or(|at| at.elapsed() > GOOD_FOR) => {
+                    tried = Some(Instant::now());
+                    open.clone()
+                }
+                RunState::Ended(ended) => ended.spent(),
+                _ => Vec::new(),
+            };
+            if !left.is_empty() && cancelled.is_none() && !stopped.load(Ordering::Relaxed) {
+                // What was read before the agent refused is wrong by now.
+                self.left(Duration::ZERO);
+                // Without another agent the run waits or has failed, as it would have anyway.
+                if self.move_on(id, &run, &left).unwrap_or(false) {
+                    continue;
+                }
             }
             let since = cancelled.map(|at| at.elapsed());
             let state = match next(seen.state, reached.elapsed(), since) {
@@ -743,7 +801,7 @@ fn next(state: RunState, silent: Duration, cancelled: Option<Duration>) -> Next 
             Next::Stop("중단을 요청했지만 끝났는지 확인하지 못했습니다.")
         }
         RunState::Asking => Next::GoOn(Some(TaskState::Feedback)),
-        RunState::Spent => Next::GoOn(Some(TaskState::Waiting)),
+        RunState::Spent(_) => Next::GoOn(Some(TaskState::Waiting)),
         RunState::Working => Next::GoOn(Some(TaskState::Running)),
         RunState::OutOfReach(_) | RunState::Unknown => Next::GoOn(None),
     }
@@ -766,7 +824,7 @@ mod tests {
         for (state, shown) in [
             (RunState::Working, TaskState::Running),
             (RunState::Asking, TaskState::Feedback),
-            (RunState::Spent, TaskState::Waiting),
+            (RunState::Spent(vec![]), TaskState::Waiting),
         ] {
             assert_eq!(next(state, now, None), Next::GoOn(Some(shown)));
         }
