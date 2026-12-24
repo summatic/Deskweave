@@ -2,7 +2,6 @@ pub mod accounts;
 pub mod agents;
 pub mod apply;
 pub mod attention;
-pub mod balance;
 pub mod bots;
 pub mod chain;
 pub mod changes;
@@ -35,7 +34,7 @@ pub mod space;
 pub mod sync;
 pub mod workflows;
 
-pub use crate::core::{lead, memory, secretary};
+pub use crate::core::{balance, lead, memory, secretary};
 
 use std::collections::HashMap;
 use std::path::PathBuf;

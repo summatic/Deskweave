@@ -4,8 +4,10 @@ use std::ffi::OsString;
 
 use serde_json::{json, Value};
 
-use super::{Program, Reach, Request, Start};
+use super::{problem, Program, Reach, Request, Start};
 use crate::accounts;
+use crate::core::agent::Agent;
+use crate::core::balance::{Account, Limit};
 use crate::space::SpaceDirs;
 
 pub(super) struct Claude<'a> {
@@ -85,9 +87,70 @@ fn answer(stdout: &str, stderr: &str) -> Result<Value, String> {
     ))
 }
 
+/// What the app needs to know of the account.
+pub(super) fn account(status: &accounts::Claude) -> Account {
+    let signed_in = |auth: &Value| auth["loggedIn"] == true;
+    let answered = status.auth.as_ref().map(signed_in);
+    let limits = status.usage.as_ref().map(|usage| &usage["rate_limits"]);
+    let limits = limits.unwrap_or(&Value::Null);
+    let limit = |window: &Value, model: Option<&str>| {
+        Some(Limit {
+            used: window["utilization"].as_f64()?,
+            until: window["resets_at"].as_str().and_then(unix_ms),
+            model: model.map(str::to_string),
+        })
+    };
+    let all = ["five_hour", "seven_day"].map(|name| limit(&limits[name], None));
+    let scoped = limits["model_scoped"].as_array().into_iter().flatten();
+    let scoped = scoped.map(|window| {
+        // A limit without a name counts for no model.
+        let name = window["display_name"].as_str().unwrap_or_default();
+        limit(window, Some(name))
+    });
+    let extra = &limits["extra_usage"];
+    Account {
+        problem: problem(Agent::Claude, status.installed, answered, &status.error),
+        limits: all.into_iter().chain(scoped).flatten().collect(),
+        paid: extra["is_enabled"] == true
+            && extra["utilization"]
+                .as_f64()
+                .is_some_and(|used| used < 100.0),
+    }
+}
+
+/// Reads "2026-12-24T03:00:00.123+00:00", the only form that Claude Code uses.
+fn unix_ms(text: &str) -> Option<u64> {
+    let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
+    let zone = text.get(19..)?.trim_start_matches(['.']);
+    let zone = zone.trim_start_matches(|c: char| c.is_ascii_digit());
+    let offset = match zone.chars().next()? {
+        'Z' => 0,
+        sign @ ('+' | '-') => {
+            let minutes = zone.get(1..3)?.parse::<i64>().ok()? * 60
+                + zone.get(zone.len() - 2..)?.parse::<i64>().ok()?;
+            minutes * if sign == '-' { -1 } else { 1 }
+        }
+        _ => return None,
+    };
+    // Days since 1970, counted in years that begin in March so that a leap day comes last.
+    let (year, month) = if month > 2 {
+        (year, month - 3)
+    } else {
+        (year - 1, month + 9)
+    };
+    let days = year * 365 + year / 4 - year / 100 + year / 400 + (month * 153 + 2) / 5 + day;
+    let minutes = (days - 719_469) * 24 * 60 + hour * 60 + minute - offset;
+    u64::try_from((minutes * 60 + second) * 1000).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const RESET: &str = "2026-12-24T03:00:00.5+00:00";
+    const RESET_MS: u64 = 1_798_081_200_000;
 
     #[test]
     fn only_an_answer_in_the_format_counts() {
@@ -102,5 +165,61 @@ mod tests {
             .unwrap_err()
             .contains("Not logged in"));
         assert!(answer("", "a\nboom\n").unwrap_err().contains("boom"));
+    }
+
+    #[test]
+    fn what_is_not_said_is_not_taken_for_used_up() {
+        let status = |rate_limits: Value| accounts::Claude {
+            installed: true,
+            auth: Some(json!({ "loggedIn": true })),
+            usage: Some(json!({ "rate_limits": rate_limits })),
+            error: None,
+        };
+        let limit = |used, until, model: Option<&str>| Limit {
+            used,
+            until,
+            model: model.map(str::to_string),
+        };
+        let mut limits = json!({
+            "five_hour": { "utilization": 100, "resets_at": RESET },
+            "seven_day": null,
+            "model_scoped": [{ "display_name": "Opus", "utilization": 95, "resets_at": null }],
+            "extra_usage": { "is_enabled": true, "utilization": 20 },
+        });
+        let known = account(&status(limits.clone()));
+        let expected = [
+            limit(100.0, Some(RESET_MS), None),
+            limit(95.0, None, Some("Opus")),
+        ];
+        assert_eq!(known.limits, expected);
+        assert!(known.paid && known.problem.is_none());
+        for extra in [
+            json!({ "is_enabled": false, "utilization": 20 }),
+            json!({ "is_enabled": true, "utilization": 100 }),
+            Value::Null,
+        ] {
+            limits["extra_usage"] = extra;
+            assert!(!account(&status(limits.clone())).paid);
+        }
+
+        let silent = account(&accounts::Claude {
+            usage: None,
+            ..status(Value::Null)
+        });
+        assert_eq!(silent, Account::default());
+        let out = account(&accounts::Claude {
+            auth: Some(json!({ "loggedIn": false })),
+            ..status(Value::Null)
+        });
+        assert!(out.problem.unwrap().contains("연결"));
+    }
+
+    #[test]
+    fn times_are_read_with_their_zone() {
+        assert_eq!(unix_ms("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(unix_ms(RESET), Some(RESET_MS));
+        assert_eq!(unix_ms("2026-12-24T12:00:00+09:00"), Some(RESET_MS));
+        assert_eq!(unix_ms("2024-02-29T00:00:00Z"), Some(1_709_164_800_000));
+        assert_eq!(unix_ms("soon"), None);
     }
 }

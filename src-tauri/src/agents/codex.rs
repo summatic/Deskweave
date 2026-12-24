@@ -5,8 +5,9 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{failed, Passing, Program, Reach, Request, Start};
+use super::{failed, problem, Passing, Program, Reach, Request, Start};
 use crate::accounts;
+use crate::core::balance::{Account, Limit};
 use crate::evoroute::Agent;
 use crate::reader;
 use crate::space::SpaceDirs;
@@ -165,9 +166,52 @@ fn answer(stdout: &str, stderr: &str) -> Result<Value, String> {
         .ok_or_else(|| "Codex가 정해진 형식으로 답하지 않았습니다.".into())
 }
 
+/// What the app needs to know of the account.
+pub(super) fn account(status: &accounts::Codex) -> Account {
+    let signed_in = |answer: &Value| !answer["account"].is_null();
+    let answered = status.account.as_ref().map(signed_in);
+    let main = status.limits.as_ref().map(|limits| &limits["rateLimits"]);
+    let main = main.unwrap_or(&Value::Null);
+    let limits = ["primary", "secondary"].iter().filter_map(|name| {
+        let window = &main[name];
+        Some(Limit {
+            used: window["usedPercent"].as_f64()?,
+            until: window["resetsAt"].as_u64().map(|seconds| seconds * 1000),
+            model: None,
+        })
+    });
+    Account {
+        problem: problem(Agent::Codex, status.installed, answered, &status.error),
+        limits: limits.collect(),
+        paid: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plan_is_read_with_the_time_that_it_starts_over() {
+        let status = accounts::Codex {
+            installed: true,
+            account: Some(json!({ "account": { "type": "chatgpt" } })),
+            limits: Some(json!({ "rateLimits": {
+                "primary": { "usedPercent": 40, "resetsAt": 1_798_081_200 },
+                "secondary": null,
+            } })),
+            error: None,
+        };
+        let known = account(&status);
+        let limit = Limit {
+            used: 40.0,
+            until: Some(1_798_081_200_000),
+            model: None,
+        };
+        assert_eq!((known.problem, known.limits), (None, vec![limit]));
+        let missing = account(&accounts::Codex::default());
+        assert!(missing.problem.unwrap().contains("설치"));
+    }
 
     #[test]
     fn an_answer_of_codex_counts_only_if_it_did_nothing_else() {
