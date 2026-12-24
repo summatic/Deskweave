@@ -1,0 +1,297 @@
+{
+  "digests": [
+    {
+      "at": 1800,
+      "closed": [
+        {
+          "note": {
+            "id": "n5",
+            "kind": "exclusion",
+            "quote": "맡겨",
+            "text": "가",
+            "turn": "c1"
+          },
+          "reason": "끝",
+          "turn": "c1"
+        }
+      ],
+      "gist": "요약",
+      "id": "d1",
+      "model": "a-model",
+      "notes": [
+        {
+          "id": "n1",
+          "kind": "decision",
+          "quote": "맡겨",
+          "text": "가",
+          "turn": "c1"
+        },
+        {
+          "id": "n2",
+          "kind": "style",
+          "quote": "맡겨",
+          "text": "가",
+          "turn": "c1"
+        },
+        {
+          "id": "n3",
+          "kind": "open",
+          "quote": "맡겨",
+          "text": "가",
+          "turn": "c1"
+        },
+        {
+          "id": "n4",
+          "kind": "promise",
+          "quote": "맡겨",
+          "text": "가",
+          "turn": "c1"
+        }
+      ],
+      "side": null,
+      "through": "c2"
+    }
+  ],
+  "sends": [
+    {
+      "agent": "U1",
+      "agent_name": "Pickle",
+      "at": 1000,
+      "author": "secretary",
+      "automatic": false,
+      "channel": "C1",
+      "channel_name": "talks",
+      "id": "s1",
+      "link": null,
+      "reason": "이유",
+      "replaces": null,
+      "state": "feedback",
+      "text": "안녕",
+      "turn": "c2"
+    }
+  ],
+  "sides": [
+    {
+      "after": "c2",
+      "at": 1700,
+      "closed": false,
+      "id": "s1",
+      "title": "곁"
+    }
+  ],
+  "tasks": [
+    {
+      "created": 1000,
+      "error": null,
+      "id": "t1",
+      "order": {
+        "brief": "배경",
+        "constraints": [
+          "조심"
+        ],
+        "exclusions": [
+          "삭제"
+        ],
+        "folder": "/project",
+        "instruction": "맡겨",
+        "title": "고치기"
+      },
+      "passes": [
+        {
+          "applied": null,
+          "artifact": "보고 t1 v1.md",
+          "base": "aaa",
+          "cancelled": false,
+          "commit": "bbb",
+          "confirmed": 1,
+          "conflict": true,
+          "fresh": false,
+          "handovers": [
+            {
+              "at": 1200,
+              "from": {
+                "agent": "claude",
+                "effort": "high",
+                "model": "a-model"
+              },
+              "reason": "이유",
+              "to": {
+                "agent": "codex",
+                "effort": "",
+                "model": ""
+              }
+            }
+          ],
+          "hold": null,
+          "notes": [
+            {
+              "at": 1500,
+              "end": 1,
+              "id": "n1",
+              "passage": "본문",
+              "start": 0,
+              "text": "짧게"
+            }
+          ],
+          "plan": {
+            "nodes": [
+              {
+                "after": [],
+                "bot": "checker",
+                "check": "true",
+                "id": "a",
+                "keep_files": true,
+                "level": "high",
+                "mode": "change",
+                "name": "가",
+                "prompt": "일"
+              },
+              {
+                "after": [
+                  "a"
+                ],
+                "bot": null,
+                "check": "",
+                "id": "b",
+                "keep_files": false,
+                "level": "easy",
+                "mode": "ask",
+                "name": "나",
+                "prompt": "일"
+              }
+            ]
+          },
+          "remark": {
+            "action": "revise",
+            "at": 1600,
+            "comment": "더"
+          },
+          "report": {
+            "addressed": [
+              {
+                "done": true,
+                "how": "줄임",
+                "number": 1
+              }
+            ],
+            "artifact": {
+              "body": "본문",
+              "title": "보고"
+            },
+            "conclusion": "바꿨습니다",
+            "feedback": {
+              "blocks": "마무리",
+              "options": [
+                {
+                  "consequence": "a",
+                  "label": "A"
+                }
+              ],
+              "question": "어느 쪽?"
+            },
+            "limits": [
+              "Mac"
+            ],
+            "next": "없음",
+            "status": "needs_feedback",
+            "verification": [
+              {
+                "criterion": "b",
+                "result": "c",
+                "what": "a"
+              }
+            ]
+          },
+          "run": "m_1",
+          "workflow": "t1r1",
+          "workspace": "/copy"
+        },
+        {
+          "applied": 1900,
+          "artifact": null,
+          "base": null,
+          "cancelled": true,
+          "commit": null,
+          "confirmed": 0,
+          "conflict": false,
+          "fresh": true,
+          "handovers": [],
+          "hold": {
+            "reason": "다 썼습니다.",
+            "until": 3000
+          },
+          "notes": [],
+          "plan": null,
+          "remark": null,
+          "report": null,
+          "run": null,
+          "workflow": null,
+          "workspace": null
+        }
+      ],
+      "stage": null,
+      "state": "feedback",
+      "updated": 2000
+    }
+  ],
+  "topics": [
+    {
+      "after": "c4",
+      "at": 1800
+    }
+  ],
+  "turns": [
+    {
+      "adopted": null,
+      "at": 1000,
+      "by": null,
+      "error": null,
+      "from": "user",
+      "id": "c1",
+      "side": null,
+      "state": "done",
+      "task": null,
+      "text": "맡겨"
+    },
+    {
+      "adopted": null,
+      "at": 1000,
+      "by": {
+        "agent": "claude",
+        "effort": "high",
+        "model": "a-model"
+      },
+      "error": null,
+      "from": "secretary",
+      "id": "c2",
+      "side": null,
+      "state": "done",
+      "task": "t1",
+      "text": "맡겼습니다."
+    },
+    {
+      "adopted": null,
+      "at": 1000,
+      "by": null,
+      "error": "로그인",
+      "from": "user",
+      "id": "c3",
+      "side": "s1",
+      "state": "failed",
+      "task": null,
+      "text": "곁말"
+    },
+    {
+      "adopted": "s1",
+      "at": 1000,
+      "by": null,
+      "error": null,
+      "from": "user",
+      "id": "c4",
+      "side": null,
+      "state": "done",
+      "task": null,
+      "text": "결론"
+    }
+  ]
+}

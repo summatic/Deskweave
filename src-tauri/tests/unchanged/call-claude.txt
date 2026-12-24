@@ -1,0 +1,86 @@
+==== claude in HOME/Deskweave/personal/project
+-p
+--output-format
+json
+--no-session-persistence
+--strict-mcp-config
+--disable-slash-commands
+--tools
+Read,Glob,Grep
+--permission-mode
+dontAsk
+--permission-prompts
+none
+--setting-sources
+
+--settings
+{"permissions":{"deny":["Read(/HOME/Deskweave/personal/accounts/**)","Read(/HOME/Deskweave/engine/personal/evoroute/.token)"]}}
+--system-prompt
+역할 "따옴표"
+--json-schema
+{"type":"object"}
+--model
+a-model
+--effort
+high
+---- prompt
+물음
+==== claude in HOME/Deskweave/personal/project
+-p
+--output-format
+json
+--no-session-persistence
+--strict-mcp-config
+--disable-slash-commands
+--tools
+Read,Glob,Grep
+--permission-mode
+dontAsk
+--permission-prompts
+none
+--setting-sources
+
+--settings
+{"permissions":{"deny":["Read(/HOME/Deskweave/personal/accounts/**)","Read(/HOME/Deskweave/engine/personal/evoroute/.token)"]}}
+--system-prompt
+역할 "따옴표"
+--json-schema
+{"type":"object"}
+--model
+a-model
+--effort
+high
+---- prompt
+물음
+==== claude in HOME/Deskweave/personal/project
+-p
+--output-format
+json
+--no-session-persistence
+--strict-mcp-config
+--disable-slash-commands
+--tools
+Read,Glob,Grep
+--permission-mode
+dontAsk
+--permission-prompts
+none
+--setting-sources
+
+--settings
+{"permissions":{"deny":["Read(/HOME/Deskweave/personal/accounts/**)","Read(/HOME/Deskweave/engine/personal/evoroute/.token)"]}}
+--system-prompt
+역할 "따옴표"
+--json-schema
+{"type":"object"}
+--model
+a-model
+--effort
+high
+---- prompt
+물음
+
+# 돌려받은 답
+앱이 아래 답을 받지 않았습니다. 이유: 늘
+이유를 고친 전체 답을 다시 내세요.
+{"reply":"답"}

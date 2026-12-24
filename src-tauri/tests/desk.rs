@@ -324,6 +324,24 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let again = open();
     assert_eq!(ended(&again, &id).state, TaskState::Feedback);
     assert_eq!(last_task().passes[1].run, run);
+
+    // It closed after Evoroute had begun the run and before its ID was kept. Trying again finds that
+    // run and does not start a second one.
+    rusqlite::Connection::open(dirs.records.join("records.db"))
+        .unwrap()
+        .execute_batch(
+            "DELETE FROM outcomes WHERE number = 2 AND name IN ('run', 'commit', 'report');
+             UPDATE tasks SET state = 'running', stage = 'running';",
+        )
+        .unwrap();
+    let again = open();
+    assert_eq!(ended(&again, &id).state, TaskState::Failed);
+    again.retry(&id).unwrap();
+    assert_eq!(ended(&again, &id).state, TaskState::Feedback);
+    assert_eq!(last_task().passes[1].run, run);
+    let flows = Workflows::new(Evoroute::new(&home.0, Space::Personal).unwrap());
+    let runs = flows.runs(&format!("{id}r2")).unwrap();
+    assert_eq!(runs["missions"].as_array().unwrap().len(), 1);
     let view = desk.chat().unwrap().tasks.pop().unwrap();
     assert_eq!(view.workflows, [format!("{id}r1"), format!("{id}r2")]);
 
