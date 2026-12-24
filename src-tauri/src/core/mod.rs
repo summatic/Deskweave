@@ -9,4 +9,5 @@ pub mod ports;
 pub mod secretary;
 pub mod talk;
 pub mod task;
+pub mod way;
 pub mod workflow;

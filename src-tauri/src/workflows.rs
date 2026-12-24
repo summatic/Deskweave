@@ -15,6 +15,7 @@ use tauri::WebviewWindow;
 use crate::chain::{at_first, origin};
 use crate::core::agent::AGENTS;
 pub use crate::core::agent::{Assistants, Choice, Level, Levels};
+use crate::core::way::way;
 pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
 use crate::own_checks::{self, HOW_TO_CHECK};
@@ -185,6 +186,19 @@ impl Workflow {
             }
             if let Some(note) = rest.and_then(|rest| rest.notes.get(&node.id)) {
                 prompt += &format!("\n\n{}", give(format!("note_{}", node.id), note));
+            }
+            // A bot's instructions say how it works.
+            if node.mode == Mode::Change && node.bot.is_none() {
+                let level = match node.worker {
+                    Worker::Level { level } => level,
+                    _ => Level::Med,
+                };
+                if let Some(way) = way(levels, level) {
+                    prompt += &format!(
+                        "\n\n# 일하는 방식\n할 일이나 이 프로젝트의 규칙과 다르면 그쪽을 따릅니다.\n{}",
+                        give(format!("way_{}", node.id), &way)
+                    );
+                }
             }
             // Codex and Antigravity have their own rules for commands.
             let checks_itself = node.mode == Mode::Change && agent == "claude";

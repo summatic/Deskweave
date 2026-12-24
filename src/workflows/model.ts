@@ -44,7 +44,10 @@ export interface Workflow {
   nodes: FlowNode[];
 }
 
-export type Levels = Record<Level, Choice | null>;
+export type Levels = Record<Level, Choice | null> & {
+  /** How agents go about changing code. Missing for the app's own way, empty for none. */
+  way?: string;
+};
 
 export interface Verification {
   type: string;
@@ -166,6 +169,7 @@ export const NO_LEVELS: Levels = { high: null, med: null, easy: null };
 /** Keeps what the user chose and gives the other difficulties the suggested model. */
 export function fillLevels(levels: Levels): Levels {
   return {
+    ...levels,
     high: levels.high ?? SUGGESTED_LEVELS.high,
     med: levels.med ?? SUGGESTED_LEVELS.med,
     easy: levels.easy ?? SUGGESTED_LEVELS.easy,

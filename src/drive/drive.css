@@ -1,0 +1,72 @@
+.drive {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.drive-connect {
+  max-width: 620px;
+  padding: 10px 16px 24px;
+}
+
+.drive-connect h2 {
+  font-size: inherit;
+}
+
+.drive-connect ol {
+  padding-left: 18px;
+}
+
+.drive-connect li {
+  margin-bottom: 8px;
+  line-height: 1.7;
+}
+
+.drive-connect label {
+  display: block;
+  margin-top: 6px;
+}
+
+.drive-connect input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.drive-muted {
+  color: var(--muted);
+}
+
+.drive-error {
+  color: var(--error);
+}
+
+.drive-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 12px 0;
+}
+
+.documents .drive-places button {
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.drive-files nav footer {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
+.drive-files nav footer button {
+  display: block;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.drive-draft {
+  flex: 1;
+  min-height: 0;
+  margin: 8px;
+  resize: none;
+  font: 12px/1.6 ui-monospace, Menlo, monospace;
+}
