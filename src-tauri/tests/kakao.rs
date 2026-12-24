@@ -32,6 +32,9 @@ struct Device {
     open: Option<String>,
     said: Vec<String>,
     input: String,
+    /// Going back puts it away first, and leaves the room open.
+    keyboard: bool,
+    left_kakao: bool,
     fault: Fault,
     presses: usize,
     opened: usize,
@@ -124,7 +127,7 @@ impl Phone for Fake {
                     return Err("끊김".into());
                 }
             }
-            y if y >= INPUT => {}
+            y if y >= INPUT => device.keyboard = true,
             y => {
                 device.opened += 1;
                 let index = match device.fault {
@@ -147,7 +150,11 @@ impl Phone for Fake {
     }
 
     fn back(&mut self) -> Result<(), String> {
-        self.0.lock().unwrap().open = None;
+        let mut device = self.0.lock().unwrap();
+        if std::mem::take(&mut device.keyboard) {
+            return Ok(());
+        }
+        device.left_kakao |= device.open.take().is_none();
         Ok(())
     }
 
@@ -282,6 +289,7 @@ fn an_approved_message_is_sent_once() {
     setup.fake.device(|it| {
         assert_eq!((it.presses, it.said.len()), (1, 1));
         assert_eq!(it.open, None, "an open room would mark messages as read");
+        assert!(!it.left_kakao);
     });
 
     // Changed words are the ones that go out.
@@ -302,7 +310,11 @@ fn nothing_is_pressed_when_something_looks_wrong() {
     let refused = |why: &str| {
         let send = setup.approve("갈게");
         assert_eq!(send.state, SendState::Failed, "{why}");
-        assert_eq!(setup.fake.device(|it| it.presses), 0, "{why}");
+        setup.fake.device(|it| {
+            assert_eq!(it.presses, 0, "{why}");
+            assert!(it.fault == Fault::OtherApp || it.open.is_none(), "{why}");
+            assert!(!it.left_kakao, "{why}");
+        });
     };
     for fault in [Fault::OtherRoomOpens, Fault::TextChanges, Fault::OtherApp] {
         setup.fake.device(|it| it.fault = fault);

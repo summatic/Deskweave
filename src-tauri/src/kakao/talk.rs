@@ -7,6 +7,10 @@ use crate::slack::Failed;
 
 /// So many looks at a screen that should change.
 const LOOKS: usize = 12;
+/// So many looks before a room counts as still open. Another press too early would leave KakaoTalk.
+const LOOKS_AT_CLOSING: usize = 5;
+/// The first press may only put the keyboard away.
+const MOST_BACKS: usize = 3;
 /// KakaoTalk may shorten a long message in the conversation.
 const SURE_CHARS: usize = 100;
 
@@ -18,21 +22,24 @@ fn look(phone: &mut dyn Phone) -> Result<Element, String> {
     }
 }
 
-/// The rooms at the top of the list. Opens none of them, so nothing gets marked as read.
-pub fn rooms(phone: &mut dyn Phone) -> Result<Vec<Room>, String> {
-    let rooms = look(phone)?.rooms();
+/// The rooms at the top of the list, and whether one is open beside it. Opens none of them, so
+/// nothing gets marked as read.
+pub fn rooms(phone: &mut dyn Phone) -> Result<(Vec<Room>, bool), String> {
+    let screen = look(phone)?;
+    let rooms = screen.rooms();
     match rooms.is_empty() {
         true => Err("카카오톡에서 채팅 목록을 열어 두어야 읽을 수 있습니다.".into()),
-        false => Ok(rooms),
+        false => Ok((rooms, screen.conversation().is_some())),
     }
 }
 
 /// Looks until `found` finds something.
 fn wait<T>(
     phone: &mut dyn Phone,
+    looks: usize,
     found: impl Fn(&Element) -> Option<T>,
 ) -> Result<Option<T>, String> {
-    for _ in 0..LOOKS {
+    for _ in 0..looks {
         if let Some(found) = found(&look(phone)?) {
             return Ok(Some(found));
         }
@@ -43,7 +50,7 @@ fn wait<T>(
 
 /// Opens a room, which marks its messages as read.
 fn open(phone: &mut dyn Phone, name: &str) -> Result<(), String> {
-    let rooms = rooms(phone)?;
+    let (rooms, _) = rooms(phone)?;
     let mut same = rooms.iter().filter(|room| room.name == name);
     let room = same
         .next()
@@ -56,31 +63,46 @@ fn open(phone: &mut dyn Phone, name: &str) -> Result<(), String> {
         let conversation = screen.conversation()?;
         (conversation.title == name && conversation.input().is_some()).then_some(())
     };
-    wait(phone, is_open)?.ok_or("방을 열었지만 제목이 고른 방과 같은지 확인하지 못했습니다.".into())
+    wait(phone, LOOKS, is_open)?
+        .ok_or("방을 열었지만 제목이 고른 방과 같은지 확인하지 못했습니다.".into())
 }
 
 /// What is in view in a room. Marks its messages as read.
 pub fn read(phone: &mut dyn Phone, name: &str) -> Result<Vec<String>, String> {
-    open(phone, name)?;
     let shown = |screen: &Element| {
         let conversation = screen.conversation().filter(|it| it.title == name)?;
         let bubbles = conversation.bubbles();
         let messages: Vec<String> = bubbles.iter().map(|parts| parts.join("\n")).collect();
         Some(messages).filter(|messages| !messages.is_empty())
     };
-    let messages = wait(phone, shown);
+    let messages = open(phone, name).and_then(|()| wait(phone, LOOKS, shown));
     leave(phone);
     Ok(messages?.unwrap_or_default())
 }
 
-/// An open room would mark everything that comes in as read. Failing changes nothing about what
-/// was done before.
+/// Closes the room that is open, which would mark everything that comes in as read. Presses only
+/// while a room is seen to be open. One that stays open is noticed at the next look at the list.
 fn leave(phone: &mut dyn Phone) {
-    let _ = phone.back();
+    let closed = |screen: &Element| screen.conversation().is_none().then_some(());
+    for _ in 0..MOST_BACKS {
+        match look(phone) {
+            Ok(screen) if screen.conversation().is_some() => {}
+            _ => return,
+        }
+        if phone.back().is_err() || !matches!(wait(phone, LOOKS_AT_CLOSING, closed), Ok(None)) {
+            return;
+        }
+    }
 }
 
 /// Nothing is sent unless the room, and then exactly this text in it, was seen right before.
 pub fn send(phone: &mut dyn Phone, name: &str, text: &str) -> Result<(), Failed> {
+    let sent = press(phone, name, text);
+    leave(phone);
+    sent
+}
+
+fn press(phone: &mut dyn Phone, name: &str, text: &str) -> Result<(), Failed> {
     let button = write(phone, name, text).map_err(Failed::NotSent)?;
     let unknown = |reason: String| {
         Failed::Unknown(format!(
@@ -96,9 +118,8 @@ pub fn send(phone: &mut dyn Phone, name: &str, text: &str) -> Result<(), Failed>
         let there = last.any(|part| is_shown_as(text, part));
         (conversation.send_button().is_none() && there).then_some(())
     };
-    let seen = wait(phone, sent);
-    leave(phone);
-    seen.map_err(unknown)?
+    wait(phone, LOOKS, sent)
+        .map_err(unknown)?
         .ok_or_else(|| unknown("카카오톡에서 방을 확인해 주세요.".into()))
 }
 
@@ -108,7 +129,6 @@ fn write(phone: &mut dyn Phone, name: &str, text: &str) -> Result<(i64, i64), St
     let screen = look(phone)?;
     let conversation = screen.conversation().ok_or("열린 방이 닫혔습니다.")?;
     if conversation.send_button().is_some() {
-        leave(phone);
         return Err("이 방의 입력칸에 쓰던 글이 있어 보내지 않았습니다.".into());
     }
     let (_, at) = conversation.input().ok_or("입력칸이 없습니다.")?;
@@ -119,7 +139,7 @@ fn write(phone: &mut dyn Phone, name: &str, text: &str) -> Result<(i64, i64), St
             let (written, _) = conversation.input()?;
             conversation.send_button().filter(|_| written == text)
         };
-        wait(phone, ready)
+        wait(phone, LOOKS, ready)
     });
     if let Ok(Some(button)) = written {
         return Ok(button);
@@ -131,7 +151,6 @@ fn write(phone: &mut dyn Phone, name: &str, text: &str) -> Result<(i64, i64), St
     });
     if still_there {
         let _ = phone.fill("");
-        leave(phone);
     }
     written?;
     Err("입력칸의 글이 보낼 글과 같은지 확인하지 못해 보내지 않았습니다.".into())

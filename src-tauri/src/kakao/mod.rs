@@ -99,6 +99,7 @@ struct Known {
     rooms: Vec<Room>,
     messages: HashMap<String, Vec<Message>>,
     problem: Option<String>,
+    room_open: bool,
 }
 
 /// What was read, only in memory. The desk looks here for what the secretary may know.
@@ -164,6 +165,8 @@ pub struct View {
     settings: Settings,
     /// Why nothing can be read now.
     problem: Option<String>,
+    /// Whether a room is open in the device, where everything that comes in counts as read.
+    room_open: bool,
     /// What the user can pick from.
     seen: Vec<Room>,
     heard: Vec<Heard>,
@@ -206,6 +209,7 @@ impl Service {
         Ok(View {
             settings,
             problem: known.problem,
+            room_open: known.room_open,
             seen: known.rooms,
             heard,
         })
@@ -220,7 +224,10 @@ impl Service {
         }
         let rooms = self.connected(&mut phone).and_then(talk::rooms);
         match rooms {
-            Ok(rooms) => self.seen.take(&settings.rooms, rooms),
+            Ok((rooms, open)) => {
+                self.seen.take(&settings.rooms, rooms);
+                self.seen.lock().room_open = open;
+            }
             Err(problem) => self.seen.lock().problem = Some(problem),
         }
         Ok(())
