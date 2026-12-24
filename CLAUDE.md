@@ -1,6 +1,6 @@
 # Deskweave 작업 규칙
 
-macOS용 데스크톱 작업 공간 앱입니다(Tauri 2, 화면은 React, 나머지는 Rust). 목표와 설치는 [README.md](README.md), 기능 설명은 [docs/guide.md](docs/guide.md), 창과 테마를 더하는 방법은 [docs/development.md](docs/development.md), Mac에서 손으로 확인할 것은 [docs/mac-checks.md](docs/mac-checks.md)에 있습니다. 새 기능의 설명은 `docs/guide.md`에 씁니다.
+macOS용 데스크톱 작업 공간 앱입니다(Tauri 2, 화면은 React, 나머지는 Rust). 목표와 설치는 [README.md](README.md), 기능 설명은 [docs/guide.md](docs/guide.md), 창과 테마를 더하는 방법은 [docs/development.md](docs/development.md), Mac에서 손으로 확인할 것은 [docs/mac-checks.md](docs/mac-checks.md), 화면과 동작의 결정은 [design/interaction-spec.md](design/interaction-spec.md)에 있습니다. 새 기능의 설명은 `docs/guide.md`에 씁니다.
 
 ## 일하는 원칙
 Andrej Karpathy가 짚은 코딩 에이전트의 흔한 실수를 막는 네 가지입니다.
