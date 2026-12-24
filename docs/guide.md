@@ -266,6 +266,9 @@ kill "$(lsof -tiTCP:7811 -sTCP:LISTEN)"
 
 - 차단은 실수를 막는 장치입니다. 두 창은 같은 macOS 사용자로 실행되므로, 일부러 우회하려는 프로그램까지 막지는 못합니다.
 - 읽기를 막는 대상은 다른 창의 `~/Deskweave` 폴더와, 두 창 모두의 작업 기록(`records`), 앱 설정(`settings`), Evoroute(`engine`)입니다. 홈 폴더의 나머지는 두 창에서 모두 읽을 수 있습니다.
+- 내려받은 패키지와 빌드 캐시는 창마다 `~/Deskweave/<창>/cache`에 따로 둡니다(npm, Yarn, pip, uv, Go, Puppeteer, Cargo). 그래서 처음 한 번은 패키지를 다시 내려받고, 디스크를 더 씁니다. 앱 밖에서 쓰는 `~/.npm`, `~/.cache`, `~/.cargo`에는 창 안의 프로그램이 쓰지 못합니다.
+- Cargo는 캐시만 옮길 수 없어 `CARGO_HOME`을 통째로 창 안에 둡니다. `cargo login`으로 저장한 비공개 레지스트리 로그인은 창마다 다시 해야 합니다.
+- `~/Library/Caches`와 `~/.local/share`처럼 Mac 앱과 도구가 함께 쓰는 폴더에는 두 창이 모두 쓸 수 있습니다.
 - 창 안의 터미널에서는 `open`으로 앱이나 웹 주소를 열 수 없고, `osascript`로 다른 앱을 조종할 수 없습니다. 이렇게 켠 앱은 차단 밖에서 실행되기 때문입니다.
 - macOS는 샌드박스 안에서 샌드박스를 또 켜지 못합니다. 그래서 이 앱 안에서는 Codex 자체 샌드박스를 끄고 창 전체의 차단에 맡깁니다. Codex 샌드박스가 기본으로 막던 네트워크 접속은 막지 않습니다. Claude Code의 `/sandbox`와 Antigravity의 `--sandbox`, `--mode auto`도 켜지 마세요.
 - 같은 이유로 앱 터미널(zsh)에서 입력한 `agy`는 자체 샌드박스와 `auto` 모드를 끄고 시작합니다. 명령과 수정은 Antigravity가 먼저 물어봅니다. 다른 셸이나 스크립트에서 실행한 `agy`에는 적용되지 않아 셸 명령이 실패할 수 있습니다.

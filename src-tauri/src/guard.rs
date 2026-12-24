@@ -28,15 +28,12 @@ use crate::space::{replace_file, Space, SpaceDirs};
 
 /// What ordinary tools have to change outside the space. Folders that hold programs or startup
 /// files (`~/.local/bin`, `~/.cargo/bin`, `~/.zshrc`, `~/Library/LaunchAgents`) are left out on
-/// purpose: a file planted there would later run without these limits.
+/// purpose: a file planted there would later run without these limits. So are the package caches
+/// (`~/.cache`, `~/.npm`, `~/.cargo`): each space has its own, see `SpaceDirs::caches`.
 const WRITABLE_IN_HOME: &[&str] = &[
-    ".cache",
-    ".cargo/git",
-    ".cargo/registry",
     ".gemini",
     ".local/share",
     ".local/state",
-    ".npm",
     "Library/Application Support",
     "Library/Caches",
     "Library/Keychains",
@@ -179,10 +176,16 @@ impl Guard {
         let words: Vec<String> = self
             .wrapper(&agents)?
             .iter()
-            .map(|word| format!("'{}'", word.to_string_lossy().replace('\'', r"'\''")))
+            .map(|word| shell_quote(word))
+            .collect();
+        // Evoroute hands on only the variables that it knows.
+        let caches: String = own
+            .caches()
+            .iter()
+            .map(|(name, path)| format!("export {name}={}\n", shell_quote(path.as_os_str())))
             .collect();
         let script = format!(
-            "#!/bin/sh\n# Written by Deskweave.\nexec {} \"$@\"\n",
+            "#!/bin/sh\n# Written by Deskweave.\n{caches}exec {} \"$@\"\n",
             words.join(" ")
         );
         replace_file(&launcher, script.as_bytes())?;
@@ -346,6 +349,10 @@ impl Guard {
         }
         profile
     }
+}
+
+fn shell_quote(word: &OsStr) -> String {
+    format!("'{}'", word.to_string_lossy().replace('\'', r"'\''"))
 }
 
 fn quote(path: &Path) -> String {

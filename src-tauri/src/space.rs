@@ -99,6 +99,7 @@ fn tidy_name(name: &str) -> Option<String> {
 #[derive(Clone, Debug)]
 pub struct SpaceDirs {
     pub space: Space,
+    pub home: PathBuf,
     pub root: PathBuf,
     pub claude: PathBuf,
     pub codex: PathBuf,
@@ -135,6 +136,7 @@ impl SpaceDirs {
         let evoroute = engine.join("evoroute");
         Self {
             space,
+            home: home.to_path_buf(),
             claude: root.join("accounts").join("claude"),
             codex: root.join("accounts").join("codex"),
             brain: root.join("second-brain"),
@@ -225,6 +227,22 @@ impl SpaceDirs {
         )
     }
 
+    /// Where common tools keep what they download and build. A cache holds code that runs later, so the
+    /// spaces must not share one, or use the one that the user's own terminals use.
+    pub fn caches(&self) -> [(&'static str, PathBuf); 7] {
+        let cache = self.root.join("cache");
+        [
+            ("XDG_CACHE_HOME", cache.clone()),
+            ("npm_config_cache", cache.join("npm")),
+            ("YARN_CACHE_FOLDER", cache.join("yarn")),
+            ("PIP_CACHE_DIR", cache.join("pip")),
+            ("GOCACHE", cache.join("go-build")),
+            ("PUPPETEER_CACHE_DIR", cache.join("puppeteer")),
+            // Cargo has no setting for its downloads alone.
+            ("CARGO_HOME", cache.join("cargo")),
+        ]
+    }
+
     /// The folder zsh is pointed at so that it reads `SHELL_STARTUP` first.
     fn shell(&self) -> PathBuf {
         self.root.join("shell")
@@ -249,7 +267,8 @@ impl SpaceDirs {
             .env("DESKWEAVE_BRAIN", &self.brain)
             .env("TMUX_TMPDIR", &self.run)
             .env("DESKWEAVE_ARTIFACTS", &self.artifacts)
-            .env("ZDOTDIR", self.shell());
+            .env("ZDOTDIR", self.shell())
+            .envs(self.caches());
         if let Some(own) = std::env::var_os("ZDOTDIR") {
             command.env("DESKWEAVE_USER_ZDOTDIR", own);
         }

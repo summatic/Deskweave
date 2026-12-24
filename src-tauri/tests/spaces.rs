@@ -220,6 +220,18 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     assert!(!home.0.join(".zshrc").exists());
     assert!(!home.0.join("project").exists());
 
+    // Nor in the package caches that the user's own terminals and the other space use.
+    let caches = [".cache", ".npm", ".cargo/registry"].map(|folder| home.0.join(folder));
+    for cache in &caches {
+        fs::create_dir_all(cache).unwrap();
+        screen.run(&format!("echo planted > {}/planted", cache.display()));
+        assert!(!cache.join("planted").exists());
+    }
+    assert_eq!(
+        screen.run("echo $npm_config_cache"),
+        personal.root.join("cache/npm").to_string_lossy()
+    );
+
     // The other space works, reads its own file, and cannot be driven from this one.
     let mut other = Screen::open(&home.0, Space::Work);
     assert_eq!(other.run(&format!("cat {secret}; echo")), CANARY);
