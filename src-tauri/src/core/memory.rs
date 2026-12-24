@@ -11,11 +11,10 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::core::ports::{Assistant, Request};
-use crate::core::talk::shortened;
-pub use crate::core::talk::{Closed, Digest, Kind, Note, Side, Topic};
-use crate::desk::{From, Turn, TurnState};
-use crate::workflows::Choice;
+use super::agent::Choice;
+use super::ports::{Assistant, Request};
+use super::talk::{shortened, From, Turn, TurnState};
+pub use super::talk::{Closed, Digest, Kind, Note, Side, Topic};
 
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// More than this since the last digest is summarised, up to `KEPT_CHARS` from the end.
@@ -196,6 +195,7 @@ pub fn digest(
     context: &Context,
     due: &Due,
     new_id: impl Fn() -> Result<String, String>,
+    now: impl Fn() -> u64,
 ) -> Result<Digest, String> {
     let turns = &context.turns[..due.count];
     let through = turns.last().ok_or("정리할 대화가 없습니다.")?;
@@ -242,7 +242,7 @@ pub fn digest(
         notes,
         closed,
         model: choice.model.clone(),
-        at: crate::attention::now(),
+        at: now(),
     })
 }
 
@@ -352,7 +352,7 @@ fn schema() -> Value {
 }
 
 /// The same state without one note that the user does not want kept.
-pub fn without(digest: &Digest, note: &str, id: String) -> Result<Digest, String> {
+pub fn without(digest: &Digest, note: &str, id: String, now: u64) -> Result<Digest, String> {
     let mut next = digest.clone();
     let at = next.notes.iter().position(|known| known.id == note);
     let note = next.notes.remove(at.ok_or("이미 없는 항목입니다.")?);
@@ -361,7 +361,7 @@ pub fn without(digest: &Digest, note: &str, id: String) -> Result<Digest, String
         turn: None,
         reason: "사용자가 지웠습니다.".into(),
     }];
-    (next.id, next.model, next.at) = (id, String::new(), crate::attention::now());
+    (next.id, next.model, next.at) = (id, String::new(), now);
     Ok(next)
 }
 
@@ -524,9 +524,9 @@ mod tests {
 
     #[test]
     fn the_user_can_remove_a_note() {
-        let next = without(&saved("d1", "c1"), "n1", "d2".into()).unwrap();
+        let next = without(&saved("d1", "c1"), "n1", "d2".into(), 2).unwrap();
         assert_eq!(next.notes.len(), 1);
         assert_eq!(next.closed[0].note.id, "n1");
-        assert!(without(&next, "n1", "d3".into()).is_err());
+        assert!(without(&next, "n1", "d3".into(), 3).is_err());
     }
 }

@@ -317,7 +317,7 @@ fn agents_get_the_same_words_and_limits() {
     }
 
     home.answers(json!({ "reply": "답", "task": null, "messages": [] }));
-    secretary::reply(&caller, &dirs, &claude, &asked(&project), &going).unwrap();
+    secretary::reply(&caller, &dirs.root, &claude, &asked(&project), &going).unwrap();
     home.called(&dirs, "secretary.txt");
 
     let order = Order {
@@ -399,7 +399,7 @@ fn agents_get_the_same_words_and_limits() {
         topic_ends: false,
     };
     let new_id = || Ok("d2".into());
-    memory::digest(&caller, &claude, &project, &context, &due, new_id).unwrap();
+    memory::digest(&caller, &claude, &project, &context, &due, new_id, || 1).unwrap();
     home.called(&dirs, "digest.txt");
 }
 

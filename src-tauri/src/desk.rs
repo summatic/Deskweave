@@ -21,6 +21,7 @@ use crate::apply::{Applied, Work};
 use crate::attention::{agent_name, Item, Open, Turn as Whose};
 use crate::balance::{self, Handover, Hold, Pick, Role, MOST_HANDOVERS};
 use crate::changes::{Changed, Patch, Projects};
+use crate::contacts;
 use crate::core::ports::Assistant;
 pub use crate::core::ports::Records;
 pub use crate::core::talk::{From, Turn, TurnState};
@@ -537,7 +538,7 @@ impl Desk {
         let of_side = |digest: &&Digest| digest.side.as_deref() == side;
         let latest = digests.iter().rev().find(of_side);
         let latest = latest.ok_or("정리한 기억이 없습니다.")?;
-        let next = memory::without(latest, note, new_id('d')?)?;
+        let next = memory::without(latest, note, new_id('d')?, now())?;
         self.0.records.add_digest(&next)?;
         self.announce();
         Ok(())
@@ -592,6 +593,7 @@ impl Desk {
             &context,
             &due,
             || new_id('d'),
+            now,
         )?;
         records.add_digest(&digest)?;
         Ok(true)
@@ -830,7 +832,7 @@ impl Desk {
         turns.push(next);
         let next = turns.last().expect("just added");
         // Fixed for the whole answer, so that it cannot name anybody who was not on its list.
-        let contacts = Contacts::load(&self.dirs().settings);
+        let contacts = contacts::load(&self.dirs().settings);
         let heard = match contacts.asks_about_rooms(&next.text) {
             true => self.0.rooms.heard(),
             false => Vec::new(),
@@ -861,11 +863,10 @@ impl Desk {
                     side: next.side.clone(),
                     adopted: None,
                 };
-                let sends: Vec<Send> = answer
-                    .messages
-                    .into_iter()
-                    .filter_map(|message| message.send(&contacts, &reply, heard_any))
-                    .collect::<Result<_, _>>()?;
+                let mut sends = Vec::new();
+                for message in answer.messages {
+                    sends.extend(message.send(new_id('s')?, &contacts, &reply, heard_any));
+                }
                 records.reply(&next.id, &reply, task.as_ref(), &sends)?;
                 if let Some(task) = task {
                     self.start(&task.id);
@@ -918,8 +919,13 @@ impl Desk {
         };
         self.as_secretary(|choice| {
             let never = AtomicBool::new(false);
-            let answer =
-                secretary::reply(&*self.0.assistant, &self.dirs(), choice, &asked, &never)?;
+            let answer = secretary::reply(
+                &*self.0.assistant,
+                &self.dirs().root,
+                choice,
+                &asked,
+                &never,
+            )?;
             Ok((answer, choice.clone()))
         })
     }

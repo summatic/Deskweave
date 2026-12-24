@@ -8,17 +8,14 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::bots::Bot;
-use crate::core::ports::{Assistant, Request};
-use crate::core::talk::shortened;
-use crate::desk::{new_id, From, Turn};
-use crate::kakao;
-use crate::lead::Order;
-use crate::memory::Digest;
-use crate::records::{Send, SendState};
-use crate::slack::{self, ChannelAgent, MOST_CHARS as MOST_CHARS_IN_SLACK};
-use crate::space::SpaceDirs;
-use crate::workflows::Choice;
+use super::agent::Choice;
+use super::ports::{Assistant, Request};
+use super::talk::{
+    shortened, Digest, From, Heard, Send, SendState, Turn, KAKAO, MOST_CHARS_IN_KAKAO,
+    MOST_CHARS_IN_SLACK,
+};
+use super::task::Order;
+use super::workflow::Bot;
 
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// How much of the conversation goes along, from its end.
@@ -126,57 +123,52 @@ pub struct Written {
     pub state: &'static str,
 }
 
-fn address(agent: &ChannelAgent) -> String {
-    format!("{}/{}", agent.channel, agent.id)
+/// Somebody whom the user lets the secretary write to: an agent in a Slack channel, or a room of
+/// KakaoTalk.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Contact {
+    pub channel: String,
+    pub channel_name: String,
+    pub agent: String,
+    pub agent_name: String,
 }
 
-/// Whom the user lets the secretary write to.
+impl Contact {
+    /// How the secretary names it.
+    pub fn address(&self) -> String {
+        format!("{}/{}", self.channel, self.agent)
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Contacts {
-    pub slack: slack::Settings,
-    pub kakao: kakao::Settings,
+    /// Only those that the user wants used now.
+    pub all: Vec<Contact>,
+    /// Whether KakaoTalk is on.
+    pub kakao: bool,
 }
 
 impl Contacts {
-    /// Settings that cannot be read allow nobody.
-    pub fn load(folder: &Path) -> Self {
-        Self {
-            slack: slack::Settings::load(folder).unwrap_or_default(),
-            kakao: kakao::Settings::load(folder).unwrap_or_default(),
-        }
-    }
-
     pub fn reachable(&self) -> Vec<Reachable> {
-        // Off means that the user does not want it used now.
-        let agents = self.slack.agents.iter().filter(|_| self.slack.enabled);
-        let agents = agents.map(|agent| Reachable {
-            to: address(agent),
-            name: agent.name.clone(),
-            channel: channel_name(&self.slack, &agent.channel),
+        let all = self.all.iter().map(|contact| Reachable {
+            to: contact.address(),
+            name: contact.agent_name.clone(),
+            channel: contact.channel_name.clone(),
         });
-        let rooms = self.kakao.rooms.iter().filter(|_| self.kakao.enabled);
-        let rooms = rooms.map(|room| Reachable {
-            to: kakao::address(room),
-            name: room.clone(),
-            channel: kakao::NAME.into(),
-        });
-        agents.chain(rooms).collect()
+        all.collect()
     }
 
     /// Whether the user's words are about KakaoTalk. Only then does the secretary get what other
     /// people wrote there.
     pub fn asks_about_rooms(&self, words: &str) -> bool {
-        let named = |room: &String| room.chars().count() > 1 && words.contains(room.as_str());
-        self.kakao.enabled
+        let mut rooms = self.all.iter().filter(|it| it.channel == KAKAO);
+        self.kakao
             && (["카톡", "카카오"].iter().any(|name| words.contains(name))
                 || words.to_lowercase().contains("kakao")
-                || self.kakao.rooms.iter().any(named))
+                || rooms.any(|room| {
+                    room.agent.chars().count() > 1 && words.contains(room.agent.as_str())
+                }))
     }
-}
-
-fn channel_name(slack: &slack::Settings, id: &str) -> String {
-    let channel = slack.channels.iter().find(|channel| channel.id == id);
-    channel.map_or(id, |channel| &channel.name).to_string()
 }
 
 /// The last few messages.
@@ -208,44 +200,21 @@ pub fn written(sends: &[Send]) -> Vec<Written> {
 
 impl Message {
     /// `answer` is the turn that it was written with. `heard` tells that the secretary had read what
-    /// other people wrote, which must not get anything out without the user.
-    pub fn send(
-        self,
-        contacts: &Contacts,
-        answer: &Turn,
-        heard: bool,
-    ) -> Option<Result<Send, String>> {
-        let slack = &contacts.slack;
-        let mut agents = slack.agents.iter();
-        let mut rooms = contacts.kakao.rooms.iter();
-        let (channel, channel_name, agent, agent_name) =
-            match rooms.find(|room| kakao::address(room) == self.to) {
-                Some(room) => (
-                    kakao::CHANNEL.to_string(),
-                    kakao::NAME.to_string(),
-                    room.clone(),
-                    room.clone(),
-                ),
-                None => {
-                    let agent = agents.find(|it| address(it) == self.to)?;
-                    (
-                        agent.channel.clone(),
-                        channel_name(slack, &agent.channel),
-                        agent.id.clone(),
-                        agent.name.clone(),
-                    )
-                }
-            };
-        let waits = heard || channel == kakao::CHANNEL;
-        Some(new_id('s').map(|id| Send {
+    /// other people wrote, which must not get anything out without the user. None if it is for
+    /// nobody that the user added.
+    pub fn send(self, id: String, contacts: &Contacts, answer: &Turn, heard: bool) -> Option<Send> {
+        let contact = contacts.all.iter().find(|it| it.address() == self.to)?;
+        let contact = contact.clone();
+        let waits = heard || contact.channel == KAKAO;
+        Some(Send {
             id,
             author: From::Secretary,
             turn: Some(answer.id.clone()),
             replaces: None,
-            channel,
-            channel_name,
-            agent,
-            agent_name,
+            channel: contact.channel,
+            channel_name: contact.channel_name,
+            agent: contact.agent,
+            agent_name: contact.agent_name,
             text: self.text.trim().to_string(),
             at: answer.at,
             state: match waits {
@@ -255,7 +224,7 @@ impl Message {
             automatic: false,
             reason: heard.then(|| "카카오톡 글을 읽고 쓴 글입니다.".to_string()),
             link: None,
-        }))
+        })
     }
 }
 
@@ -310,12 +279,12 @@ pub struct Asked {
     /// The last messages to them.
     pub sends: Vec<Written>,
     /// What came in on KakaoTalk, if the user asks about it.
-    pub rooms: Vec<kakao::Heard>,
+    pub rooms: Vec<Heard>,
 }
 
 pub fn reply(
     caller: &dyn Assistant,
-    dirs: &SpaceDirs,
+    folder: &Path,
     choice: &Choice,
     asked: &Asked,
     stopped: &AtomicBool,
@@ -325,7 +294,7 @@ pub fn reply(
         role: ROLE,
         prompt: prompt(asked),
         schema: schema(),
-        folder: &dirs.root,
+        folder,
         timeout: TIMEOUT,
         stopped,
     };
@@ -344,8 +313,8 @@ fn check(reply: &Reply, projects: &[PathBuf], agents: &[Reachable]) -> Result<()
                 "`messages`의 {to:?}는 채널 에이전트 목록에 없습니다."
             ));
         }
-        let most = match to.starts_with(&kakao::address("")) {
-            true => kakao::MOST_CHARS,
+        let most = match to.starts_with(&format!("{KAKAO}/")) {
+            true => MOST_CHARS_IN_KAKAO,
             false => MOST_CHARS_IN_SLACK,
         };
         if text.trim().is_empty() || text.trim().chars().count() > most {
@@ -495,7 +464,7 @@ fn schema() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::memory::{Kind, Note};
+    use crate::core::talk::{Kind, Note};
 
     fn user(text: &str) -> Said {
         Said {

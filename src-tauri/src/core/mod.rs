@@ -2,7 +2,10 @@
 //! knows a module outside this one. `tests/boundaries.rs` checks that.
 
 pub mod agent;
+pub mod lead;
+pub mod memory;
 pub mod ports;
+pub mod secretary;
 pub mod talk;
 pub mod task;
 pub mod workflow;

@@ -4,10 +4,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use deskweave_lib::contacts;
 use deskweave_lib::desk::{From, Records, Turn, TurnState};
 use deskweave_lib::kakao::{Phone, Seen, Service, VirtualPhone, CHANNEL};
 use deskweave_lib::records::Store;
-use deskweave_lib::secretary::{Contacts, Message};
+use deskweave_lib::secretary::Message;
 use deskweave_lib::slack::Decision;
 use deskweave_lib::space::{Space, SpaceDirs};
 
@@ -83,10 +84,10 @@ fn run(home: PathBuf, words: Words, real: SpaceDirs, dirs: &SpaceDirs) -> Result
         to: format!("{CHANNEL}/{room}"),
         text: text.clone(),
     };
-    let contacts = Contacts::load(&dirs.settings);
+    let contacts = contacts::load(&dirs.settings);
     let send = message
-        .send(&contacts, &answer, true)
-        .ok_or("no such room")??;
+        .send("s".into(), &contacts, &answer, true)
+        .ok_or("no such room")?;
     store.reply("c", &answer, None, &[send.clone()])?;
     let sent = service.decide(&send.id, Decision::Send, &text)?;
     println!("state: {:?}, reason: {:?}", sent.state, sent.reason);

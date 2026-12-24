@@ -4,6 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use super::agent::Choice;
 
+/// What messages to rooms of KakaoTalk have as their channel. The room is the agent there.
+pub const KAKAO: &str = "kakaotalk";
+pub const MOST_CHARS_IN_KAKAO: usize = 1_000;
+pub const MOST_CHARS_IN_SLACK: usize = 4_000;
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum From {
@@ -144,6 +149,20 @@ pub struct Send {
     pub automatic: bool,
     pub reason: Option<String>,
     pub link: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Message {
+    pub text: String,
+    /// As KakaoTalk writes it. Empty if it is not known.
+    pub time: String,
+}
+
+/// What a room of KakaoTalk that the user picked said lately, the newest last.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Heard {
+    pub room: String,
+    pub messages: Vec<Message>,
 }
 
 /// Cuts a long text and says so, because an agent must not take a part for the whole.
