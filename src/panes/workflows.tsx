@@ -27,6 +27,7 @@ import {
 } from "../workflows/model.ts";
 import { NodeEditor } from "../workflows/NodeEditor.tsx";
 import { RunView } from "../workflows/RunView.tsx";
+import { WORKFLOW_RENAMED } from "../work/listing.ts";
 import { AGENT_NAMES, type EngineStatus } from "./agents-model.ts";
 import "../workflows/workflows.css";
 
@@ -81,6 +82,17 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
     void load();
     void start();
   }, []);
+
+  // Renamed in the work list. A draft would bring the old name back when it is saved.
+  useEffect(() => {
+    const onRenamed = (event: Event) => {
+      const { id, name } = (event as CustomEvent<Workflow>).detail;
+      void load();
+      if (draft?.id === id) change({ ...draft, name });
+    };
+    window.addEventListener(WORKFLOW_RENAMED, onRenamed);
+    return () => window.removeEventListener(WORKFLOW_RENAMED, onRenamed);
+  });
 
   usePolling(visible && engine === "", String(asked), async (isCurrent) => {
     try {

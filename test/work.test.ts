@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Item } from "../src/inbox/items.ts";
 import type { MissionSummary } from "../src/panes/agents-model.ts";
 import type { Task } from "../src/secretary/model.ts";
-import { failedRuns, filterWork, type Sources, workItems } from "../src/work/items.ts";
+import { failedRuns, filterWork, isAbout, removal, type Sources, workItems } from "../src/work/items.ts";
 
 const mission = (id: string, workflow_id: string, status: string, created_at = 1): MissionSummary => ({
   id,
@@ -26,7 +26,7 @@ const item = (turn: Item["turn"], kind: string, params: Item["open"]["params"]):
   since: null,
   open: { kind, params },
 });
-const none: Sources = { tasks: [], workflows: [], missions: [], terminals: [], agents: [], documents: [] };
+const none: Sources = { tasks: [], workflows: [], missions: [], terminals: [], agents: [], documents: [], listing: [] };
 const states = (sources: Partial<Sources>) =>
   workItems({ ...none, ...sources }).map(({ key, state }) => [key, state]);
 
@@ -97,4 +97,49 @@ test("only failed runs that were not looked at are pointed out", () => {
     item("done", "agents", { selected: "m3" }),
   ];
   assert.deepEqual(failedRuns(items, new Set([items[2].id]), missions), [items[0]]);
+});
+
+const hidden = (item: string, at: number) => ({ item, name: null, hidden: at, title: "" });
+
+test("an item goes by the user's own name, also in the search", () => {
+  const items = workItems({
+    ...none,
+    missions: [mission("m1", "deskweave-ask", "succeeded")],
+    listing: [{ item: "mission:m1", name: "내 이름", hidden: null, title: "" }],
+  });
+  assert.equal(items[0].title, "내 이름");
+  assert.equal(filterWork(items, "", "이름").length, 1);
+});
+
+test("a hidden item stays away until it runs, asks or starts again", () => {
+  const list = (status: string, created_at: number) =>
+    states({ missions: [mission("m1", "dw-f1", status, created_at)], workflows: [{ id: "f1", name: "점검" }], listing: [hidden("workflow:f1", 5)] });
+  assert.deepEqual(list("succeeded", 1), []);
+  assert.deepEqual(list("queued", 1), []);
+  assert.deepEqual(list("running", 1), [["workflow:f1", "running"]]);
+  assert.deepEqual(list("waiting_input", 1), [["workflow:f1", "feedback"]]);
+  assert.deepEqual(list("succeeded", 6), [["workflow:f1", "done"]]);
+  assert.deepEqual(states({ workflows: [{ id: "f1", name: "점검" }], listing: [hidden("workflow:f1", 5)] }), []);
+});
+
+test("a hidden document makes room for an older one and comes back when it changes", () => {
+  const documents = Array.from({ length: 11 }, (_, index) => ({ path: `${index}.md`, modified_ms: index + 1 }));
+  const keys = (at: number) => states({ documents, listing: [hidden("document:10.md", at)] }).map(([key]) => key);
+  assert.equal(keys(20).length, 10);
+  assert.ok(keys(20).includes("document:0.md") && !keys(20).includes("document:10.md"));
+  assert.ok(keys(5).includes("document:10.md"));
+});
+
+test("what waits for the user cannot be deleted, and running work is stopped first", () => {
+  const ask = (status: string) => removal(workItems({ ...none, missions: [mission("m1", "deskweave-ask", status)] })[0]).action;
+  assert.equal(ask("waiting_input"), null);
+  assert.equal(ask("running"), "멈추고 삭제");
+  assert.equal(ask("succeeded"), "삭제");
+});
+
+test("news is about an item only if it is of the same run", () => {
+  const [work] = workItems({ ...none, missions: [mission("m1", "deskweave-ask", "failed")] });
+  assert.ok(isAbout(item("done", "agents", { selected: "m1" }), work));
+  assert.ok(!isAbout(item("done", "agents", { selected: "m2" }), work));
+  assert.ok(!isAbout(item("done", "terminal", { terminal: "w1:p1" }), work));
 });

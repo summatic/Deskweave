@@ -12,6 +12,7 @@ pub mod evoroute;
 pub mod github;
 pub mod guard;
 pub mod herdr;
+pub mod history;
 pub mod joined;
 pub mod kakao;
 pub mod layout;
@@ -51,6 +52,7 @@ use accounts::{AccountStatus, Connections};
 use desk::Desks;
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
+use history::Histories;
 use login::{Agent, LoginEvent, Logins};
 use models::Models;
 use space::{Space, SpaceDirs};
@@ -151,6 +153,7 @@ fn save_layout(window: WebviewWindow, layout: serde_json::Value) -> Result<(), S
 fn open_terminal(
     window: WebviewWindow,
     views: State<'_, Views>,
+    histories: State<'_, Histories>,
     terminal: Option<String>,
     cols: u16,
     rows: u16,
@@ -164,7 +167,14 @@ fn open_terminal(
         let panes = herdr.panes()?;
         match terminal.filter(|terminal| panes.contains(terminal)) {
             Some(pane) => pane,
-            None => herdr.create_pane()?,
+            None => {
+                let pane = herdr.create_pane()?;
+                // Herdr counts from the start again after a restart, and an old name would be wrong.
+                if let Ok(store) = histories.of(space) {
+                    let _ = store.rename(&format!("terminal:{pane}"), "");
+                }
+                pane
+            }
         }
     };
     let controller = herdr.control(&pane, cols, rows, move |line| {
@@ -450,6 +460,12 @@ pub fn run() {
             desk::task_feedback,
             desk::task_changes,
             desk::task_patch,
+            history::past_works,
+            history::past_work,
+            history::work_listing,
+            history::work_rename,
+            history::work_hide,
+            history::work_show,
             review::task_versions,
             review::task_note_add,
             review::task_note_remove,
@@ -503,6 +519,7 @@ pub fn run() {
             app.manage(links);
             let kakao = kakao::Kakao::open(app.handle(), &app.state::<Desks>())?;
             app.manage(kakao);
+            app.manage(Histories::open(app.handle())?);
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
                 let window = WebviewWindowBuilder::new(app, space.id(), WebviewUrl::default())
@@ -530,6 +547,7 @@ pub fn run() {
             }
             joined::watch(app.path().home_dir()?);
             attention::start(app.handle())?;
+            history::start(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
