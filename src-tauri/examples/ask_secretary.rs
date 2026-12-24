@@ -1,9 +1,9 @@
-//! Asks the real, signed-in Claude Code what the app would ask it, without the app, its records or
+//! Asks the real, signed-in Claude Code, or Codex, what the app would ask it, without the app, its records or
 //! Evoroute: a question, an instruction, a lead's plan and report for it, and
 //! the notes on a conversation that go on when it is put away. Uses the account's
 //! limit for about six calls.
 //!
-//! cargo run --example ask_secretary -- <personal|work>
+//! cargo run --example ask_secretary -- <personal|work> [codex]
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -12,14 +12,20 @@ use std::{env, fs};
 
 use deskweave_lib::call::Caller;
 use deskweave_lib::desk::{From, Turn, TurnState};
+use deskweave_lib::evoroute::Agent;
 use deskweave_lib::lead::{Lead, Outcome};
 use deskweave_lib::memory::{self, Topic};
+use deskweave_lib::reader;
 use deskweave_lib::secretary::{reply, Asked, Said, Talk};
 use deskweave_lib::space::{Space, SpaceDirs};
 use deskweave_lib::workflows::{Assistants, Choice};
 use serde_json::json;
 
 fn main() -> Result<(), String> {
+    // Codex reads through this program, as it does through the app.
+    if reader::serve_if_asked() {
+        return Ok(());
+    }
     let space = env::args()
         .nth(1)
         .and_then(|label| Space::from_label(&label))
@@ -29,7 +35,16 @@ fn main() -> Result<(), String> {
     let other = SpaceDirs::new(&home, space.other());
     own.prepare(&other).map_err(|err| err.to_string())?;
     let caller = Caller::new(&home, space);
-    let assistants = Assistants::default();
+    let agent = match env::args().nth(2).as_deref() {
+        None => Agent::Claude,
+        Some("codex") => Agent::Codex,
+        Some(_) => return Err("usage: ask_secretary <personal|work> [codex]".into()),
+    };
+    let assistants = Assistants {
+        secretary: Choice::default_of(agent),
+        lead: Choice::default_of(agent),
+        balance: false,
+    };
     let never = AtomicBool::new(false);
 
     // A small project of its own, deleted at the end.
@@ -128,6 +143,7 @@ fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), St
             task: None,
             side: None,
             adopted: None,
+            by: None,
         })
         .collect();
     let topics = [Topic {

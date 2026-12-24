@@ -410,7 +410,7 @@ fn schema() -> Value {
         "properties": {
             "gist": text,
             "notes": list(json!({
-                "kind": { "enum": ["decision", "exclusion", "open", "promise", "style"] },
+                "kind": { "type": "string", "enum": ["decision", "exclusion", "open", "promise", "style"] },
                 "text": text,
                 "quote": text,
                 "turn": text,
@@ -449,6 +449,7 @@ mod tests {
             task: None,
             side: None,
             adopted: None,
+            by: None,
         }
     }
 

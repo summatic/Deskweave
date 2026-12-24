@@ -32,7 +32,7 @@ export function Settings({ space, accounts, tracing, onTrace, onClose }: Setting
         </button>
       </header>
       <AccountSettings space={space} accounts={accounts} />
-      <AssistantSettings />
+      <AssistantSettings space={space.id} />
       <section>
         <h3>테마 · 두 창에 함께 적용됩니다</h3>
         <ThemePicker />

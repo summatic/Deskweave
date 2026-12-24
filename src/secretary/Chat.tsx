@@ -4,8 +4,8 @@ import type { Item } from "../inbox/items.ts";
 import { markSeen } from "../inbox/store.ts";
 import { StateMark, StateName } from "../state.tsx";
 import { MemoryPanel, turnElement, useMemory } from "./Memory.tsx";
-import { canBeginTopic, canCancel, type Side, STAGE_NAMES, type Task, type Turn, turnsOf } from "./model.ts";
-import { adopt, beginSide, beginTopic, cancelTask, closeSide, retryTask, retryTurn, send, useChat } from "./store.ts";
+import { canBeginTopic, canCancel, choiceName, handoverText, type Hold, holdText, type Side, STAGE_NAMES, type Task, type Turn, turnsOf } from "./model.ts";
+import { adopt, beginSide, beginTopic, cancelTask, closeSide, lookAgain, retryTask, retryTurn, send, useChat } from "./store.ts";
 import "./chat.css";
 
 interface ChatProps {
@@ -122,6 +122,7 @@ export function Chat(props: ChatProps) {
                 turn={turn}
                 task={tasks.find(({ id }) => id === turn.task)}
                 adopted={sides.find(({ id }) => id === turn.adopted)}
+                hold={secretary.hold}
                 onPlace={setPlace}
                 {...props}
               />
@@ -259,15 +260,18 @@ interface TurnViewProps extends ChatProps {
   task?: Task;
   /** The side chat that the user took this from. */
   adopted?: Side;
+  /** Why the secretary cannot answer now. */
+  hold: Hold | null;
   onPlace(side: string): void;
 }
 
-function TurnView({ turn, task, adopted, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
+function TurnView({ turn, task, adopted, hold, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
   const run = (action: Promise<void>) => void action.catch((error) => notify(String(error)));
   return (
     <article className="turn" data-from={turn.from}>
       <header>
         <strong>{turn.from === "user" ? "나" : "비서"}</strong> <time>{clock.format(turn.at)}</time>
+        {turn.by && <span className="turn-by">{choiceName(turn.by)}</span>}
       </header>
       {adopted && (
         <p className="turn-state">
@@ -275,7 +279,12 @@ function TurnView({ turn, task, adopted, onPlace, onOpen, onFeedback, notify }: 
         </p>
       )}
       <p>{turn.text}</p>
-      {turn.from === "user" && turn.state === "waiting" && <p className="turn-state">답을 쓰고 있습니다…</p>}
+      {turn.from === "user" && turn.state === "waiting" && !hold && <p className="turn-state">답을 쓰고 있습니다…</p>}
+      {turn.from === "user" && turn.state === "waiting" && hold && (
+        <p className="turn-state" role="status">
+          응답 대기. {holdText(hold)} <button onClick={() => run(lookAgain())}>지금 확인</button>
+        </p>
+      )}
       {turn.state === "failed" && (
         <p className="turn-state" role="alert">
           답을 받지 못했습니다. {turn.error} <button onClick={() => run(retryTurn(turn.id))}>다시 보내기</button>
@@ -289,6 +298,12 @@ function TurnView({ turn, task, adopted, onPlace, onOpen, onFeedback, notify }: 
             <StateName state={task.state} />
           </div>
           {task.state === "running" && task.stage && <p>{STAGE_NAMES[task.stage]}</p>}
+          {task.hold && <p role="status">인수 대기. {holdText(task.hold)}</p>}
+          {task.handovers.length > 0 && (
+            <p className="task-handover" title={task.handovers.map(({ reason }) => reason).join("\n")}>
+              {handoverText(task.handovers)}
+            </p>
+          )}
           {task.result && <p>{task.result.conclusion}</p>}
           {task.result?.applied && <p>원본 폴더에 적용했습니다. 커밋은 직접 해 주세요.</p>}
           {task.error && <p className="task-error">{task.error}</p>}
@@ -308,6 +323,7 @@ function TurnView({ turn, task, adopted, onPlace, onOpen, onFeedback, notify }: 
             )}
             {task.state === "feedback" && <button onClick={onFeedback}>피드백 주기</button>}
             {task.state === "failed" && <button onClick={() => run(retryTask(task.id))}>다시 실행</button>}
+            {task.hold && <button onClick={() => run(lookAgain())}>지금 확인</button>}
             {canCancel(task) && (
               <button onClick={() => run(cancelTask(task.id))}>멈추기</button>
             )}

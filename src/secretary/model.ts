@@ -1,13 +1,30 @@
 /** What src-tauri/src/desk.rs answers. Times are Unix milliseconds. */
 
+import { whenText } from "../accounts.ts";
+import { AGENT_NAMES } from "../panes/agents-model.ts";
 import type { State } from "../states.ts";
 import type { Choice } from "../workflows/model.ts";
+
+/** Why nobody can go on now, and when a plan starts over if that is known. */
+export interface Hold {
+  reason: string;
+  until: number | null;
+}
+
+export interface Handover {
+  from: Choice;
+  to: Choice;
+  reason: string;
+  at: number;
+}
 
 export interface Secretary {
   ready: boolean;
   model: string | null;
   /** Why it cannot answer, in words for the user. */
   problem: string | null;
+  /** Set while what was said waits because no agent has enough left. */
+  hold: Hold | null;
 }
 
 export interface Turn {
@@ -24,6 +41,8 @@ export interface Turn {
   side: string | null;
   /** The side chat that the user took this over from. */
   adopted: string | null;
+  /** Who wrote this reply. Null for the user's words and for old replies. */
+  by: Choice | null;
 }
 
 /** A chat beside the main conversation, which knows the main one up to when it began. */
@@ -97,6 +116,9 @@ export interface Task {
   run: string | null;
   /** Null while a node of the run asks. That question is answered like any other of a run. */
   result: TaskResult | null;
+  /** Every change of the lead in the current pass, oldest first. */
+  handovers: Handover[];
+  hold: Hold | null;
   created: number;
   updated: number;
 }
@@ -105,6 +127,8 @@ export interface Task {
 export interface Assistants {
   secretary: Choice;
   lead: Choice;
+  /** Whether another agent stands in for them when they run low. */
+  balance: boolean;
 }
 
 /**
@@ -146,3 +170,18 @@ export const canCancel = ({ state, result }: Task) =>
 
 /** Results that wait for the user's decision. */
 export const tasksToReview = (tasks: Task[]) => tasks.filter(({ state, result }) => state === "feedback" && result);
+
+export function holdText({ reason, until }: Hold): string {
+  return until ? `${reason} ${whenText(new Date(until))}에 초기화되면 이어서 합니다.` : reason;
+}
+
+/** The model if one was chosen, or else whose default it is. */
+export const choiceName = ({ agent, model }: Choice) => model.trim() || AGENT_NAMES[agent];
+
+/** The last change of the lead, with how many there were if it was not the only one. */
+export function handoverText(handovers: Handover[]): string {
+  const last = handovers.at(-1);
+  if (!last) return "";
+  const count = handovers.length > 1 ? ` · 모두 ${handovers.length}번 바뀜` : "";
+  return `리드가 ${choiceName(last.from)}에서 ${choiceName(last.to)}로 바뀜 (${whenText(new Date(last.at))})${count}`;
+}
