@@ -1,5 +1,6 @@
 //! What happens to a task between the order and the user's word on its result.
 
+use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
@@ -10,10 +11,12 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use super::pick::GOOD_FOR;
 use super::{lock, now, Desk};
 use crate::agents::readable;
 use crate::apply::{Applied, Work};
-use crate::balance::{Handover, Hold};
+use crate::attention::agent_name;
+use crate::balance::{self, Handover, Hold};
 use crate::changes::{Changed, Patch};
 use crate::core::ports::{Answer, Ended, RunState};
 use crate::core::task::STOPPED;
@@ -21,7 +24,7 @@ use crate::core::task::{Action, Pass, Remark, Stage, Task, TaskState};
 use crate::lead::{self, Lead, Outcome, Report, Round, Status};
 use crate::review;
 use crate::space::SpaceDirs;
-use crate::workflows::{Choice, Workflows};
+use crate::workflows::{Choice, Levels, Worker, Workflow, Workflows};
 
 const POLL: Duration = Duration::from_secs(2);
 /// How long Evoroute may be out of reach before a task stops waiting for it.
@@ -47,6 +50,12 @@ pub struct TaskView {
     /// Of all passes, so that the page can leave them out of the user's own workflows.
     pub workflows: Vec<String>,
     pub run: Option<String>,
+    /// Why the lead planned it like this. Empty if it did not say.
+    pub why: String,
+    /// The name of the user's own workflow that the lead chose.
+    pub saved: Option<String>,
+    /// See `Pass::moved`.
+    pub moved: Vec<String>,
     pub result: Option<ResultView>,
     /// How many passes came to a result. See `task_versions`.
     pub versions: usize,
@@ -99,6 +108,15 @@ impl Task {
                 .filter_map(|pass| pass.workflow.clone())
                 .collect(),
             run: pass.run.clone(),
+            why: pass
+                .plan
+                .as_ref()
+                .map_or(String::new(), |it| it.why.clone()),
+            saved: pass
+                .plan
+                .as_ref()
+                .and_then(|plan| Some(plan.saved.as_ref()?.name.clone())),
+            moved: pass.moved.clone(),
             result: pass.report.clone().map(|report| ResultView {
                 version: self.passes.len(),
                 notes: pass.notes.len(),
@@ -196,6 +214,7 @@ impl Desk {
                     plan: pass.plan,
                     workflow: pass.workflow,
                     run: pass.run,
+                    moved: pass.moved,
                     ..Pass::default()
                 };
             }
@@ -360,6 +379,7 @@ impl Desk {
 
         if task.pass().plan.is_none() {
             let bots = flows.bots()?.bots;
+            let saved = self.saved(&flows)?;
             let plan = self.as_lead(id, Stage::Planning, stopped, |choice| {
                 Lead {
                     caller: &*self.0.assistant,
@@ -369,7 +389,7 @@ impl Desk {
                     folder: &folder,
                     stopped,
                 }
-                .plan(self.0.space, &bots)
+                .plan(self.0.space, &bots, &saved)
             })?;
             self.update(id, |task| {
                 task.pass_mut().plan = Some(plan);
@@ -470,6 +490,52 @@ impl Desk {
         rounds
     }
 
+    /// The user's own workflows that could run now, without those that leads made.
+    fn saved(&self, flows: &Workflows) -> Result<Vec<Workflow>, String> {
+        let made: HashSet<String> = self
+            .0
+            .records
+            .tasks()?
+            .into_iter()
+            .flat_map(|task| task.passes)
+            .filter_map(|pass| pass.workflow)
+            .collect();
+        let mut saved = flows.ready()?;
+        saved.retain(|flow| !made.contains(&flow.id));
+        Ok(saved)
+    }
+
+    /// Gives nodes whose model for their difficulty is about to run out to another agent. Returns
+    /// what to tell the user about it. A model that was chosen for one node stays.
+    fn move_from_spent(&self, flow: &mut Workflow, levels: &Levels) -> Result<Vec<String>, String> {
+        let assistants = self.assistants()?;
+        let mut moved = Vec::new();
+        for node in &mut flow.nodes {
+            let Worker::Level { level } = &node.worker else {
+                continue;
+            };
+            let Some(wanted) = levels.get(*level) else {
+                continue;
+            };
+            // Only Claude Code keeps a bot's limits.
+            if node.bot.as_ref().is_some_and(|bot| bot.guard().is_some()) {
+                continue;
+            }
+            let accounts = self.left(GOOD_FOR);
+            let space = self.0.space;
+            if let Some(to) = balance::stand_in(space, &accounts, &assistants, wanted, node.mode) {
+                moved.push(format!(
+                    "‘{}’ 노드는 {}에게 맡겼습니다. {}",
+                    node.name,
+                    agent_name(to.agent.id()),
+                    balance::reason(&accounts, wanted, &to, wanted)
+                ));
+                node.worker = Worker::Choice(to);
+            }
+        }
+        Ok(moved)
+    }
+
     /// Starts the plan's workflow, unless an earlier try did and its answer got lost.
     fn launch(
         &self,
@@ -485,6 +551,7 @@ impl Desk {
         let levels = flows.library()?.levels;
         let bots = flows.bots()?.bots;
         let mut flow = plan.workflow(&flow_id, &task.order.title, &levels, lead, &bots)?;
+        let moved = self.move_from_spent(&mut flow, &levels)?;
         let mut request = task.order.text();
         if request.len() > MOST_REQUEST_BYTES {
             for node in &mut flow.nodes {
@@ -501,6 +568,7 @@ impl Desk {
         }
         self.update(id, |task| {
             task.pass_mut().workflow = Some(flow_id.clone());
+            task.pass_mut().moved = moved;
             Ok(())
         })?;
         runs.start(&flow_id, folder, &request)
@@ -558,7 +626,7 @@ impl Desk {
     /// What each node said last.
     fn outcomes(&self, task: &Task, ended: &Ended) -> Result<Vec<Outcome>, String> {
         let plan = task.pass().plan.as_ref().ok_or("계획이 없습니다.")?;
-        plan.nodes
+        plan.steps()
             .iter()
             .map(|node| {
                 let step = ended.steps.iter().find(|step| step.id == node.id);
@@ -567,7 +635,7 @@ impl Desk {
                     None => Answer::default(),
                 };
                 Ok(Outcome {
-                    name: node.name.clone(),
+                    name: node.name.to_string(),
                     status: step.map_or("unknown", |step| &step.status).to_string(),
                     output: answer.text,
                     checks: answer.checks,

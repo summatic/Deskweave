@@ -96,7 +96,7 @@ fn main() -> Result<(), String> {
             stopped: &never,
         };
         let started = Instant::now();
-        let plan = lead.plan(own.space, &[])?;
+        let plan = lead.plan(own.space, &[], &[])?;
         println!("\n[{:.1?}] plan\n{plan:#?}", started.elapsed());
         // As if the plan had run and its first node had failed.
         let outcomes = [Outcome {

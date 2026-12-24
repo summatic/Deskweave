@@ -109,6 +109,8 @@ fn hand_over(store: &Store) {
     let mut task = task;
     let pass = &mut task.passes[0];
     pass.plan = Some(Plan {
+        why: String::new(),
+        saved: None,
         nodes: vec![PlannedNode {
             bot: None,
             id: "edit".into(),

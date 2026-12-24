@@ -379,6 +379,20 @@ impl Workflows {
         self.read_or_default(ASSISTANTS_FILE)
     }
 
+    /// The saved workflows that could run as they are.
+    pub(crate) fn ready(&self) -> Result<Vec<Workflow>, String> {
+        let space = self.engine.dirs().space;
+        let Library {
+            mut workflows,
+            levels,
+        } = self.library()?;
+        workflows.retain(|workflow| {
+            let staffed = self.staffed(workflow);
+            staffed.is_ok_and(|workflow| workflow.compile(space, &levels, 1).is_ok())
+        });
+        Ok(workflows)
+    }
+
     pub fn save_assistants(&self, assistants: &Assistants) -> Result<(), String> {
         for choice in [&assistants.secretary, &assistants.lead] {
             if !AGENTS.contains(&choice.agent) {

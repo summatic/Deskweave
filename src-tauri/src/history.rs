@@ -466,18 +466,18 @@ impl Item<'_> {
 
     /// Planned nodes count before their run has ended as well.
     fn node_names(&self) -> Vec<Named> {
-        let named = |id: &String, name: &String| Named {
-            id: id.clone(),
-            name: name.clone(),
+        let named = |id: &str, name: &str| Named {
+            id: id.to_string(),
+            name: name.to_string(),
         };
         if let Some(run) = &self.run {
             return run.nodes.iter().map(|it| named(&it.id, &it.name)).collect();
         }
         let plan = self.pass.and_then(|pass| pass.plan.as_ref());
         plan.map(|plan| {
-            plan.nodes
+            plan.steps()
                 .iter()
-                .map(|it| named(&it.id, &it.name))
+                .map(|it| named(it.id, it.name))
                 .collect()
         })
         .unwrap_or_default()
@@ -514,8 +514,8 @@ impl Item<'_> {
                 has(&report.conclusion) || has(&report.artifact.title) || has(&report.artifact.body)
             }) || pass.remark.as_ref().is_some_and(|it| has(&it.comment))
                 || pass.plan.as_ref().is_some_and(|plan| {
-                    let mut nodes = plan.nodes.iter();
-                    nodes.any(|node| has(&node.name) || has(&node.prompt))
+                    let mut steps = plan.steps().into_iter();
+                    steps.any(|step| has(step.name) || has(step.prompt))
                 })
         };
         has(&self.entry.title)

@@ -309,6 +309,17 @@ function TurnView({ turn, task, sends, adopted, hold, onPlace, onOpen, onFeedbac
               {handoverText(task.handovers)}
             </p>
           )}
+          {(task.saved || task.why) && (
+            <p className="task-handover">
+              {task.saved && `저장된 워크플로우 ‘${task.saved}’로 합니다. `}
+              {task.why}
+            </p>
+          )}
+          {task.moved.map((text) => (
+            <p key={text} className="task-handover">
+              {text}
+            </p>
+          ))}
           {task.result && <p>{task.result.conclusion}</p>}
           {task.result?.applied && <p>원본 폴더에 적용했습니다. 커밋은 직접 해 주세요.</p>}
           {task.error && <p className="task-error">{task.error}</p>}

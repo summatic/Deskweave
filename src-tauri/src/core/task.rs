@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::agent::{Choice, Level, Mode};
+use super::workflow::Workflow;
 
 /// Why something ended that the user stopped. A task that ended by this is no news to them.
 pub const STOPPED: &str = "중단했습니다.";
@@ -46,7 +47,31 @@ impl Order {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Plan {
+    /// Why the lead chose this, in a sentence for the user.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    /// The user's own workflow, as it was when the lead chose it. `nodes` is empty then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved: Option<Workflow>,
     pub nodes: Vec<PlannedNode>,
+}
+
+pub struct PlannedStep<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub prompt: &'a str,
+}
+
+impl Plan {
+    /// What it consists of, whoever drew it.
+    pub fn steps(&self) -> Vec<PlannedStep<'_>> {
+        let saved = self.saved.iter().flat_map(|saved| &saved.nodes);
+        let saved = saved.map(|node| (&node.id, &node.name, &node.prompt));
+        let own = self.nodes.iter().map(|it| (&it.id, &it.name, &it.prompt));
+        own.chain(saved)
+            .map(|(id, name, prompt)| PlannedStep { id, name, prompt })
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -260,6 +285,9 @@ pub struct Pass {
     pub remark: Option<Remark>,
     /// The user ended the run, so it cannot go on.
     pub cancelled: bool,
+    /// The nodes that went to another model than the one for their difficulty, and why.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved: Vec<String>,
     /// Every change of the lead, oldest first.
     pub handovers: Vec<Handover>,
     /// How many of them the user has seen and let go on.

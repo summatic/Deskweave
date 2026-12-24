@@ -17,7 +17,7 @@ use crate::workflows::Choice;
 /// How long the answer to "is the secretary signed in" is good for.
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
 /// How old the accounts' numbers may be when somebody is picked. One call uses up little.
-const GOOD_FOR: Duration = Duration::from_secs(5 * 60);
+pub(super) const GOOD_FOR: Duration = Duration::from_secs(5 * 60);
 /// How often to look whether something that waits can go on.
 const LOOK_FOR_MORE: Duration = Duration::from_secs(5 * 60);
 const WAIT_POLL: Duration = Duration::from_millis(200);

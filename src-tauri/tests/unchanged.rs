@@ -352,7 +352,7 @@ fn agents_get_the_same_words_and_limits() {
     let node = json!({ "id": "a", "name": "가", "prompt": "일", "mode": "change", "level": "med",
         "after": [], "check": "true", "bot": null, "keep_files": false });
     home.answers(json!({ "nodes": [node] }));
-    let plan = lead.plan(Space::Personal, &[bot()]).unwrap();
+    let plan = lead.plan(Space::Personal, &[bot()], &[]).unwrap();
     home.called(&dirs, "plan.txt");
     let flow = plan.workflow("t1r1", "고치기", &Levels::default(), &claude, &[]);
     let (definition, _) = flow
