@@ -1,0 +1,251 @@
+.result {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  container-type: inline-size;
+  /* Some themes' own red and green are too faint for small text. */
+  --added-ink: color-mix(in srgb, var(--added) 45%, var(--text));
+  --removed-ink: color-mix(in srgb, var(--removed) 45%, var(--text));
+}
+
+.result > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.result > header strong {
+  flex: 1 1 140px;
+  overflow-wrap: anywhere;
+}
+
+.result-message {
+  margin: 12px;
+  overflow-wrap: anywhere;
+}
+
+.result-muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.result-body {
+  display: flex;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  container-type: normal;
+}
+
+.result-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  user-select: text;
+}
+
+.result-text [data-note] {
+  box-shadow: -3px 0 0 var(--state-feedback);
+}
+
+.result-text [data-picked] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.result aside {
+  flex: 0 0 260px;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 4px 12px 12px;
+  border-left: 1px solid var(--line);
+  background: var(--chrome);
+  user-select: text;
+}
+
+@container (max-width: 560px) {
+  .result-body {
+    flex-direction: column;
+  }
+
+  .result aside {
+    flex: 0 1 auto;
+    max-height: 50%;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+.result aside section {
+  display: block;
+  margin-top: 8px;
+}
+
+.result aside :is(h3, p, ul) {
+  margin: 0;
+  padding: 0;
+}
+
+.result aside h3 {
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.result aside p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.result aside li {
+  position: relative;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.result aside li .result-passage {
+  display: -webkit-box;
+  width: auto;
+  max-width: 100%;
+  margin-bottom: 4px;
+  padding: 0 20px 0 0;
+  overflow: hidden;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.result-number {
+  color: var(--state-feedback);
+  font-weight: 600;
+}
+
+.result aside li .result-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: auto;
+  padding: 2px;
+}
+
+.result-done {
+  color: var(--added-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.result-done[data-done="false"] {
+  color: var(--removed-ink);
+}
+
+.result aside section > * + button.primary {
+  margin-top: 6px;
+}
+
+.result aside form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.result aside form > div {
+  display: flex;
+  gap: 6px;
+}
+
+.result aside blockquote {
+  max-height: 6em;
+  margin: 0;
+  padding-left: 8px;
+  overflow: auto;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.result aside textarea {
+  resize: vertical;
+}
+
+.result aside :is(form, section) button:not(.result-passage, .result-remove) {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.result aside button.primary {
+  border-color: transparent !important;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.result aside button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.comparison {
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.comparison-line {
+  display: flex;
+  padding: 0 12px 0 0;
+}
+
+.comparison-line > span {
+  flex: 0 0 24px;
+  color: var(--muted);
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.comparison .comparison-line p {
+  flex: 1;
+  min-width: 0;
+  min-height: 1.6em;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.comparison-line[data-kind="added"] {
+  background: color-mix(in srgb, var(--added) 14%, var(--bg));
+}
+
+.comparison-line[data-kind="removed"] {
+  background: color-mix(in srgb, var(--removed) 14%, var(--bg));
+}
+
+.comparison mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--added) 38%, var(--bg));
+  color: inherit;
+}
+
+.comparison [data-kind="removed"] mark {
+  background: color-mix(in srgb, var(--removed) 38%, var(--bg));
+  text-decoration: line-through;
+}
+
+.comparison summary {
+  padding: 2px 24px;
+  background: var(--chrome);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}

@@ -88,6 +88,9 @@ export interface Memory {
 }
 
 export interface TaskResult {
+  version: number;
+  /** How many comments the user has on parts of it. */
+  notes: number;
   status: "done" | "failed" | "needs_feedback";
   conclusion: string;
   /** The path is relative to the window's artifacts folder. */
@@ -117,6 +120,8 @@ export interface Task {
   run: string | null;
   /** Null while a node of the run asks. That question is answered like any other of a run. */
   result: TaskResult | null;
+  /** How many results its passes came to, also while the next one is made. */
+  versions: number;
   /** Every change of the lead in the current pass, oldest first. */
   handovers: Handover[];
   hold: Hold | null;
