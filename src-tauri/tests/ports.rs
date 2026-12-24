@@ -1,14 +1,17 @@
 //! A desk with made-up tools behind it. No agent, shell or Evoroute starts here.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use deskweave_lib::balance::{Account, Accounts, Limit};
-use deskweave_lib::core::ports::{Allowances, Assistant, Request};
-use deskweave_lib::desk::{Desk, Ports, TurnState};
+use deskweave_lib::core::ports::{
+    Allowances, Answer, Assistant, Ended, Request, Run, RunState, Runs, Step,
+};
+use deskweave_lib::core::workflow::Workflow;
+use deskweave_lib::desk::{Desk, Ports, TaskState, TurnState};
 use deskweave_lib::evoroute::Agent;
 use deskweave_lib::records::Store;
 use deskweave_lib::space::{Space, SpaceDirs};
@@ -42,7 +45,76 @@ impl Assistant for Echo {
         if used >= 100.0 {
             return Err("limit reached".into());
         }
-        Ok(json!({ "reply": agent.id(), "task": null, "messages": [] }))
+        if request.schema["properties"]["nodes"].is_object() {
+            let node = json!({ "id": "a", "name": "조사", "prompt": "찾기", "mode": "ask",
+                "level": "med", "after": [], "check": "", "bot": null, "keep_files": false });
+            return Ok(json!({ "nodes": [node] }));
+        }
+        if request.schema["properties"]["status"].is_object() {
+            let read = request.prompt.contains("답 a7");
+            return Ok(
+                json!({ "status": "done", "conclusion": format!("읽음: {read}"), "verification": [],
+                "artifact": { "title": "보고", "body": "본문" }, "feedback": null, "next": "없음",
+                "limits": [] }),
+            );
+        }
+        let task = request.prompt.contains("맡겨").then(|| {
+            json!({ "title": "조사", "brief": "", "constraints": [], "exclusions": [],
+                "folder": null })
+        });
+        Ok(json!({ "reply": agent.id(), "task": task, "messages": [] }))
+    }
+}
+
+/// Runs what looks like these, one after another, and keeps what it was asked for.
+#[derive(Clone, Default)]
+struct Script {
+    looks: Arc<Mutex<Vec<Result<RunState, String>>>>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl Script {
+    fn note(&self, what: impl Into<String>) {
+        self.asked.lock().unwrap().push(what.into());
+    }
+}
+
+impl Runs for Script {
+    fn reach(&self) -> Result<(), String> {
+        self.note("reach");
+        Ok(())
+    }
+
+    fn find(&self, _: &str) -> Result<Option<String>, String> {
+        self.note("find");
+        Ok(None)
+    }
+
+    fn save(&self, workflow: &Workflow) -> Result<Option<String>, String> {
+        self.note(format!("save {}", workflow.nodes[0].name));
+        Ok(None)
+    }
+
+    fn start(&self, _: &str, _: &Path, request: &str) -> Result<String, String> {
+        self.note(format!("start {request}"));
+        Ok("m1".into())
+    }
+
+    fn look(&self, run: &str) -> Result<Run, String> {
+        self.note(format!("look {run}"));
+        let state = self.looks.lock().unwrap().remove(0)?;
+        Ok(Run { part: None, state })
+    }
+
+    fn answer(&self, attempt: &str) -> Result<Answer, String> {
+        Ok(Answer {
+            text: format!("답 {attempt}"),
+            ..Answer::default()
+        })
+    }
+
+    fn cancel(&self, _: &str) -> Result<(), String> {
+        unreachable!("nobody cancels")
     }
 }
 
@@ -65,20 +137,28 @@ fn eventually<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-#[test]
-fn the_secretary_changes_and_waits_with_what_the_plans_have_left() {
-    let home = Home(std::env::temp_dir().join(format!("deskweave-ports-{}", std::process::id())));
+/// `name` tells the tests' folders apart.
+fn desk(name: &str, plans: &Plans, script: &Script) -> (Home, Desk) {
+    let folder = format!("deskweave-ports-{name}-{}", std::process::id());
+    let home = Home(std::env::temp_dir().join(folder));
     fs::create_dir_all(&home.0).unwrap();
     let [dirs, other] = Space::ALL.map(|space| SpaceDirs::new(&home.0, space));
     dirs.prepare(&other).unwrap();
-    let plans = Plans(Arc::new(Mutex::new([0.0, 0.0])));
-    let uses = |claude, codex| *plans.0.lock().unwrap() = [claude, codex];
     let ports = Ports {
         assistant: Box::new(Echo(plans.clone())),
         allowances: Box::new(plans.clone()),
+        runs: Box::new(script.clone()),
     };
     let store = Arc::new(Store::open(&dirs).unwrap());
     let desk = Desk::open_with(&home.0, Space::Personal, store, ports, || {}).unwrap();
+    (home, desk)
+}
+
+#[test]
+fn the_secretary_changes_and_waits_with_what_the_plans_have_left() {
+    let plans = Plans(Arc::new(Mutex::new([0.0, 0.0])));
+    let uses = |claude, codex| *plans.0.lock().unwrap() = [claude, codex];
+    let (_home, desk) = desk("plans", &plans, &Script::default());
     let answer = |count: usize| {
         eventually("an answer", || {
             let turns = desk.chat().unwrap().turns;
@@ -104,4 +184,49 @@ fn the_secretary_changes_and_waits_with_what_the_plans_have_left() {
     desk.look_again();
     assert_eq!(answer(3), "claude");
     assert!(desk.chat().unwrap().secretary.hold.is_none());
+}
+
+#[test]
+fn a_task_goes_through_its_steps_and_a_broken_engine_ends_it_at_once() {
+    let plans = Plans(Arc::new(Mutex::new([0.0, 0.0])));
+    let script = Script::default();
+    let ended = RunState::Ended(Ended {
+        succeeded: true,
+        workspace: None,
+        steps: vec![Step {
+            id: "a".into(),
+            status: "succeeded".into(),
+            attempt: Some("a7".into()),
+        }],
+    });
+    let away = RunState::OutOfReach("잠깐 안 됨".into());
+    *script.looks.lock().unwrap() = vec![Ok(away), Ok(ended), Err("설정이 깨짐".into())];
+    let (_home, desk) = desk("task", &plans, &script);
+    let settled = |count: usize| {
+        eventually("the end of a task", || {
+            let tasks = desk.chat().unwrap().tasks;
+            let task = tasks.into_iter().nth(count - 1)?;
+            matches!(task.state, TaskState::Done | TaskState::Failed).then_some(task)
+        })
+    };
+
+    desk.say("r1", "맡겨").unwrap();
+    let task = settled(1);
+    assert_eq!(task.state, TaskState::Done, "{:?}", task.error);
+    assert_eq!(task.result.unwrap().conclusion, "읽음: true");
+    let asked = std::mem::take(&mut *script.asked.lock().unwrap());
+    let expected = [
+        "reach",
+        "find",
+        "save 조사",
+        "start 맡겨",
+        "look m1",
+        "look m1",
+    ];
+    assert_eq!(asked, expected);
+
+    desk.say("r2", "또 맡겨").unwrap();
+    let task = settled(2);
+    assert_eq!(task.state, TaskState::Failed);
+    assert_eq!(task.error.as_deref(), Some("설정이 깨짐"));
 }

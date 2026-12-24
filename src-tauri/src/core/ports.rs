@@ -5,12 +5,13 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::agent::Choice;
 use super::balance::Accounts;
 use super::talk::{Digest, Send, Side, Topic, Turn, TurnState};
 use super::task::Task;
+use super::workflow::Workflow;
 
 /// An answer that breaks the app's rules goes back this many times in total, with the reason.
 const TRIES: usize = 2;
@@ -50,6 +51,79 @@ pub trait Records: std::marker::Send + Sync {
 /// Tells what the space's accounts have left. Asking takes some seconds.
 pub trait Allowances: std::marker::Send + Sync {
     fn read(&self) -> Accounts;
+}
+
+/// Where a lead's workflow runs. It goes on there while the app is closed, so a run is only known by
+/// its ID. The desk finds, saves, writes down and starts in that order, so that a crash in between
+/// never starts the same work twice.
+pub trait Runs: std::marker::Send + Sync {
+    /// Has to succeed before a run is started or gone on with.
+    fn reach(&self) -> Result<(), String>;
+    /// The newest run of a workflow.
+    fn find(&self, workflow: &str) -> Result<Option<String>, String>;
+    /// Returns why the saved workflow cannot run, if so.
+    fn save(&self, workflow: &Workflow) -> Result<Option<String>, String>;
+    /// Starts a saved workflow and returns the run's ID.
+    fn start(&self, workflow: &str, folder: &Path, request: &str) -> Result<String, String>;
+    /// Fails only if looking again would not help either. See `RunState::OutOfReach`.
+    fn look(&self, run: &str) -> Result<Run, String>;
+    /// What a step's attempt came to.
+    fn answer(&self, attempt: &str) -> Result<Answer, String>;
+    fn cancel(&self, part: &str) -> Result<(), String>;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    /// What has to be cancelled to stop it now. Edits during a pause lead to a new one.
+    pub part: Option<String>,
+    pub state: RunState,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum RunState {
+    /// With the reason. It may answer again soon.
+    OutOfReach(String),
+    /// It answered, but not what the run is doing.
+    Unknown,
+    Working,
+    /// A step waits for the user.
+    Asking,
+    /// A step waits until its agent's plan starts over.
+    Spent,
+    Cancelled,
+    Ended(Ended),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ended {
+    pub succeeded: bool,
+    /// The copy that holds the changes, if there is one.
+    pub workspace: Option<String>,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub id: String,
+    pub status: String,
+    /// The last one. None if it never began.
+    pub attempt: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer {
+    pub text: String,
+    /// What was checked besides, such as the step's command.
+    pub checks: Value,
+}
+
+impl Default for Answer {
+    fn default() -> Self {
+        Self {
+            text: String::new(),
+            checks: json!({ "fail_class": null, "verifications": null }),
+        }
+    }
 }
 
 /// One question to an agent. It gets everything it needs with it and keeps nothing.
@@ -106,8 +180,6 @@ impl dyn Assistant + '_ {
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-
-    use serde_json::json;
 
     use super::*;
     use crate::core::agent::Agent;
