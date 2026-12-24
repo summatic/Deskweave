@@ -21,9 +21,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::device::sdk::closed_to_agents;
 use crate::evoroute;
 use crate::herdr::find_programs;
-use crate::kakao;
 use crate::space::{replace_file, Space, SpaceDirs};
 
 /// What ordinary tools have to change outside the space. Folders that hold programs or startup
@@ -110,14 +110,15 @@ impl Guard {
             own.engine.canonicalize()?,
         ];
         // Whoever can drive the device can send messages in the user's name without asking.
-        let (folders, ports) = kakao::closed_to_agents(&home);
-        for folder in folders {
+        let device = closed_to_agents(&home);
+        for folder in device.folders {
             fs::create_dir_all(&folder)?;
             let folder = folder.canonicalize()?;
             closed_sockets.push(folder.clone());
             denied.push(folder);
         }
-        closed_ports.extend(ports);
+        denied.extend(device.files.iter().flat_map(|file| file.canonicalize()));
+        closed_ports.extend(device.ports);
         let copies = own.copies.canonicalize()?;
         let mut writable = vec![own.root.canonicalize()?, own_session.canonicalize()?];
         writable.extend(WRITABLE_IN_HOME.iter().map(|path| home.join(path)));

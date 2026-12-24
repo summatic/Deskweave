@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
@@ -19,10 +20,11 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::desk::Desks;
+use crate::device::Device;
 use crate::records::{Send, Step, Store};
 use crate::slack::{approve, record_end, Decision, Failed, OPEN};
 use crate::space::{replace_file, Space, SpaceDirs};
-pub use phone::{closed_to_agents, Phone, VirtualPhone, DEVICE};
+pub use phone::{Phone, VirtualPhone};
 pub use screen::{Element, Rect, Room};
 
 /// What messages to rooms have as their channel in the records. The room is the agent there.
@@ -157,6 +159,8 @@ pub struct Service {
     /// permission that was already taken back.
     phone: Mutex<Option<Box<dyn Phone>>>,
     connect: Box<Connect>,
+    /// While a room is opened or written in. The user's touches would get in the way.
+    pressing: AtomicBool,
 }
 
 #[derive(Serialize)]
@@ -185,6 +189,7 @@ impl Service {
             seen,
             phone: Mutex::default(),
             connect: Box::new(connect),
+            pressing: AtomicBool::new(false),
         }
     }
 
@@ -266,11 +271,23 @@ impl Service {
         self.connected(&mut self.lock())?.open()
     }
 
+    pub fn is_pressing(&self) -> bool {
+        self.pressing.load(Ordering::Relaxed)
+    }
+
+    fn press<T>(&self, action: impl FnOnce() -> T) -> T {
+        self.pressing.store(true, Ordering::Relaxed);
+        let done = action();
+        self.pressing.store(false, Ordering::Relaxed);
+        done
+    }
+
     /// Opens a room for what is in view there. Its messages count as read from then on.
     pub fn read(&self, room: &str) -> Result<(), String> {
         let mut phone = self.lock();
         Settings::load(&self.folder)?.require(room)?;
-        let messages = talk::read(self.connected(&mut phone)?, room)?;
+        let phone = self.connected(&mut phone)?;
+        let messages = self.press(|| talk::read(phone, room))?;
         let messages = messages.into_iter().map(|text| Message {
             text,
             time: String::new(),
@@ -296,7 +313,7 @@ impl Service {
         let sent = self
             .connected(&mut phone)
             .map_err(Failed::NotSent)
-            .and_then(|phone| talk::send(phone, &send.agent, &send.text));
+            .and_then(|phone| self.press(|| talk::send(phone, &send.agent, &send.text)));
         record_end(&self.store, &send, sent.as_ref().map(|()| None))
     }
 }
@@ -331,6 +348,10 @@ impl Kakao {
         Ok(Self(service))
     }
 
+    pub fn is_pressing(&self) -> bool {
+        self.0.as_ref().is_ok_and(|service| service.is_pressing())
+    }
+
     fn of(&self, window: &WebviewWindow) -> Result<&Service, String> {
         if Space::from_label(window.label()) != Some(Space::Personal) {
             return Err("카카오톡은 개인 창에서만 쓸 수 있습니다.".into());
@@ -348,10 +369,14 @@ pub fn kakao_view(window: WebviewWindow, kakao: State<'_, Kakao>) -> Result<View
 pub fn kakao_enable(
     window: WebviewWindow,
     kakao: State<'_, Kakao>,
+    device: State<'_, Device>,
     enabled: bool,
 ) -> Result<View, String> {
     let service = kakao.of(&window)?;
     service.enable(enabled)?;
+    if enabled {
+        device.start(false);
+    }
     service.look()?;
     service.view()
 }
@@ -369,10 +394,18 @@ pub fn kakao_set_room(
     service.view()
 }
 
-/// Shows KakaoTalk in the device, which may have to start first.
+/// Shows KakaoTalk in the device. One that is off starts with what it showed last.
 #[tauri::command(async)]
-pub fn kakao_open(window: WebviewWindow, kakao: State<'_, Kakao>) -> Result<(), String> {
-    kakao.of(&window)?.open()
+pub fn kakao_open(
+    window: WebviewWindow,
+    kakao: State<'_, Kakao>,
+    device: State<'_, Device>,
+) -> Result<(), String> {
+    let service = kakao.of(&window)?;
+    match device.is_ready() {
+        true => service.open(),
+        false => Ok(()),
+    }
 }
 
 #[tauri::command(async)]
