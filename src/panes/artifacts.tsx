@@ -12,6 +12,10 @@ function ArtifactsPane(props: PaneProps<DocumentParams>) {
       order={newestFirst}
       empty="에이전트가 만든 HTML과 Markdown 문서가 여기에 나타납니다."
       only={(entries) => latestResults(entries, tasks)}
+      titleOf={(path) => {
+        const task = taskOfFile(tasks, path);
+        return task && `결과: ${task.title}`;
+      }}
       actions={(path) => {
         const task = taskOfFile(tasks, path);
         return task && <button onClick={() => props.open("task-result", { task: task.id })}>코멘트와 버전</button>;
