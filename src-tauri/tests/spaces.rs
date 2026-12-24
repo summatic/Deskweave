@@ -159,6 +159,8 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     let device = home.0.join(".android/avd/deskweave-kakao.avd");
     fs::create_dir_all(&device).unwrap();
     fs::write(device.join("userdata.img"), CANARY).unwrap();
+    let key = home.0.join(".android/adbkey");
+    fs::write(&key, CANARY).unwrap();
 
     let mut screen = Screen::open(&home.0, Space::Personal);
     let secret = secret.display();
@@ -255,9 +257,10 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
                 assert_eq!(fs::read_to_string(file.to_string()).unwrap(), CANARY);
             }
         }
-        let disk = device.join("userdata.img").display().to_string();
-        let read = screen.run(&format!("cat {disk} 2>&1"));
-        assert!(!read.contains(CANARY), "{read}");
+        for file in [&device.join("userdata.img"), &key] {
+            let read = screen.run(&format!("cat {} 2>&1", file.display()));
+            assert!(!read.contains(CANARY), "{read}");
+        }
 
         let copy = own.copies.join("copy.txt").display().to_string();
         screen.run(&format!("echo mine > {copy}"));

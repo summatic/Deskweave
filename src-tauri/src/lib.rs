@@ -8,6 +8,7 @@ pub mod chain;
 pub mod changes;
 pub mod core;
 pub mod desk;
+pub mod device;
 pub mod documents;
 pub mod evoroute;
 pub mod github;
@@ -43,7 +44,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{
-    http, AppHandle, Manager, State, UriSchemeContext, WebviewUrl, WebviewWindow,
+    http, AppHandle, Manager, RunEvent, State, UriSchemeContext, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent, Wry,
 };
 
@@ -51,6 +52,7 @@ use tauri_plugin_window_state::StateFlags;
 
 use accounts::{AccountStatus, Connections};
 use desk::Desks;
+use device::Device;
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
 use history::Histories;
@@ -517,7 +519,14 @@ pub fn run() {
             kakao::kakao_set_room,
             kakao::kakao_open,
             kakao::kakao_read,
-            kakao::kakao_decide
+            kakao::kakao_decide,
+            device::device_view,
+            device::device_start,
+            device::device_stop,
+            device::device_picture,
+            device::device_touch,
+            device::device_key,
+            device::device_text,
         ])
         // Puts each window back where it was, at the size it had. The sizes below are for the first start.
         .plugin(
@@ -537,6 +546,7 @@ pub fn run() {
             app.manage(links);
             let kakao = kakao::Kakao::open(app.handle(), &app.state::<Desks>())?;
             app.manage(kakao);
+            app.manage(Device::open(app.handle())?);
             app.manage(Histories::open(app.handle())?);
             let home = app.path().home_dir()?;
             for (index, space) in Space::ALL.into_iter().enumerate() {
@@ -582,6 +592,11 @@ pub fn run() {
                 window.state::<Logins>().cancel_all(space);
             }
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run Deskweave");
+        .build(tauri::generate_context!())
+        .expect("failed to run Deskweave")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<Device>().leave();
+            }
+        });
 }

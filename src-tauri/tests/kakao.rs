@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use deskweave_lib::desk::{From, Records, Turn, TurnState};
-use deskweave_lib::kakao::{closed_to_agents, Element, Phone, Seen, Service, Settings, CHANNEL};
+use deskweave_lib::device::sdk::closed_to_agents;
+use deskweave_lib::kakao::{Element, Phone, Seen, Service, Settings, CHANNEL};
 use deskweave_lib::records::{Send, SendState, Store};
 use deskweave_lib::secretary::{Contacts, Handed, Message, Reply};
 use deskweave_lib::slack::{ChannelAgent, Decision};
@@ -420,13 +421,14 @@ fn what_others_wrote_starts_nothing() {
 #[test]
 fn the_device_is_closed_to_agents_once_it_exists() {
     let home = std::env::temp_dir().join(format!("deskweave-kakao-avd-{}", std::process::id()));
-    assert_eq!(closed_to_agents(&home), (vec![], vec![]));
+    assert!(closed_to_agents(&home).ports.is_empty());
     let disk = home.join(".android/avd/deskweave-kakao.avd");
     std::fs::create_dir_all(&disk).unwrap();
-    let (folders, ports) = closed_to_agents(&home);
+    let closed = closed_to_agents(&home);
     std::fs::remove_dir_all(&home).unwrap();
-    assert_eq!(folders, [disk, home.join(".mobilecli")]);
-    for port in [5037, 5554, 5555, 5585, 7813, 8554] {
-        assert!(ports.contains(&port), "{port}");
+    assert_eq!(closed.folders[..2], [disk, home.join(".mobilecli")]);
+    assert!(closed.files.contains(&home.join(".android/adbkey")));
+    for port in [5037, 5554, 5555, 5585, 7813, 8554, 8584] {
+        assert!(closed.ports.contains(&port), "{port}");
     }
 }

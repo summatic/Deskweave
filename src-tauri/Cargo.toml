@@ -14,12 +14,19 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 libc = "0.2"
 percent-encoding = "2"
+prost = "0.14"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-window-state = "2"
+tokio = { version = "1", features = ["sync", "time"] }
+tonic = { version = "0.14", default-features = false, features = ["channel", "codegen"] }
+tonic-prost = "0.14"
 ureq = { version = "3", default-features = false, features = ["rustls", "json", "platform-verifier"] }
+
+[dev-dependencies]
+tonic = { version = "0.14", default-features = false, features = ["router", "server"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
