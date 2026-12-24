@@ -1,0 +1,355 @@
+//! A task that the secretary handed to a lead: what was ordered, each pass of the work over it, and
+//! what the user said about the results.
+
+use serde::{Deserialize, Serialize};
+
+use super::agent::{Choice, Level, Mode};
+
+/// Why something ended that the user stopped. A task that ended by this is no news to them.
+pub const STOPPED: &str = "중단했습니다.";
+
+/// What a lead is asked to do.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Order {
+    pub title: String,
+    /// The user's own words.
+    pub instruction: String,
+    /// What the secretary adds from the conversation.
+    pub brief: String,
+    pub constraints: Vec<String>,
+    pub exclusions: Vec<String>,
+    /// The project to work on. Without one, nothing can be changed.
+    pub folder: Option<String>,
+}
+
+impl Order {
+    /// What every node is told besides its own part.
+    pub fn text(&self) -> String {
+        let mut text = self.instruction.trim().to_string();
+        if !self.brief.trim().is_empty() {
+            text += &format!("\n\n## 비서가 덧붙인 배경\n{}", self.brief.trim());
+        }
+        for (title, items) in [
+            ("지켜야 할 조건", &self.constraints),
+            ("하지 않을 것", &self.exclusions),
+        ] {
+            if !items.is_empty() {
+                text += &format!("\n\n## {title}");
+                for item in items {
+                    text += &format!("\n- {item}");
+                }
+            }
+        }
+        text
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Plan {
+    pub nodes: Vec<PlannedNode>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct PlannedNode {
+    pub id: String,
+    pub name: String,
+    pub prompt: String,
+    pub mode: Mode,
+    pub level: Level,
+    pub after: Vec<String>,
+    pub check: String,
+    /// The ID of the bot that does it.
+    #[serde(default)]
+    pub bot: Option<String>,
+    /// Whether the files that `check` makes belong to the result.
+    #[serde(default)]
+    pub keep_files: bool,
+}
+
+/// The fixed format of a lead's result (interaction spec, section 7).
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Report {
+    pub status: Status,
+    pub conclusion: String,
+    pub artifact: Draft,
+    pub verification: Vec<Verification>,
+    pub feedback: Option<Feedback>,
+    pub next: String,
+    pub limits: Vec<String>,
+    /// One for each comment on the version before.
+    #[serde(default)]
+    pub addressed: Vec<Addressed>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Done,
+    Failed,
+    NeedsFeedback,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Draft {
+    pub title: String,
+    pub body: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Verification {
+    pub what: String,
+    pub criterion: String,
+    pub result: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Feedback {
+    pub question: String,
+    pub options: Vec<FeedbackOption>,
+    pub blocks: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FeedbackOption {
+    pub label: String,
+    pub consequence: String,
+}
+
+/// What became of a comment in the next version.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Addressed {
+    /// The comment's.
+    pub number: usize,
+    pub done: bool,
+    pub how: String,
+}
+
+/// The user's comment on one part of a result.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Note {
+    pub id: String,
+    /// The lines of `document` that it is about, from 0 and without the last one.
+    pub start: usize,
+    pub end: usize,
+    /// The words that the user picked, as shown and not as written in Markdown.
+    pub passage: String,
+    pub text: String,
+    pub at: u64,
+}
+
+/// An earlier run of the same task and what the user said about it.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Round {
+    pub conclusion: String,
+    pub artifact: String,
+    pub next: String,
+    /// The question that `feedback` answers, if the lead had asked one.
+    pub question: Option<String>,
+    pub feedback: String,
+    /// What the user said about single parts of the result.
+    pub comments: Vec<Comment>,
+    /// The changes of the earlier passes, if the folder no longer has them.
+    pub lost_changes: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Comment {
+    /// From 1, for the answer to it.
+    pub number: usize,
+    /// The words of the result that it is about.
+    pub passage: String,
+    pub comment: String,
+}
+
+/// The comments as the lead gets them.
+pub fn comments(notes: &[Note]) -> Vec<Comment> {
+    let numbered = notes.iter().enumerate();
+    numbered
+        .map(|(index, note)| Comment {
+            number: index + 1,
+            passage: note.passage.clone(),
+            comment: note.text.clone(),
+        })
+        .collect()
+}
+
+/// Nobody can take the work now. It goes on by itself once a plan has started over.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Hold {
+    pub reason: String,
+    /// When that is, in Unix milliseconds, if the agent says so.
+    pub until: Option<u64>,
+}
+
+/// One agent going on with a lead's work in place of another. The records hold everything else that
+/// it needs, so this is all that is new.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Handover {
+    pub from: Choice,
+    pub to: Choice,
+    pub reason: String,
+    pub at: u64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskState {
+    Waiting,
+    Running,
+    Feedback,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Planning,
+    Running,
+    Reporting,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Approve,
+    Reject,
+    /// Do the work again as the comment says.
+    Revise,
+    /// The comment answers the lead's question.
+    Answer,
+    /// The user pressed "try again" on a task that had ended.
+    Retry,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Remark {
+    pub action: Action,
+    pub comment: String,
+    pub at: u64,
+}
+
+/// One pass of the lead over a task: a plan, its run and the result.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)] // For passes recorded before a field was added.
+pub struct Pass {
+    pub plan: Option<Plan>,
+    /// The workflow made from the plan. Each pass has its own, so its run can be found again.
+    pub workflow: Option<String>,
+    /// Evoroute's ID of the run.
+    pub run: Option<String>,
+    /// The copy that holds the run's changes.
+    pub workspace: Option<String>,
+    /// The original project's commit that the work started from. Only on a pass that did not go on
+    /// from an earlier one's copy.
+    pub base: Option<String>,
+    /// The commit in `workspace` that holds the result, if it differs from the original.
+    pub commit: Option<String>,
+    /// The original had changed when the user approved, so nothing was applied.
+    pub conflict: bool,
+    /// Starts from the original again, because the pass before ended in a conflict.
+    pub fresh: bool,
+    /// When the changes went into the original project.
+    pub applied: Option<u64>,
+    pub report: Option<Report>,
+    /// The written result, relative to the window's artifacts folder.
+    pub artifact: Option<String>,
+    /// The user's comments on parts of the result. They can change until there is a remark.
+    pub notes: Vec<Note>,
+    pub remark: Option<Remark>,
+    /// The user ended the run, so it cannot go on.
+    pub cancelled: bool,
+    /// Every change of the lead, oldest first.
+    pub handovers: Vec<Handover>,
+    /// How many of them the user has seen and let go on.
+    pub confirmed: usize,
+    /// Set while no agent can go on.
+    pub hold: Option<Hold>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Task {
+    pub id: String,
+    pub order: Order,
+    pub state: TaskState,
+    pub stage: Option<Stage>,
+    pub error: Option<String>,
+    pub created: u64,
+    pub updated: u64,
+    /// Never empty. The last one is current.
+    pub passes: Vec<Pass>,
+}
+
+impl Task {
+    pub fn new(id: String, order: Order, now: u64) -> Self {
+        Self {
+            id,
+            order,
+            state: TaskState::Waiting,
+            stage: None,
+            error: None,
+            created: now,
+            updated: now,
+            passes: vec![Pass::default()],
+        }
+    }
+
+    pub fn pass(&self) -> &Pass {
+        self.passes.last().expect("a task has a pass")
+    }
+
+    pub fn pass_mut(&mut self) -> &mut Pass {
+        self.passes.last_mut().expect("a task has a pass")
+    }
+
+    /// Who the lead was last. None if it never changed.
+    pub fn lead(&self) -> Option<&Choice> {
+        let mut passes = self.passes.iter().rev();
+        passes.find_map(|pass| Some(&pass.handovers.last()?.to))
+    }
+
+    pub fn is_over(&self) -> bool {
+        matches!(self.state, TaskState::Done | TaskState::Failed)
+    }
+
+    /// The passes that came to a result, for a lead that goes on from them.
+    pub fn history(&self) -> Vec<Round> {
+        self.passes
+            .iter()
+            .filter_map(|pass| {
+                let report = pass.report.as_ref()?;
+                let remark = pass.remark.as_ref()?;
+                Some(Round {
+                    conclusion: report.conclusion.clone(),
+                    artifact: report.artifact.body.clone(),
+                    next: report.next.clone(),
+                    question: report.feedback.as_ref().map(|it| it.question.clone()),
+                    feedback: match remark.action {
+                        Action::Retry => "다시 해 주세요.".to_string(),
+                        Action::Revise if remark.comment.is_empty() => {
+                            "comments대로 고쳐 주세요.".to_string()
+                        }
+                        _ => remark.comment.clone(),
+                    },
+                    comments: comments(&pass.notes),
+                    lost_changes: None,
+                })
+            })
+            .collect()
+    }
+
+    /// The passes before `end` that build on each other's copies.
+    pub fn chain(&self, end: usize) -> &[Pass] {
+        let passes = &self.passes[..end];
+        let start = passes.iter().rposition(|pass| pass.fresh);
+        &passes[start.unwrap_or(0)..]
+    }
+
+    pub fn next_pass(&mut self) {
+        let fresh = self.pass().conflict;
+        self.passes.push(Pass {
+            fresh,
+            ..Pass::default()
+        });
+    }
+}

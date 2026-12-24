@@ -1,11 +1,11 @@
 //! Decides which agent is the secretary or the lead right now, from what is left of the accounts'
 //! plans. The user's choice comes first and is left only when it runs low.
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::accounts::AccountStatus;
 use crate::attention::agent_name;
+pub use crate::core::task::{Handover, Hold};
 use crate::evoroute::Agent;
 use crate::space::Space;
 use crate::workflows::{Assistants, Choice};
@@ -33,24 +33,6 @@ impl Role {
             Role::Lead => &assistants.lead,
         }
     }
-}
-
-/// Nobody can take the work now. It goes on by itself once a plan has started over.
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Hold {
-    pub reason: String,
-    /// When that is, in Unix milliseconds, if the agent says so.
-    pub until: Option<u64>,
-}
-
-/// One agent going on with a lead's work in place of another. The records hold everything else that
-/// it needs, so this is all that is new.
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Handover {
-    pub from: Choice,
-    pub to: Choice,
-    pub reason: String,
-    pub at: u64,
 }
 
 #[derive(Debug, PartialEq)]

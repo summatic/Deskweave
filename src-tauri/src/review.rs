@@ -5,25 +5,13 @@
 use serde::{Deserialize, Serialize};
 use tauri::{State, WebviewWindow};
 
+pub use crate::core::task::{comments, Note};
 use crate::desk::{new_id, now, Desk, Desks, Pass, Remark, Task, TaskState};
-use crate::lead::{Addressed, Comment, Report, Status};
+use crate::lead::{Addressed, Report, Status};
 
 const MOST_COMMENTS: usize = 50;
 const MOST_PASSAGE_CHARS: usize = 2_000;
 const MOST_COMMENT_CHARS: usize = 10_000;
-
-/// The user's comment on one part of a result.
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub struct Note {
-    pub id: String,
-    /// The lines of `document` that it is about, from 0 and without the last one.
-    pub start: usize,
-    pub end: usize,
-    /// The words that the user picked, as shown and not as written in Markdown.
-    pub passage: String,
-    pub text: String,
-    pub at: u64,
-}
 
 /// What the page sends to add a comment.
 #[derive(Clone, Debug, Deserialize)]
@@ -56,18 +44,6 @@ pub struct Version {
 /// The whole result as it is written and shown.
 pub fn document(report: &Report) -> String {
     format!("# {}\n\n{}\n", report.artifact.title, report.artifact.body)
-}
-
-/// The comments as the lead gets them.
-pub fn comments(notes: &[Note]) -> Vec<Comment> {
-    let numbered = notes.iter().enumerate();
-    numbered
-        .map(|(index, note)| Comment {
-            number: index + 1,
-            passage: note.passage.clone(),
-            comment: note.text.clone(),
-        })
-        .collect()
 }
 
 /// The user can speak about the current result until they have decided on it.

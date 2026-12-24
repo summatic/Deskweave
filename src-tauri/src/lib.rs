@@ -6,6 +6,7 @@ pub mod bots;
 pub mod call;
 pub mod chain;
 pub mod changes;
+pub mod core;
 pub mod desk;
 pub mod documents;
 pub mod evoroute;
