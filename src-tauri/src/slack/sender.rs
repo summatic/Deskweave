@@ -3,7 +3,7 @@
 
 use serde_json::json;
 
-use super::api::{self, escape, granted, text, Api, CallError};
+use super::api::{self, escape, granted, text, wrong_app, Api, CallError};
 
 /// Slack splits or shortens longer messages.
 pub const MOST_CHARS: usize = 4_000;
@@ -37,7 +37,7 @@ impl Sender {
         let (identity, scopes) = api.get("auth.test", &[])?;
         let scopes = granted(&scopes);
         if !scopes.contains(&"chat:write") {
-            return Err("앱에 권한이 부족합니다: chat:write".to_string());
+            return Err(wrong_app("권한이 부족해", &["chat:write"]));
         }
         // Slack adds `identify` to every user token.
         let extra: Vec<&str> = scopes
@@ -45,10 +45,7 @@ impl Sender {
             .filter(|scope| !["chat:write", "identify"].contains(scope))
             .collect();
         if !extra.is_empty() {
-            return Err(format!(
-                "보내기에 필요 없는 권한이 있어 연결하지 않았습니다: {}",
-                extra.join(", ")
-            ));
+            return Err(wrong_app("보내기에 쓰지 않는 권한이 있어", &extra));
         }
         Ok(Self {
             api,

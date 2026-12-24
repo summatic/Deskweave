@@ -54,6 +54,10 @@
   color: var(--muted);
 }
 
+.slack-connect > .slack-error {
+  padding: 0;
+}
+
 .slack-connect > button {
   align-self: flex-start;
 }

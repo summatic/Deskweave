@@ -40,6 +40,7 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
     [notify],
   );
 
+  /** Answers why nothing was connected, or nothing. */
   async function connect(reader: string, sender: string) {
     let connected: Settings | undefined;
     try {
@@ -47,10 +48,11 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
       if (sender) connected = await invoke<Settings>("slack_connect_sender", { token: sender });
       notify("");
     } catch (error) {
-      const half = "읽기만 연결했습니다. 채널을 고른 뒤 보내기 연결에서 다시 해 주세요. ";
-      notify(connected ? half + String(error) : String(error));
+      if (!connected) return String(error);
+      notify(`읽기만 연결했습니다. 채널을 고른 뒤 보내기 연결에서 다시 해 주세요. ${String(error)}`);
     }
-    if (connected) setSettings(connected);
+    setSettings(connected);
+    return "";
   }
 
   usePolling(
