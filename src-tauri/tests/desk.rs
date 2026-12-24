@@ -25,6 +25,10 @@ const { execSync } = require("node:child_process");
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] === "auth") { console.log(JSON.stringify({ loggedIn: true }, null, 2)); process.exit(0); }
+if (args.includes("--input-format")) {
+  console.log(JSON.stringify({ type: "control_response", response: { response: { rate_limits: { five_hour: { utilization: 5 } } } } }));
+  process.exit(0);
+}
 const prompt = fs.readFileSync(0, "utf8");
 const out = (result) => { console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, ...result })); process.exit(0); };
 const role = args[args.indexOf("--system-prompt") + 1];

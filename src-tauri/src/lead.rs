@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 use crate::bots::Bot;
 use crate::call::{shortened, Caller, Request};
-use crate::evoroute::Mode;
+use crate::evoroute::{Agent, Mode};
 use crate::space::Space;
 use crate::workflows::{Choice, Level, Levels, Node, Worker, Workflow};
 
@@ -389,7 +389,7 @@ impl Plan {
                     worker: if levels.get(node.level).is_some() {
                         Worker::Level { level: node.level }
                     } else {
-                        Worker::Choice(lead.clone())
+                        Worker::Choice(worker(lead, node.mode))
                     },
                     after,
                     check: if node.mode == Mode::Change {
@@ -407,16 +407,22 @@ impl Plan {
                     let bot = bots.iter().find(|bot| bot.id == *id).ok_or_else(|| {
                         format!("‘{}’ 노드를 맡은 봇이 그사이 삭제됐습니다. 비서에게 새로 지시해 주세요.", node.name)
                     })?;
-                    let by_level = made.worker.clone();
                     bot.take(&mut made, node.level);
                     if bot.choice.is_none() {
-                        let chosen = levels.get(node.level).map(|choice| choice.agent);
-                        let keeps = bot.guard().is_none() || chosen == Some(lead.agent);
-                        // The lead's own model stands in where the chosen one would ignore limits.
-                        made.worker = if keeps {
-                            by_level
+                        let chosen = levels.get(node.level);
+                        // Only Claude Code keeps limits, so no other agent may get such a step.
+                        let keeps = |choice: &Choice| {
+                            bot.guard().is_none() || choice.agent == Agent::Claude
+                        };
+                        made.worker = if chosen.is_some_and(keeps) {
+                            Worker::Level { level: node.level }
                         } else {
-                            Worker::Choice(lead.clone())
+                            let stand_in = worker(lead, made.mode);
+                            Worker::Choice(if keeps(&stand_in) {
+                                stand_in
+                            } else {
+                                Choice::default_of(Agent::Claude)
+                            })
                         };
                     }
                 }
@@ -455,6 +461,14 @@ impl Report {
     }
 }
 
+/// Codex cannot be kept from changing files in Evoroute's runs, so reading goes to Claude Code.
+fn worker(lead: &Choice, mode: Mode) -> Choice {
+    if lead.agent == Agent::Codex && mode == Mode::Ask {
+        return Choice::default_of(Agent::Claude);
+    }
+    lead.clone()
+}
+
 /// An object that has exactly these fields.
 fn object(properties: Value) -> Value {
     let required: Vec<&String> = properties
@@ -481,8 +495,8 @@ fn plan_schema() -> Value {
             "id": text,
             "name": text,
             "prompt": text,
-            "mode": { "enum": ["ask", "change"] },
-            "level": { "enum": ["high", "med", "easy"] },
+            "mode": { "type": "string", "enum": ["ask", "change"] },
+            "level": { "type": "string", "enum": ["high", "med", "easy"] },
             "after": list(text.clone()),
             "check": text,
             "bot": { "type": ["string", "null"] },
@@ -494,7 +508,7 @@ fn plan_schema() -> Value {
 fn report_schema() -> Value {
     let text = json!({ "type": "string" });
     object(json!({
-        "status": { "enum": ["done", "failed", "needs_feedback"] },
+        "status": { "type": "string", "enum": ["done", "failed", "needs_feedback"] },
         "conclusion": text,
         "artifact": object(json!({ "title": text, "body": text })),
         "verification": list(object(json!({ "what": text, "criterion": text, "result": text }))),
@@ -511,7 +525,7 @@ fn report_schema() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::evoroute::Agent;
+    use crate::bots::Limits;
 
     fn node(id: &str, mode: Mode, after: &[&str]) -> PlannedNode {
         PlannedNode {
@@ -572,12 +586,65 @@ mod tests {
         assert_eq!(flow.nodes[0].check, "");
         assert_eq!(flow.nodes[1].check, "npm test");
         assert_eq!(flow.nodes[1].worker, Worker::Choice(lead.clone()));
+        let codex = Choice::default_of(Agent::Codex);
+        let flow = plan
+            .workflow("t1", "이름", &Levels::default(), &codex, &[])
+            .unwrap();
+        assert_eq!(flow.nodes[1].worker, Worker::Choice(codex));
+        let claude = Choice::default_of(Agent::Claude);
+        assert_eq!(flow.nodes[0].worker, Worker::Choice(claude));
         let levels = Levels {
             med: Some(lead.clone()),
             ..Levels::default()
         };
         let flow = plan.workflow("t1", "이름", &levels, &lead, &[]).unwrap();
         assert_eq!(flow.nodes[1].worker, Worker::Level { level: Level::Med });
+    }
+
+    #[test]
+    fn a_step_with_limits_stays_on_claude_code() {
+        let mut limited = node("a", Mode::Change, &[]);
+        limited.bot = Some("b1".into());
+        let plan = Plan {
+            nodes: vec![limited],
+        };
+        let mut bot = Bot {
+            id: "b1".into(),
+            name: "봇".into(),
+            description: "일".into(),
+            instructions: "일".into(),
+            choice: None,
+            mode: Mode::Change,
+            review: false,
+            limits: Limits::default(),
+            hooks: vec![],
+            max_minutes: None,
+            ignored: vec![],
+        };
+        let codex = Choice::default_of(Agent::Codex);
+        let claude = Choice::default_of(Agent::Claude);
+        let opus = Choice {
+            model: "opus".into(),
+            ..claude.clone()
+        };
+        let who = |level: Option<&Choice>, lead: &Choice, bot: &Bot| {
+            let levels = Levels {
+                med: level.cloned(),
+                ..Levels::default()
+            };
+            let bots = std::slice::from_ref(bot);
+            let flow = plan.workflow("t1", "이름", &levels, lead, bots);
+            flow.unwrap().nodes.remove(0).worker
+        };
+        let by_level = Worker::Level { level: Level::Med };
+        assert_eq!(who(None, &codex, &bot), Worker::Choice(codex.clone()));
+        assert_eq!(who(Some(&codex), &codex, &bot), by_level);
+
+        bot.limits.max_turns = Some(5);
+        assert_eq!(who(None, &codex, &bot), Worker::Choice(claude.clone()));
+        assert_eq!(who(Some(&codex), &codex, &bot), Worker::Choice(claude));
+        assert_eq!(who(Some(&codex), &opus, &bot), Worker::Choice(opus.clone()));
+        assert_eq!(who(Some(&opus), &codex, &bot), by_level);
     }
 
     #[test]

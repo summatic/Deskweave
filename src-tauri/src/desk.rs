@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -15,15 +15,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
-use crate::accounts;
+use crate::accounts::{self, AccountStatus};
 use crate::apply::{Applied, Work};
-use crate::attention::{Item, Open, Turn as Whose};
+use crate::attention::{agent_name, Item, Open, Turn as Whose};
+use crate::balance::{self, Handover, Hold, Pick, Role, MOST_HANDOVERS};
 use crate::call::{readable, Caller};
 use crate::changes::{Changed, Patch, Projects};
-use crate::evoroute::{Evoroute, Status as EngineStatus};
+use crate::evoroute::{Agent, Evoroute, Status as EngineStatus};
 use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
+use crate::memory::{self, Context, Digest, Side, Topic};
 use crate::records::Store;
-use crate::secretary::{self, Said, Underway};
+use crate::secretary::{self, Asked, Said, Talk, Underway};
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::{Assistants, Choice, Workflows};
 
@@ -34,9 +36,16 @@ const PATIENCE: Duration = Duration::from_secs(5 * 60);
 const CANCEL_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the answer to "is the secretary signed in" is good for.
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
+/// How old the accounts' numbers may be when somebody is picked. One call uses up little.
+const GOOD_FOR: Duration = Duration::from_secs(5 * 60);
+/// How often to look whether something that waits can go on.
+const LOOK_FOR_MORE: Duration = Duration::from_secs(5 * 60);
+const WAIT_POLL: Duration = Duration::from_millis(200);
 /// Evoroute takes requests up to 64 KB.
 const MOST_REQUEST_BYTES: usize = 40_000;
 const CLOSED: &str = "앱이 꺼져 멈췄습니다. 다시 시도해 주세요.";
+/// Of a side chat, which is named after its first words.
+const MOST_TITLE: usize = 40;
 const STOPPED: &str = "중단했습니다.";
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -67,6 +76,12 @@ pub struct Turn {
     pub error: Option<String>,
     /// The task that this reply handed to a lead.
     pub task: Option<String>,
+    /// Who wrote this reply.
+    pub by: Option<Choice>,
+    /// The side chat that it was said in. None for the main conversation.
+    pub side: Option<String>,
+    /// The side chat that the user took this over from. Nobody answers it.
+    pub adopted: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -135,6 +150,12 @@ pub struct Pass {
     pub remark: Option<Remark>,
     /// The user ended the run, so it cannot go on.
     pub cancelled: bool,
+    /// Every change of the lead, oldest first.
+    pub handovers: Vec<Handover>,
+    /// How many of them the user has seen and let go on.
+    pub confirmed: usize,
+    /// Set while no agent can go on.
+    pub hold: Option<Hold>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -163,13 +184,39 @@ pub trait Records: Send + Sync {
     fn tasks(&self) -> Result<Vec<Task>, String>;
     /// Keeps the task as it now is. What it was before has to stay in the history.
     fn save_task(&self, task: &Task) -> Result<(), String>;
+    /// Like `say`, and begins the side chat that `turn` is the first of.
+    fn begin_side(&self, side: &Side, request: &str, turn: Turn) -> Result<(Turn, bool), String>;
+    fn close_side(&self, id: &str, closed: bool) -> Result<(), String>;
+    fn sides(&self) -> Result<Vec<Side>, String>;
+    fn begin_topic(&self, topic: &Topic) -> Result<(), String>;
+    fn topics(&self) -> Result<Vec<Topic>, String>;
+    fn add_digest(&self, digest: &Digest) -> Result<(), String>;
+    /// Of all conversations, oldest first.
+    fn digests(&self) -> Result<Vec<Digest>, String>;
 }
 
 #[derive(Debug, Serialize)]
 pub struct Chat {
     pub turns: Vec<Turn>,
     pub tasks: Vec<TaskView>,
+    pub sides: Vec<Side>,
+    pub topics: Vec<Topic>,
     pub secretary: Secretary,
+}
+
+/// What the secretary would get of a conversation now, for the user to look at.
+#[derive(Debug, Serialize)]
+pub struct Memory {
+    pub digest: Option<Digest>,
+    /// How many turns only the digest covers.
+    pub summarised: usize,
+    /// How many turns go along word for word, and the first of them.
+    pub verbatim: usize,
+    pub verbatim_from: Option<String>,
+    /// How many of the older ones do not fit, which happens only while they cannot be summarised.
+    pub left_out: usize,
+    /// Why the last summary did not come about.
+    pub problem: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -178,6 +225,8 @@ pub struct Secretary {
     pub model: Option<String>,
     /// Why it is not ready.
     pub problem: Option<String>,
+    /// Set while what the user said waits because no agent can answer.
+    pub hold: Option<Hold>,
 }
 
 /// A task as the page shows it.
@@ -197,6 +246,9 @@ pub struct TaskView {
     pub workflows: Vec<String>,
     pub run: Option<String>,
     pub result: Option<ResultView>,
+    /// Of the current pass.
+    pub handovers: Vec<Handover>,
+    pub hold: Option<Hold>,
     pub created: u64,
     pub updated: u64,
 }
@@ -275,9 +327,17 @@ impl Task {
                 changes: self.work(self.passes.len()).is_some(),
                 applied: pass.applied,
             }),
+            handovers: pass.handovers.clone(),
+            hold: pass.hold.clone(),
             created: self.created,
             updated: self.updated,
         }
+    }
+
+    /// Who the lead was last. None if it never changed.
+    fn lead(&self) -> Option<&Choice> {
+        let mut passes = self.passes.iter().rev();
+        passes.find_map(|pass| Some(&pass.handovers.last()?.to))
     }
 
     /// Nothing while it runs, while a node asks, which the run tells by itself, or if the user ended it.
@@ -285,6 +345,7 @@ impl Task {
         let pass = self.pass();
         let decided = pass.remark.is_some();
         let (turn, detail) = match self.state {
+            TaskState::Waiting => (Whose::Waiting, Some(pass.hold.as_ref()?.reason.clone())),
             TaskState::Feedback => {
                 let report = pass.report.as_ref()?;
                 let asked = report.feedback.as_ref().map(|it| it.question.clone());
@@ -313,6 +374,9 @@ impl Task {
     fn underway(&self) -> Underway {
         let report = self.pass().report.as_ref();
         let state = match (self.state, report) {
+            (TaskState::Waiting, _) if self.pass().hold.is_some() => {
+                "인수 대기: 사용량이 회복되면 이어서 합니다"
+            }
             (TaskState::Waiting, _) => "대기",
             (TaskState::Running, _) => "실행",
             (TaskState::Feedback, None) => "피드백 대기: 실행 중인 노드가 사용자에게 물었습니다",
@@ -328,7 +392,12 @@ impl Task {
                 .and_then(|report| report.feedback.as_ref())
                 .map(|feedback| feedback.question.clone()),
             error: self.error.clone(),
+            order: (!self.is_over()).then(|| self.order.text()),
         }
+    }
+
+    fn is_over(&self) -> bool {
+        matches!(self.state, TaskState::Done | TaskState::Failed)
     }
 
     /// The passes that came to a result, for a lead that goes on from them.
@@ -404,8 +473,19 @@ struct Inner {
     /// The tasks that a thread works on, with the switch that stops each one.
     working: Mutex<HashMap<String, Arc<AtomicBool>>>,
     looked: Mutex<Looked>,
+    /// What the accounts had left, and when that was read. Held while it is read, so that several
+    /// threads ask once.
+    left: Mutex<Option<(Instant, Arc<AccountStatus>)>>,
+    /// Who answered last.
+    talker: Mutex<Option<Agent>>,
+    /// Counts what can end a hold early.
+    nudges: AtomicUsize,
     /// Asked for every few seconds, so it is kept until something changes.
     news: Mutex<Option<News>>,
+    /// Held while a conversation is summarised, so that digests follow each other.
+    tidying: Mutex<()>,
+    /// Why the last summary of a conversation failed.
+    untidy: Mutex<HashMap<Option<String>, String>>,
 }
 
 /// What the user is told about the tasks outside the page.
@@ -447,12 +527,18 @@ impl Desk {
                 secretary: Secretary {
                     ready: false,
                     model: None,
-                    problem: Some("Claude Code에 로그인되어 있는지 확인하고 있습니다.".into()),
+                    problem: Some("로그인되어 있는지 확인하고 있습니다.".into()),
+                    hold: None,
                 },
                 at: None,
                 looking: false,
             }),
+            left: Mutex::default(),
+            talker: Mutex::default(),
+            nudges: AtomicUsize::new(0),
             news: Mutex::default(),
+            tidying: Mutex::default(),
+            untidy: Mutex::default(),
         }));
         for turn in desk.0.records.turns()? {
             if turn.state == TurnState::Waiting {
@@ -467,7 +553,7 @@ impl Desk {
                 TaskState::Feedback => pass.report.is_none(),
                 TaskState::Done | TaskState::Failed => false,
             };
-            if open && pass.run.is_some() {
+            if open && (pass.run.is_some() || pass.hold.is_some()) {
                 desk.start(&task.id);
             } else if open {
                 desk.fail(&task.id, CLOSED)?;
@@ -481,32 +567,182 @@ impl Desk {
         Ok(Chat {
             turns: self.0.records.turns()?,
             tasks: self.0.records.tasks()?.iter().map(Task::view).collect(),
+            sides: self.0.records.sides()?,
+            topics: self.0.records.topics()?,
             secretary: lock(&self.0.looked).secretary.clone(),
         })
     }
 
     /// Keeps what the user said and lets the secretary answer. The same `request` counts once.
     pub fn say(&self, request: &str, text: &str) -> Result<Turn, String> {
-        if text.trim().is_empty() {
-            return Err("보낼 내용이 없습니다.".into());
-        }
-        if request.is_empty() {
-            return Err("요청 ID가 없습니다.".into());
-        }
+        self.say_in(None, request, text)
+    }
+
+    /// As `say`, in a side chat.
+    pub fn say_in(&self, side: Option<&str>, request: &str, text: &str) -> Result<Turn, String> {
+        let turn = said_by_user(request, text)?;
         let turn = Turn {
-            id: new_id('c')?,
-            from: From::User,
-            text: text.to_string(),
-            at: now(),
-            state: TurnState::Waiting,
-            error: None,
-            task: None,
+            side: side.map(str::to_string),
+            ..turn
         };
+        if let Some(side) = side {
+            self.0.records.close_side(side, false)?;
+        }
         let (turn, new) = self.0.records.say(request, turn)?;
         if new {
             self.talk();
         }
         Ok(turn)
+    }
+
+    /// Begins a side chat with its first words. It knows the main conversation up to now.
+    pub fn begin_side(&self, request: &str, text: &str) -> Result<Turn, String> {
+        let turn = said_by_user(request, text)?;
+        let turns = self.0.records.turns()?;
+        let main = memory::of_side(&turns, None);
+        let side = Side {
+            id: new_id('s')?,
+            title: text.split_whitespace().collect::<Vec<_>>().join(" "),
+            after: main.last().map(|turn| turn.id.clone()),
+            at: now(),
+            closed: false,
+        };
+        let side = Side {
+            title: side.title.chars().take(MOST_TITLE).collect(),
+            ..side
+        };
+        let turn = Turn {
+            side: Some(side.id.clone()),
+            ..turn
+        };
+        let (turn, new) = self.0.records.begin_side(&side, request, turn)?;
+        if new {
+            self.talk();
+        }
+        Ok(turn)
+    }
+
+    /// Its words stay. Saying something in it opens it again.
+    pub fn close_side(&self, side: &str) -> Result<(), String> {
+        self.0.records.close_side(side, true)?;
+        self.announce();
+        Ok(())
+    }
+
+    /// Puts a conclusion of a side chat into the main conversation, in the user's name.
+    pub fn adopt(&self, side: &str, request: &str, text: &str) -> Result<Turn, String> {
+        let turn = Turn {
+            state: TurnState::Done,
+            adopted: Some(side.to_string()),
+            ..said_by_user(request, text)?
+        };
+        let (turn, _) = self.0.records.say(request, turn)?;
+        self.announce();
+        Ok(turn)
+    }
+
+    /// The talk so far no longer goes along. Decisions, open questions and tasks still do.
+    pub fn begin_topic(&self) -> Result<(), String> {
+        let turns = self.0.records.turns()?;
+        let main = memory::of_side(&turns, None);
+        if main.iter().any(|turn| turn.state == TurnState::Waiting) {
+            return Err("비서가 답을 쓰고 있습니다. 답이 온 뒤에 눌러 주세요.".into());
+        }
+        let last = main.last().ok_or("아직 나눈 대화가 없습니다.")?;
+        let topics = self.0.records.topics()?;
+        if topics.iter().any(|topic| topic.after == last.id) {
+            return Err("이미 새 주제입니다.".into());
+        }
+        self.0.records.begin_topic(&Topic {
+            after: last.id.clone(),
+            at: now(),
+        })?;
+        self.announce();
+        self.tidy_later(None);
+        Ok(())
+    }
+
+    pub fn memory(&self, side: Option<&str>) -> Result<Memory, String> {
+        let (turns, digests) = (self.0.records.turns()?, self.0.records.digests()?);
+        let all = memory::of_side(&turns, side);
+        let whole = all.len();
+        let context = memory::context(all, &digests, side, None);
+        let left_out = secretary::left_out(&said(&context, &self.0.records.sides()?));
+        Ok(Memory {
+            digest: context.digest.cloned(),
+            summarised: whole - context.turns.len(),
+            verbatim: context.turns.len() - left_out,
+            verbatim_from: context.turns.get(left_out).map(|turn| turn.id.clone()),
+            left_out,
+            problem: lock(&self.0.untidy).get(&side.map(str::to_string)).cloned(),
+        })
+    }
+
+    /// Takes one note out of what the secretary keeps in mind. What was said stays.
+    pub fn forget(&self, side: Option<&str>, note: &str) -> Result<(), String> {
+        let _tidying = lock(&self.0.tidying);
+        let digests = self.0.records.digests()?;
+        let of_side = |digest: &&Digest| digest.side.as_deref() == side;
+        let latest = digests.iter().rev().find(of_side);
+        let latest = latest.ok_or("정리한 기억이 없습니다.")?;
+        let next = memory::without(latest, note, new_id('d')?)?;
+        self.0.records.add_digest(&next)?;
+        self.announce();
+        Ok(())
+    }
+
+    fn tidy_later(&self, side: Option<String>) {
+        let desk = self.clone();
+        thread::spawn(move || desk.tidy(side.as_deref(), false));
+    }
+
+    /// Summarises what is due. If that fails, the turns go along as they are and the next call
+    /// tries again.
+    fn tidy(&self, side: Option<&str>, only_topics: bool) {
+        let _tidying = lock(&self.0.tidying);
+        let key = side.map(str::to_string);
+        loop {
+            match self.tidy_once(side, only_topics) {
+                Ok(true) => self.announce(),
+                Ok(false) => {
+                    if !only_topics {
+                        lock(&self.0.untidy).remove(&key);
+                    }
+                    return;
+                }
+                Err(problem) => {
+                    lock(&self.0.untidy).insert(key, problem);
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Returns whether there was something to do.
+    fn tidy_once(&self, side: Option<&str>, only_topics: bool) -> Result<bool, String> {
+        let records = &self.0.records;
+        let (turns, digests) = (records.turns()?, records.digests()?);
+        let topics = match side {
+            None => records.topics()?,
+            Some(_) => Vec::new(),
+        };
+        let context = memory::context(memory::of_side(&turns, side), &digests, side, None);
+        if only_topics && !context.has_topic(&topics) {
+            return Ok(false);
+        }
+        let Some(due) = memory::due(&context, &topics) else {
+            return Ok(false);
+        };
+        let digest = memory::digest(
+            &self.caller(),
+            &self.secretary_now()?,
+            &self.dirs().root,
+            &context,
+            &due,
+            || new_id('d'),
+        )?;
+        records.add_digest(&digest)?;
+        Ok(true)
     }
 
     pub fn say_again(&self, turn: &str) -> Result<(), String> {
@@ -538,6 +774,8 @@ impl Desk {
                 });
                 task.next_pass();
             }
+            let pass = task.pass_mut();
+            pass.confirmed = pass.handovers.len();
             task.state = TaskState::Waiting;
             task.stage = None;
             task.error = None;
@@ -691,9 +929,17 @@ impl Desk {
 
     pub fn save_assistants(&self, assistants: &Assistants) -> Result<(), String> {
         self.workflows()?.save_assistants(assistants)?;
-        lock(&self.0.looked).at = None;
+        self.look_again();
         self.announce();
         Ok(())
+    }
+
+    /// Reads anew what the accounts have left, also for whatever waits for that.
+    pub fn look_again(&self) {
+        *lock(&self.0.left) = None;
+        lock(&self.0.looked).at = None;
+        self.0.nudges.fetch_add(1, Ordering::Relaxed);
+        self.look();
     }
 
     fn talk(&self) {
@@ -721,8 +967,12 @@ impl Desk {
         turns.retain(|turn| !waiting(turn));
         turns.push(next);
         let next = turns.last().expect("just added");
+        // A new topic began, and the talk before it has not been put away yet.
+        if next.side.is_none() {
+            self.tidy(None, true);
+        }
         match self.answer(&turns) {
-            Ok(answer) => {
+            Ok((answer, by)) => {
                 let task = match answer.task {
                     Some(handed) => Some(Task::new(new_id('t')?, handed.order(&next.text))),
                     None => None,
@@ -735,11 +985,15 @@ impl Desk {
                     state: TurnState::Done,
                     error: None,
                     task: task.as_ref().map(|task| task.id.clone()),
+                    by: Some(by),
+                    side: next.side.clone(),
+                    adopted: None,
                 };
                 records.reply(&next.id, &reply, task.as_ref())?;
                 if let Some(task) = task {
                     self.start(&task.id);
                 }
+                self.tidy_later(next.side.clone());
             }
             Err(error) => {
                 lock(&self.0.looked).at = None;
@@ -749,29 +1003,193 @@ impl Desk {
         Ok(true)
     }
 
-    fn answer(&self, turns: &[Turn]) -> Result<secretary::Reply, String> {
-        let said: Vec<Said> = turns
-            .iter()
-            .map(|turn| Said {
-                from: match turn.from {
-                    From::User => "user",
-                    From::Secretary => "secretary",
-                },
-                text: turn.text.clone(),
-            })
-            .collect();
+    /// Answers the last of `turns`, and says who did.
+    fn answer(&self, turns: &[Turn]) -> Result<(secretary::Reply, Choice), String> {
+        let next = turns.last().ok_or("답할 말이 없습니다.")?;
+        let side = next.side.as_deref();
+        let (digests, sides) = (self.0.records.digests()?, self.0.records.sides()?);
+        let mut own = memory::context(memory::of_side(turns, side), &digests, side, None);
+        // It may have failed before the digest that covers it, and is asked again now.
+        if own.turns.last().is_none_or(|last| last.id != next.id) {
+            own.turns.push(next);
+        }
+        let talk = |context: &Context| Talk {
+            digest: context.digest.cloned(),
+            said: said(context, &sides),
+        };
+        let begun = sides.iter().find(|known| Some(known.id.as_str()) == side);
+        // A side chat without `after` began before anything was said in the main conversation.
+        let main = begun.and_then(|side| side.after.as_deref()).map(|after| {
+            let main = memory::of_side(turns, None);
+            talk(&memory::context(main, &digests, None, Some(after)))
+        });
         let tasks = self.0.records.tasks()?;
-        let underway: Vec<Underway> = tasks.iter().map(Task::underway).collect();
-        secretary::reply(
-            &self.caller(),
-            &self.dirs(),
-            &self.assistants()?.secretary,
-            &said,
-            &underway,
-            &self.projects().list(),
-            &self.workflows()?.bots()?.bots,
-            &AtomicBool::new(false),
-        )
+        let asked = Asked {
+            talk: talk(&own),
+            main,
+            tasks: tasks.iter().map(Task::underway).collect(),
+            projects: self.projects().list(),
+            bots: self.workflows()?.bots()?.bots,
+        };
+        self.as_secretary(|choice| {
+            let never = AtomicBool::new(false);
+            let answer = secretary::reply(&self.caller(), &self.dirs(), choice, &asked, &never)?;
+            Ok((answer, choice.clone()))
+        })
+    }
+
+    /// Calls the secretary with whoever has enough left, and waits if nobody has.
+    fn as_secretary<T>(&self, call: impl Fn(&Choice) -> Result<T, String>) -> Result<T, String> {
+        loop {
+            let nudges = self.0.nudges.load(Ordering::Relaxed);
+            let status = self.left(GOOD_FOR);
+            let assistants = self.assistants()?;
+            let last = *lock(&self.0.talker);
+            let role = Role::Secretary;
+            let choice = match balance::pick(self.0.space, &status, &assistants, role, last) {
+                Pick::Use(choice) => choice,
+                Pick::Wait(hold) => {
+                    self.show_secretary(|secretary| secretary.hold = Some(hold.clone()));
+                    self.wait(&hold, nudges, &AtomicBool::new(false))?;
+                    continue;
+                }
+            };
+            *lock(&self.0.talker) = Some(choice.agent);
+            self.show_secretary(|secretary| {
+                secretary.hold = None;
+                secretary.model = Some(shown(&choice));
+            });
+            let answer = call(&choice);
+            if answer.is_ok() || !self.ran_out(&choice) {
+                return answer;
+            }
+        }
+    }
+
+    /// For what can be put off: who would answer now, without waiting for one.
+    fn secretary_now(&self) -> Result<Choice, String> {
+        let status = self.left(GOOD_FOR);
+        let last = *lock(&self.0.talker);
+        let role = Role::Secretary;
+        match balance::pick(self.0.space, &status, &self.assistants()?, role, last) {
+            Pick::Use(choice) => Ok(choice),
+            Pick::Wait(hold) => Err(hold.reason),
+        }
+    }
+
+    /// Calls the lead of a task with whoever has enough left. A change is written down first, and
+    /// the new lead gets the same records as the one before it, so nothing that was done is lost.
+    fn as_lead<T>(
+        &self,
+        id: &str,
+        stage: Stage,
+        stopped: &AtomicBool,
+        call: impl Fn(&Choice) -> Result<T, String>,
+    ) -> Result<T, String> {
+        loop {
+            let choice = self.lead(id, stopped)?;
+            self.enter(id, stage)?;
+            let answer = call(&choice);
+            if answer.is_ok() || stopped.load(Ordering::Relaxed) || !self.ran_out(&choice) {
+                return answer;
+            }
+        }
+    }
+
+    fn lead(&self, id: &str, stopped: &AtomicBool) -> Result<Choice, String> {
+        loop {
+            let nudges = self.0.nudges.load(Ordering::Relaxed);
+            let status = self.left(GOOD_FOR);
+            let assistants = self.assistants()?;
+            let task = self.task(id)?;
+            let last = task.lead().map(|lead| lead.agent);
+            let role = Role::Lead;
+            let choice = match balance::pick(self.0.space, &status, &assistants, role, last) {
+                Pick::Use(choice) => choice,
+                Pick::Wait(hold) => {
+                    self.hold(id, hold.clone())?;
+                    self.wait(&hold, nudges, stopped)?;
+                    continue;
+                }
+            };
+            let wanted = role.choice(&assistants);
+            let before = task.lead().unwrap_or(wanted);
+            if before.agent != choice.agent {
+                let pass = task.pass();
+                if pass.handovers.len() >= pass.confirmed + MOST_HANDOVERS {
+                    return Err(format!(
+                        "이 작업의 리드를 이미 {MOST_HANDOVERS}번 바꿨습니다. 다시 실행하면 이어서 합니다."
+                    ));
+                }
+                let handover = Handover {
+                    from: before.clone(),
+                    to: choice.clone(),
+                    reason: balance::reason(&status, before, &choice, wanted),
+                    at: now(),
+                };
+                self.update(id, |task| {
+                    task.pass_mut().handovers.push(handover);
+                    Ok(())
+                })?;
+            }
+            return Ok(choice);
+        }
+    }
+
+    fn hold(&self, id: &str, hold: Hold) -> Result<(), String> {
+        self.update(id, |task| {
+            task.state = TaskState::Waiting;
+            task.pass_mut().hold = Some(hold);
+            Ok(())
+        })
+    }
+
+    /// Until a plan should have started over, the user has changed something, or it is time to look
+    /// whether that happened early.
+    fn wait(&self, hold: &Hold, nudges: usize, stopped: &AtomicBool) -> Result<(), String> {
+        let until = hold.until.map_or(LOOK_FOR_MORE, |until| {
+            Duration::from_millis(until.saturating_sub(now())) + Duration::from_secs(5)
+        });
+        let deadline = Instant::now() + until.clamp(LOOK_AGAIN, LOOK_FOR_MORE);
+        while Instant::now() < deadline && self.0.nudges.load(Ordering::Relaxed) == nudges {
+            if stopped.load(Ordering::Relaxed) {
+                return Err(STOPPED.into());
+            }
+            thread::sleep(WAIT_POLL);
+        }
+        // Whoever nudged may have read it already.
+        self.left(WAIT_POLL);
+        Ok(())
+    }
+
+    /// Whether a call failed because the agent has nothing left. Its own words for that change too
+    /// often to be read.
+    fn ran_out(&self, choice: &Choice) -> bool {
+        balance::is_out(&self.left(Duration::ZERO), choice)
+    }
+
+    /// What the accounts have left, read again if it is older than `age`.
+    fn left(&self, age: Duration) -> Arc<AccountStatus> {
+        let mut left = lock(&self.0.left);
+        if let Some((at, status)) = &*left {
+            if at.elapsed() < age {
+                return status.clone();
+            }
+        }
+        let status = Arc::new(accounts::status(&self.dirs()));
+        *left = Some((Instant::now(), status.clone()));
+        status
+    }
+
+    fn show_secretary(&self, change: impl FnOnce(&mut Secretary)) {
+        let mut looked = lock(&self.0.looked);
+        let before = looked.secretary.clone();
+        change(&mut looked.secretary);
+        let changed = looked.secretary != before;
+        drop(looked);
+        if changed {
+            self.announce();
+        }
     }
 
     /// Works on a task in the background until it ends or needs the user.
@@ -800,23 +1218,24 @@ impl Desk {
     fn work(&self, id: &str, stopped: &AtomicBool) -> Result<(), String> {
         let task = self.task(id)?;
         let flows = self.workflows()?;
-        let lead = self.assistants()?.lead;
         let dirs = self.dirs();
         let start = task.copy().or(task.order.folder.as_deref());
         let folder = readable(start.unwrap_or_default(), &dirs);
         let rounds = self.rounds(&task);
 
         if task.pass().plan.is_none() {
-            self.enter(id, Stage::Planning)?;
-            let plan = Lead {
-                caller: &self.caller(),
-                choice: &lead,
-                order: &task.order,
-                rounds: &rounds,
-                folder: &folder,
-                stopped,
-            }
-            .plan(self.0.space, &flows.bots()?.bots)?;
+            let bots = flows.bots()?.bots;
+            let plan = self.as_lead(id, Stage::Planning, stopped, |choice| {
+                Lead {
+                    caller: &self.caller(),
+                    choice,
+                    order: &task.order,
+                    rounds: &rounds,
+                    folder: &folder,
+                    stopped,
+                }
+                .plan(self.0.space, &bots)
+            })?;
             self.update(id, |task| {
                 task.pass_mut().plan = Some(plan);
                 Ok(())
@@ -824,6 +1243,8 @@ impl Desk {
         }
 
         if task.pass().run.is_none() {
+            // Its nodes go to the lead's agent where the user has not chosen one.
+            let lead = self.lead(id, stopped)?;
             self.enter(id, Stage::Running)?;
             if stopped.load(Ordering::Relaxed) {
                 return Err(STOPPED.into());
@@ -848,7 +1269,6 @@ impl Desk {
         if self.task(id)?.pass().report.is_none() {
             let detail = self.follow(id, stopped)?;
             let task = self.task(id)?;
-            self.enter(id, Stage::Reporting)?;
             let outcomes = self.outcomes(&task, &detail)?;
             let changed = detail["mission"]["workspace"].as_str();
             // Fixed now, so that what the user sees and approves cannot change afterwards.
@@ -857,15 +1277,19 @@ impl Desk {
                 Ok(())
             })?;
             let commit = self.commit(id)?;
-            let report = Lead {
-                caller: &self.caller(),
-                choice: &lead,
-                order: &task.order,
-                rounds: &rounds,
-                folder: &changed.map_or(folder, |changed| readable(changed, &dirs)),
-                stopped,
-            }
-            .report(&outcomes, detail["mission"]["status"] == "succeeded")?;
+            let folder = changed.map_or(folder, |changed| readable(changed, &dirs));
+            let succeeded = detail["mission"]["status"] == "succeeded";
+            let report = self.as_lead(id, Stage::Reporting, stopped, |choice| {
+                Lead {
+                    caller: &self.caller(),
+                    choice,
+                    order: &task.order,
+                    rounds: &rounds,
+                    folder: &folder,
+                    stopped,
+                }
+                .report(&outcomes, succeeded)
+            })?;
             let artifact = write_artifact(&dirs, &task, &report)?;
             self.update(id, |task| {
                 let pass = task.pass_mut();
@@ -1001,6 +1425,7 @@ impl Desk {
             }
             let state = match status {
                 "waiting_input" | "waiting_review" => Some(TaskState::Feedback),
+                "waiting_quota" => Some(TaskState::Waiting),
                 "" => None,
                 _ => Some(TaskState::Running),
             };
@@ -1009,6 +1434,11 @@ impl Desk {
             {
                 self.update(id, |task| {
                     task.state = state;
+                    task.pass_mut().hold = (state == TaskState::Waiting).then(|| Hold {
+                        reason: "실행 중인 노드의 사용량이 떨어졌습니다. 회복되면 이어서 합니다."
+                            .into(),
+                        until: None,
+                    });
                     Ok(())
                 })?;
             }
@@ -1060,6 +1490,7 @@ impl Desk {
         self.update(id, |task| {
             task.state = TaskState::Running;
             task.stage = Some(stage);
+            task.pass_mut().hold = None;
             Ok(())
         })
     }
@@ -1068,6 +1499,7 @@ impl Desk {
         self.update(id, |task| {
             task.state = TaskState::Failed;
             task.error = Some(error.to_string());
+            task.pass_mut().hold = None;
             Ok(())
         })
     }
@@ -1112,22 +1544,12 @@ impl Desk {
         }
         let desk = self.clone();
         thread::spawn(move || {
-            let secretary = match desk.assistants() {
-                Ok(assistants) => {
-                    let problem = accounts::claude_problem(&desk.dirs());
-                    let model = assistants.secretary.model;
-                    Secretary {
-                        ready: problem.is_none(),
-                        model: Some(model).filter(|model| !model.is_empty()),
-                        problem,
-                    }
-                }
-                Err(problem) => Secretary {
-                    problem: Some(problem),
-                    ..Secretary::default()
-                },
-            };
+            let secretary = desk.read_secretary();
             let mut looked = lock(&desk.0.looked);
+            let secretary = Secretary {
+                hold: looked.secretary.hold.clone(),
+                ..secretary
+            };
             let changed = looked.secretary != secretary;
             *looked = Looked {
                 secretary,
@@ -1139,6 +1561,32 @@ impl Desk {
                 desk.announce();
             }
         });
+    }
+
+    fn read_secretary(&self) -> Secretary {
+        let assistants = match self.assistants() {
+            Ok(assistants) => assistants,
+            Err(problem) => {
+                return Secretary {
+                    problem: Some(problem),
+                    ..Secretary::default()
+                }
+            }
+        };
+        let status = self.left(LOOK_AGAIN);
+        let last = *lock(&self.0.talker);
+        let role = Role::Secretary;
+        let choice = match balance::pick(self.0.space, &status, &assistants, role, last) {
+            Pick::Use(choice) => choice,
+            Pick::Wait(_) => assistants.secretary,
+        };
+        let problem = balance::problem(&status, choice.agent);
+        Secretary {
+            ready: problem.is_none(),
+            model: Some(shown(&choice)),
+            problem,
+            hold: None,
+        }
     }
 
     fn dirs(&self) -> SpaceDirs {
@@ -1224,8 +1672,65 @@ pub fn chat_send(
     desks: State<'_, Desks>,
     request_id: String,
     text: String,
+    side: Option<String>,
 ) -> Result<Turn, String> {
-    desks.of(&window)?.say(&request_id, &text)
+    desks
+        .of(&window)?
+        .say_in(side.as_deref(), &request_id, &text)
+}
+
+#[tauri::command(async)]
+pub fn chat_topic(window: WebviewWindow, desks: State<'_, Desks>) -> Result<(), String> {
+    desks.of(&window)?.begin_topic()
+}
+
+#[tauri::command(async)]
+pub fn chat_side(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    request_id: String,
+    text: String,
+) -> Result<Turn, String> {
+    desks.of(&window)?.begin_side(&request_id, &text)
+}
+
+#[tauri::command(async)]
+pub fn chat_close_side(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    side: String,
+) -> Result<(), String> {
+    desks.of(&window)?.close_side(&side)
+}
+
+#[tauri::command(async)]
+pub fn chat_adopt(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    side: String,
+    request_id: String,
+    text: String,
+) -> Result<Turn, String> {
+    desks.of(&window)?.adopt(&side, &request_id, &text)
+}
+
+#[tauri::command(async)]
+pub fn chat_memory(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    side: Option<String>,
+) -> Result<Memory, String> {
+    desks.of(&window)?.memory(side.as_deref())
+}
+
+#[tauri::command(async)]
+pub fn chat_forget(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    side: Option<String>,
+    note: String,
+) -> Result<(), String> {
+    desks.of(&window)?.forget(side.as_deref(), &note)
 }
 
 #[tauri::command(async)]
@@ -1252,6 +1757,13 @@ pub fn chat_save_assistants(
     assistants: Assistants,
 ) -> Result<(), String> {
     desks.of(&window)?.save_assistants(&assistants)
+}
+
+/// Looks right now whether something that waits can go on.
+#[tauri::command(async)]
+pub fn chat_look_again(window: WebviewWindow, desks: State<'_, Desks>) -> Result<(), String> {
+    desks.of(&window)?.look_again();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -1303,9 +1815,57 @@ pub fn task_feedback(
     desks.of(&window)?.remark(&task, action, &comment)
 }
 
+fn said_by_user(request: &str, text: &str) -> Result<Turn, String> {
+    if text.trim().is_empty() {
+        return Err("보낼 내용이 없습니다.".into());
+    }
+    if request.is_empty() {
+        return Err("요청 ID가 없습니다.".into());
+    }
+    Ok(Turn {
+        id: new_id('c')?,
+        from: From::User,
+        text: text.to_string(),
+        at: now(),
+        state: TurnState::Waiting,
+        error: None,
+        task: None,
+        side: None,
+        adopted: None,
+        by: None,
+    })
+}
+
+fn said(context: &Context, sides: &[Side]) -> Vec<Said> {
+    let title = |id: &String| sides.iter().find(|side| side.id == *id);
+    let turns = context.turns.iter();
+    turns
+        .map(|turn| Said {
+            from: match turn.from {
+                From::User => "user",
+                From::Secretary => "secretary",
+            },
+            text: turn.text.clone(),
+            adopted_from: turn
+                .adopted
+                .as_ref()
+                .and_then(title)
+                .map(|side| side.title.clone()),
+        })
+        .collect()
+}
+
 /// Another thread that panicked leaves nothing half-done in these.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|err| err.into_inner())
+}
+
+/// The model if one was chosen, or else whose default it is.
+fn shown(choice: &Choice) -> String {
+    match choice.model.trim() {
+        "" => agent_name(choice.agent.id()).to_string(),
+        model => model.to_string(),
+    }
 }
 
 fn now() -> u64 {

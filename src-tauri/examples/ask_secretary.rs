@@ -1,8 +1,9 @@
-//! Asks the real, signed-in Claude Code what the app would ask it, without the app, its records or
-//! Evoroute: a question, an instruction, and a lead's plan and report for it. Uses the account's
-//! limit for about four calls.
+//! Asks the real, signed-in Claude Code, or Codex, what the app would ask it, without the app, its records or
+//! Evoroute: a question, an instruction, a lead's plan and report for it, and
+//! the notes on a conversation that go on when it is put away. Uses the account's
+//! limit for about six calls.
 //!
-//! cargo run --example ask_secretary -- <personal|work>
+//! cargo run --example ask_secretary -- <personal|work> [codex]
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -10,13 +11,21 @@ use std::time::Instant;
 use std::{env, fs};
 
 use deskweave_lib::call::Caller;
+use deskweave_lib::desk::{From, Turn, TurnState};
+use deskweave_lib::evoroute::Agent;
 use deskweave_lib::lead::{Lead, Outcome};
-use deskweave_lib::secretary::{reply, Said};
+use deskweave_lib::memory::{self, Topic};
+use deskweave_lib::reader;
+use deskweave_lib::secretary::{reply, Asked, Said, Talk};
 use deskweave_lib::space::{Space, SpaceDirs};
-use deskweave_lib::workflows::Assistants;
+use deskweave_lib::workflows::{Assistants, Choice};
 use serde_json::json;
 
 fn main() -> Result<(), String> {
+    // Codex reads through this program, as it does through the app.
+    if reader::serve_if_asked() {
+        return Ok(());
+    }
     let space = env::args()
         .nth(1)
         .and_then(|label| Space::from_label(&label))
@@ -26,7 +35,16 @@ fn main() -> Result<(), String> {
     let other = SpaceDirs::new(&home, space.other());
     own.prepare(&other).map_err(|err| err.to_string())?;
     let caller = Caller::new(&home, space);
-    let assistants = Assistants::default();
+    let agent = match env::args().nth(2).as_deref() {
+        None => Agent::Claude,
+        Some("codex") => Agent::Codex,
+        Some(_) => return Err("usage: ask_secretary <personal|work> [codex]".into()),
+    };
+    let assistants = Assistants {
+        secretary: Choice::default_of(agent),
+        lead: Choice::default_of(agent),
+        balance: false,
+    };
     let never = AtomicBool::new(false);
 
     // A small project of its own, deleted at the end.
@@ -42,13 +60,19 @@ fn main() -> Result<(), String> {
         .map_err(|err| err.to_string())?;
         let ask = |text: &str| {
             let started = Instant::now();
-            let said = [Said {
+            let said = vec![Said {
                 from: "user",
                 text: text.into(),
+                adopted_from: None,
             }];
-            let projects = [project.clone()];
-            let choice = &assistants.secretary;
-            let answer = reply(&caller, &own, choice, &said, &[], &projects, &[], &never)?;
+            let asked = Asked {
+                talk: Talk { digest: None, said },
+                main: None,
+                tasks: vec![],
+                projects: vec![project.clone()],
+                bots: vec![],
+            };
+            let answer = reply(&caller, &own, &assistants.secretary, &asked, &never)?;
             println!("\n[{:.1?}] {text}\n{answer:#?}", started.elapsed());
             Ok::<_, String>(answer)
         };
@@ -81,8 +105,82 @@ fn main() -> Result<(), String> {
         let started = Instant::now();
         let report = lead.report(&outcomes, false)?;
         println!("\n[{:.1?}] report\n{report:#?}", started.elapsed());
+        remember(&caller, &own, &assistants.secretary)?;
         Ok(())
     })();
     fs::remove_dir_all(&project).map_err(|err| err.to_string())?;
     result
+}
+
+/// Puts a short talk away and asks about it, so that only the notes can give the answer.
+fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), String> {
+    let talk = [
+        (From::User, "앞으로 나를 한석님이라고 불러 줘."),
+        (From::Secretary, "네, 한석님. 그렇게 부르겠습니다."),
+        (
+            From::User,
+            "메모 앱 만들 건데 동기화는 넣지 말자. 저장은 SQLite로 해.",
+        ),
+        (
+            From::Secretary,
+            "동기화는 빼고 SQLite로 하겠습니다. 앱 이름은 무엇으로 할까요?",
+        ),
+        (
+            From::User,
+            "이름은 나중에 정할게. 그나저나 오늘 비 많이 오네.",
+        ),
+        (From::Secretary, "그러네요. 우산 챙기세요."),
+    ];
+    let turns: Vec<Turn> = talk
+        .iter()
+        .enumerate()
+        .map(|(index, (from, text))| Turn {
+            id: format!("c{index}"),
+            from: *from,
+            text: text.to_string(),
+            at: 1,
+            state: TurnState::Done,
+            error: None,
+            task: None,
+            side: None,
+            adopted: None,
+            by: None,
+        })
+        .collect();
+    let topics = [Topic {
+        after: "c5".into(),
+        at: 1,
+    }];
+    let context = memory::context(turns.iter().collect(), &[], None, None);
+    let due = memory::due(&context, &topics).ok_or("nothing to put away")?;
+    let count = std::cell::Cell::new(0);
+    let new_id = || {
+        count.set(count.get() + 1);
+        Ok(format!("d{}", count.get()))
+    };
+    let started = Instant::now();
+    let digest = memory::digest(caller, choice, &dirs.root, &context, &due, new_id)?;
+    println!("\n[{:.1?}] notes\n{digest:#?}", started.elapsed());
+    let asked = Asked {
+        talk: Talk {
+            digest: Some(digest),
+            said: vec![Said {
+                from: "user",
+                text: "메모 앱에서 우리가 정한 것과 아직 안 정한 것만 짧게 말해 줘.".into(),
+                adopted_from: None,
+            }],
+        },
+        main: None,
+        tasks: vec![],
+        projects: vec![],
+        bots: vec![],
+    };
+    let started = Instant::now();
+    let answer = reply(caller, dirs, choice, &asked, &AtomicBool::new(false))?;
+    println!(
+        "\n[{:.1?}] from the notes\n{}",
+        started.elapsed(),
+        answer.reply
+    );
+    Ok(())
 }
