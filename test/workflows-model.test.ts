@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  addMember,
   addNode,
   canConnect,
   connect,
   countPhases,
   fillLevels,
+  joinedPhase,
+  type JoinedRun,
+  joinedStatus,
+  joinedWaitReason,
+  type StartedMember,
   type FlowNode,
   NO_LEVELS,
   removeNodes,
@@ -82,4 +88,29 @@ test("a run is summed up, and a waiting node says what it waits for", () => {
   assert.deepEqual(countPhases(asking), [["waiting", 1], ["feedback", 1]]);
   // A node that never started is not waiting any more after a cancel.
   assert.deepEqual(countPhases(run("canceled", 1, [step("a", "pending")])), [["failed", 1]]);
+});
+
+test("joined workflows say where they stand and what they wait for", () => {
+  const member = (id: string, after: string[], part: Partial<StartedMember> = {}): StartedMember => ({ id, name: id, after, x: 0, y: 0, run: null, error: null, ...part });
+  const joined = (...items: StartedMember[]): JoinedRun => ({ id: "j", prompt: "", created_at: 0, held: false, settled: false, items });
+  const next = member("b", ["a"]);
+  const asks = joined(member("a", [], { run: "m1", status: "waiting_review" }), next);
+  assert.equal(joinedStatus(asks), "피드백 대기");
+  assert.equal(joinedWaitReason(next, asks), "‘a’의 결과가 확정되면 시작합니다.");
+  const done = member("a", [], { run: "m1", status: "succeeded" });
+  assert.equal(joinedStatus(joined(done, next)), "대기");
+  const held = { ...joined(done, next), held: true };
+  assert.equal(joinedStatus(held), "멈춤");
+  assert.equal(joinedWaitReason(next, held), "‘계속’을 누르면 시작합니다.");
+  const refused = member("b", ["a"], { error: { text: "이유", at: 1 } });
+  assert.equal(joinedPhase(refused), "failed");
+  assert.equal(joinedStatus(joined(done, refused)), "실패");
+  assert.equal(joinedStatus(joined(done)), "완료");
+});
+
+test("a workflow added to a join goes below the others", () => {
+  const items = addMember(addMember([], "a"), "b");
+  assert.equal(items[0].y, 0);
+  assert.ok(items[1].y > 0);
+  assert.deepEqual(items[1].after, []);
 });

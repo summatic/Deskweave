@@ -21,11 +21,13 @@ pub fn runs(home: &Path, space: Space) -> Result<Vec<Item>, String> {
     let workflows = Workflows::new(engine);
     let missions = workflows.all_runs()?;
     let questions = workflows.questions()?;
-    Ok(items(
+    let mut items = items(
         rows(&missions, "missions"),
         rows(&questions, "interactions"),
         now(),
-    ))
+    );
+    items.extend(workflows.not_started(now() - DONE_FOR_MS)?);
+    Ok(items)
 }
 
 fn rows<'a>(answer: &'a Value, key: &str) -> &'a [Value] {
