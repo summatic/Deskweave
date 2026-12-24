@@ -374,7 +374,12 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                 onChange={setParams}
                 onBeforeRun={save}
                 onAnswered={() => setAsked((count) => count + 1)}
-                onShowChanges={PANES.has("changes") ? (folder) => open("changes", { folder }) : undefined}
+                onShowChanges={
+                  PANES.has("changes")
+                    ? (folder, node) =>
+                        open("changes", { folder, node: node?.id, nodeName: node?.name, since: undefined, file: undefined })
+                    : undefined
+                }
                 notify={notify}
               />
             ) : (

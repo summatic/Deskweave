@@ -25,7 +25,7 @@ interface RunViewProps {
   /** Saves first. Resolves to false if the workflow is not ready. */
   onBeforeRun(): Promise<boolean>;
   onAnswered(): void;
-  onShowChanges?(folder: string): void;
+  onShowChanges?(folder: string, node?: FlowNode): void;
   notify(message: string): void;
 }
 

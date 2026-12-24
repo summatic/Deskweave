@@ -13,7 +13,8 @@ interface NodeResultProps {
   /** Shown under the result. */
   review?: ReactNode;
   onCopied(): void;
-  onShowChanges?(folder: string): void;
+  /** `node` is missing while it works, because its changes are not kept apart yet. */
+  onShowChanges?(folder: string, node?: FlowNode): void;
 }
 
 /** What one node of a run did: its answer, its tries and its log. */
@@ -75,7 +76,7 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
         </>
       )}
       {node.mode === "change" && step.workspace && onShowChanges && (
-        <button type="button" onClick={() => onShowChanges(step.workspace!)}>
+        <button type="button" onClick={() => onShowChanges(step.workspace!, phase === "running" ? undefined : node)}>
           바뀐 코드 보기
         </button>
       )}
