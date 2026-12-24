@@ -36,7 +36,7 @@ const NAMES: Record<AgentId, string> = {
 const STATES: Record<Row["state"], string> = {
   checking: "확인하는 중…",
   missing: "이 Mac에 설치되어 있지 않습니다",
-  blocked: "Mac 한 대에 로그인을 하나만 저장해서 회사 창에서는 막아 두었습니다",
+  blocked: "Mac 한 대에 로그인을 하나만 저장해서 이 창에서는 막아 두었습니다",
   signedOut: "연결 안 됨",
   signedIn: "연결됨",
   unknown: "계정을 확인하지 못했습니다",

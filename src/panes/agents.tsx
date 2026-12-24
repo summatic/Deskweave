@@ -279,7 +279,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
             취소
           </button>
         )}
-        {clone && <button onClick={() => open("changes", { folder: clone })}>변경 보기</button>}
+        {clone && <button onClick={() => open("changes", { folder: clone, node: undefined })}>변경 보기</button>}
       </div>
       {error && <p className="agents-error" role="alert">{error}</p>}
       <p className="agents-prompt">{mission.inputs.prompt}</p>

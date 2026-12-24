@@ -26,10 +26,20 @@
   "steps": [
     {
       "depends_on": [],
+      "guard": {
+        "deny_tools": [],
+        "hooks": [
+          {
+            "on": "before_tool",
+            "run": "call=$(cat)\ncommand=$(printf '%s' \"$call\" | grep -Eo '\"command\" *: *\"([A-Z_][A-Z0-9_]*=[A-Za-z0-9_./:,-]* +)*(npm|npx|pnpm|yarn|bun|bunx|node|deno|tsc|vitest|jest|eslint|prettier|python|python3|pytest|uv|poetry|tox|mypy|ruff|cargo|go|make|just|cmake|ctest|swift|xcodebuild|mvn|gradle|dotnet|ruby|bundle|rake|php|composer|flutter|dart|mix|cd|ls|cat|head|tail|grep|sort|uniq|wc|echo|true|\\./[A-Za-z0-9_./-]+)( ([^];&|<>`$\\\"()]|\\\\\"|[12&]?> ?/dev/null|[12]?>&[12])*)?((&&|\\|\\||;|\\|) *([A-Z_][A-Z0-9_]*=[A-Za-z0-9_./:,-]* +)*(npm|npx|pnpm|yarn|bun|bunx|node|deno|tsc|vitest|jest|eslint|prettier|python|python3|pytest|uv|poetry|tox|mypy|ruff|cargo|go|make|just|cmake|ctest|swift|xcodebuild|mvn|gradle|dotnet|ruby|bundle|rake|php|composer|flutter|dart|mix|cd|ls|cat|head|tail|grep|sort|uniq|wc|echo|true|\\./[A-Za-z0-9_./-]+)( ([^];&|<>`$\\\"()]|\\\\\"|[12&]?> ?/dev/null|[12]?>&[12])*)?)*\"') || exit 0\nprintf '%s' \"$command\" | grep -Eq '[ :](publish|deploy|release|login|logout|adduser|upload|push)([^a-z]|$)' && exit 0\necho '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'",
+            "tools": "Bash"
+          }
+        ]
+      },
       "id": "a",
       "kind": "change",
       "permission_profile": "workspace-write",
-      "prompt": "{{inputs.text_a}}\n\n# 전체 요청\n{{inputs.prompt}}\n\n# 사용자에게 물어야 할 때\n사용자만 정할 수 있는 것이 있어 일을 이어 갈 수 없으면 추측하지 말고 물어보세요. 물을 때는 다른 글이나 코드 블록 없이 아래 형식의 JSON 하나만 최종 답으로 냅니다. 답을 받으면 이 일을 처음부터 다시 맡게 되고, 그때 질문과 답이 함께 전달됩니다. 선택지는 직접 답하기를 포함해 5개까지입니다.\n{\"request_input\": {\"title\": \"짧은 제목\", \"text\": \"질문과 고르는 데 필요한 배경\", \"options\": [{\"id\": \"a\", \"label\": \"고를 수 있는 답\"}, {\"id\": \"own\", \"label\": \"직접 답하기\", \"modal\": {\"title\": \"직접 답하기\", \"inputLabel\": \"답\"} }]} }",
+      "prompt": "{{inputs.text_a}}\n\n# 전체 요청\n{{inputs.prompt}}\n\n# 고친 것을 확인하는 방법\n고친 뒤 이 폴더의 테스트, 빌드, 린트를 직접 실행해 확인하고, 실패하면 고칩니다. `npm test`, `cargo test`, `pytest`, `make`처럼 흔한 개발 명령을 쓸 수 있고 `&&`나 `|`로 이어도 됩니다. 파일로 내보내기(`>`), `$( )`, 배포와 로그인 명령은 거절됩니다. 거절된 명령은 다시 시도하지 말고, 확인하지 못한 것은 최종 답에 적습니다.\n\n# 사용자에게 물어야 할 때\n사용자만 정할 수 있는 것이 있어 일을 이어 갈 수 없으면 추측하지 말고 물어보세요. 물을 때는 다른 글이나 코드 블록 없이 아래 형식의 JSON 하나만 최종 답으로 냅니다. 답을 받으면 이 일을 처음부터 다시 맡게 되고, 그때 질문과 답이 함께 전달됩니다. 선택지는 직접 답하기를 포함해 5개까지입니다.\n{\"request_input\": {\"title\": \"짧은 제목\", \"text\": \"질문과 고르는 데 필요한 배경\", \"options\": [{\"id\": \"a\", \"label\": \"고를 수 있는 답\"}, {\"id\": \"own\", \"label\": \"직접 답하기\", \"modal\": {\"title\": \"직접 답하기\", \"inputLabel\": \"답\"} }]} }",
       "retry": {
         "max_attempts": 3,
         "max_transient_reroutes": 0,

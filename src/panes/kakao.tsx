@@ -43,7 +43,7 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
     [notify],
   );
 
-  if (!here) return <div className="slack slack-center">카카오톡은 개인 창에서만 쓸 수 있습니다.</div>;
+  if (!here) return <div className="slack slack-center">카카오톡은 이 창에서 쓸 수 없습니다. 다른 창에서 쓰세요.</div>;
   if (!view) return <div className="slack" />;
   if (!view.enabled) {
     return (

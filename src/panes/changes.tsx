@@ -4,7 +4,7 @@ import { ChangedFiles, Counts, type FileChange, usePolled } from "../changes/Cha
 import { definePane, type PaneProps } from "../pane.ts";
 
 /** What the files are compared with. The core offers those that a project has. */
-type Since = "commit" | "branch" | "job";
+type Since = "commit" | "branch" | "job" | "node";
 
 interface Changes {
   folder: string;
@@ -20,12 +20,16 @@ export interface ChangesParams {
   folder: string;
   since: Since;
   file: string;
+  /** The node of a workflow whose own changes can be shown too. */
+  node: string;
+  nodeName: string;
 }
 
 const SINCE_NAMES: Record<Since, string> = {
   commit: "커밋하지 않은 변경",
   branch: "커밋한 변경까지",
   job: "맡긴 작업이 바꾼 전체",
+  node: "이 노드가 바꾼 것",
 };
 
 function useProjects(visible: boolean, notify: (message: string) => void): string[] | undefined {
@@ -42,8 +46,8 @@ function ChangesPane({ space, visible, params, setParams, setTitle, notify }: Pa
   const folder = params.folder ?? (projects?.length === 1 ? projects[0] : undefined);
   const { answer: changes, error } = usePolled(
     visible && !!folder,
-    JSON.stringify([folder, params.since]),
-    () => invoke<Changes>("project_changes", { folder, since: params.since }),
+    JSON.stringify([folder, params.since, params.node]),
+    () => invoke<Changes>("project_changes", { folder, since: params.since, node: params.node }),
   );
   const files = changes?.files ?? [];
   const current = files.find((file) => file.path === params.file) ?? files[0];
@@ -74,7 +78,7 @@ function ChangesPane({ space, visible, params, setParams, setTitle, notify }: Pa
         <select
           aria-label="프로젝트"
           value={top ?? ""}
-          onChange={(event) => setParams({ folder: event.target.value, since: undefined, file: undefined })}
+          onChange={(event) => setParams({ folder: event.target.value, since: undefined, file: undefined, node: undefined })}
         >
           {!top && <option value="">프로젝트 고르기</option>}
           {options.map((path) => (
@@ -87,11 +91,11 @@ function ChangesPane({ space, visible, params, setParams, setTitle, notify }: Pa
           <select
             aria-label="보여 줄 변경"
             value={changes.since}
-            onChange={(event) => setParams({ since: event.target.value as Since })}
+            onChange={(event) => setParams({ since: event.target.value as Since, file: undefined })}
           >
             {changes.choices.map((since) => (
               <option key={since} value={since}>
-                {SINCE_NAMES[since]}
+                {since === "node" && params.nodeName ? `‘${params.nodeName}’ 노드가 바꾼 것` : SINCE_NAMES[since]}
               </option>
             ))}
           </select>
@@ -112,6 +116,9 @@ function ChangesPane({ space, visible, params, setParams, setTitle, notify }: Pa
         <p role="alert" className="changes-message">
           {error}
         </p>
+      )}
+      {changes && params.node && changes.since === "job" && !changes.choices.includes("node") && (
+        <p className="changes-message">‘{params.nodeName}’ 노드가 따로 남긴 변경이 없어 맡긴 작업 전체를 보여 줍니다.</p>
       )}
       {!folder && projects && (
         <p className="changes-message">
@@ -135,11 +142,11 @@ function ChangesPane({ space, visible, params, setParams, setTitle, notify }: Pa
           files={files}
           truncated={changes.truncated}
           current={current}
-          patchKey={changes.since}
+          patchKey={`${changes.since} ${params.node}`}
           visible={visible}
           onSelect={(file) => setParams({ file })}
           readPatch={({ path, old_path }) =>
-            invoke("file_patch", { folder: changes.folder, since: changes.since, path, oldPath: old_path })
+            invoke("file_patch", { folder: changes.folder, since: changes.since, path, oldPath: old_path, node: params.node })
           }
         />
       )}

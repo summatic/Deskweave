@@ -503,3 +503,15 @@ main {
   color: var(--text);
   text-decoration: underline;
 }
+
+/* Under a model that is chosen: what is left of its plan. */
+.model-ready {
+  /* After the other choices of its row. */
+  order: 1;
+  flex: 1 0 100%;
+  color: var(--muted);
+}
+
+.model-ready[data-warn="true"] {
+  color: var(--error);
+}

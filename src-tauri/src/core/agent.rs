@@ -82,7 +82,7 @@ pub const AGENTS: [Agent; 2] = [Agent::Claude, Agent::Codex];
 
 /// Antigravity keeps one login per Mac, so in the work window it would use the personal account.
 pub const AGY_IS_PERSONAL: &str =
-    "Antigravity는 회사 창에서도 개인 계정으로 실행되므로 개인 창에서만 쓸 수 있습니다.";
+    "Antigravity는 이 Mac에 로그인이 하나뿐이라 이 창에서 쓸 수 없습니다. 다른 창에서 쓰세요.";
 
 /// Which agents may take the job, in the order Evoroute should try them.
 pub fn agents_for(space: Space, mode: Mode, agent: Agent) -> Result<Vec<&'static str>, String> {

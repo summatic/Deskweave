@@ -16,7 +16,7 @@ use crate::desk::{Desks, News};
 use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
 use crate::notify::{self, Notice};
 use crate::runs::runs;
-use crate::space::Space;
+use crate::space::{Space, SpaceDirs};
 
 const INTERVAL: Duration = Duration::from_secs(2);
 const DETAIL_LINES: usize = 10;
@@ -251,7 +251,8 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
                 // In the window that the user is working in, its own counter is enough.
                 if !window.is_focused().unwrap_or(false) {
                     for item in &changes.fresh {
-                        notify::show(&notice(space, item));
+                        let name = SpaceDirs::new(&home, space).name();
+                        notify::show(&notice(space, &name, item));
                     }
                 }
                 publish(&app, space, snapshot);
@@ -306,7 +307,7 @@ fn open(app: &AppHandle, space: Space, id: String) {
 }
 
 /// Leaves the question itself out: notifications also show on a locked screen.
-fn notice(space: Space, item: &Item) -> Notice {
+fn notice(space: Space, name: &str, item: &Item) -> Notice {
     let state = match item.turn {
         Turn::Answer => "답을 기다립니다",
         Turn::NotStarted => "시작하지 못했습니다",
@@ -318,8 +319,8 @@ fn notice(space: Space, item: &Item) -> Notice {
         id: item.id.clone(),
         title: format!("{} · {state}", item.agent),
         body: match item.title.as_str() {
-            "" => format!("{} 창", space.title()),
-            title => format!("{} 창 · {title}", space.title()),
+            "" => format!("{name} 창"),
+            title => format!("{name} 창 · {title}"),
         },
     }
 }
@@ -436,7 +437,7 @@ mod tests {
         fresh(&mut watch, snapshot(&[]));
         fresh(&mut watch, failed());
         assert_eq!(fresh(&mut watch, failed()), ["s"]);
-        let title = notice(Space::Personal, &failed().items[0]).title;
+        let title = notice(Space::Personal, "개인", &failed().items[0]).title;
         assert!(title.ends_with("시작하지 못했습니다"), "{title}");
     }
 

@@ -48,6 +48,8 @@ pub enum Since {
     Branch,
     /// Where a delegated job began. Its clone has a branch that Evoroute made for it.
     Job,
+    /// What one node of a workflow committed in such a clone, without what came before or after it.
+    Node,
 }
 
 #[derive(Debug, Serialize)]
@@ -187,6 +189,78 @@ impl Projects {
         })
     }
 
+    /// Like `changes`, but shows first what the named node did, if it has committed anything.
+    pub fn changes_with_node(
+        &self,
+        folder: &Path,
+        since: Option<Since>,
+        node: &str,
+    ) -> Result<Changes, String> {
+        let top = self.top_of(folder)?;
+        let Some([from, to]) = self.commits_of(&top, node)? else {
+            return self.changes(folder, since);
+        };
+        let mut changes = self.changes(folder, since)?;
+        changes.choices.insert(0, Since::Node);
+        if since.is_none_or(|since| since == Since::Node) {
+            let mut args = DIFF.to_vec();
+            args.extend(["--raw", "--numstat", "-z", &from, &to, "--"]);
+            let Changed { files, truncated } = Changed::parse(&self.git(&top, &args)?);
+            changes.since = Since::Node;
+            changes.files = files;
+            changes.truncated = truncated;
+        }
+        Ok(changes)
+    }
+
+    pub fn node_patch(
+        &self,
+        folder: &Path,
+        node: &str,
+        path: &str,
+        old_path: Option<&str>,
+    ) -> Result<Patch, String> {
+        let top = self.top_of(folder)?;
+        let [from, to] = self
+            .commits_of(&top, node)?
+            .ok_or("이 노드가 바꾼 내용을 찾지 못했습니다.")?;
+        let mut args = DIFF.to_vec();
+        args.extend(["--patch", "--unified=3", &from, &to, "--"]);
+        args.extend(old_path);
+        args.push(path);
+        Ok(Patch::shortened(&self.git(&top, &args)?))
+    }
+
+    /// The commit before the node's work and its last one. Evoroute commits each try as
+    /// "evo: <run> <node>". When a node was done again later, only the last time counts.
+    fn commits_of(&self, top: &Path, node: &str) -> Result<Option<[String; 2]>, String> {
+        let branch = self
+            .git(top, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+            .unwrap_or_default();
+        if !branch.starts_with("evo/") {
+            return Ok(None);
+        }
+        let range = format!("{}..HEAD", self.base(top, Since::Job)?);
+        // Merging nodes that worked side by side makes commits with the same text.
+        let log = self.git(top, &["log", "--no-merges", "--format=%H %P %s", &range])?;
+        let own: Vec<(&str, &str)> = log
+            .lines()
+            .filter_map(|line| {
+                let (commit, rest) = line.split_once(' ')?;
+                let (parent, text) = rest.split_once(' ')?;
+                let (_, name) = text.strip_prefix("evo: ")?.split_once(' ')?;
+                (name == node).then_some((commit, parent))
+            })
+            .collect();
+        let Some(&(last, mut from)) = own.first() else {
+            return Ok(None);
+        };
+        while let Some((_, parent)) = own.iter().find(|(commit, _)| *commit == from) {
+            from = parent;
+        }
+        Ok(Some([from.to_string(), last.to_string()]))
+    }
+
     /// `old_path` has to be given for a renamed file. Otherwise it would look like a new one.
     pub fn patch(
         &self,
@@ -292,6 +366,7 @@ impl Projects {
                 .ok_or("이 작업이 시작된 커밋을 찾지 못했습니다.")?
                 .to_string()
             }
+            Since::Node => return Err("어느 노드인지 알 수 없습니다.".into()),
         };
         Ok(commit.trim().to_string())
     }
@@ -545,8 +620,13 @@ pub fn project_changes(
     window: WebviewWindow,
     folder: PathBuf,
     since: Option<Since>,
+    node: Option<String>,
 ) -> Result<Changes, String> {
-    projects_of(&window)?.changes(&folder, since)
+    let projects = projects_of(&window)?;
+    match node {
+        Some(node) => projects.changes_with_node(&folder, since, &node),
+        None => projects.changes(&folder, since),
+    }
 }
 
 #[tauri::command(async)]
@@ -556,6 +636,12 @@ pub fn file_patch(
     since: Since,
     path: String,
     old_path: Option<String>,
+    node: Option<String>,
 ) -> Result<Patch, String> {
-    projects_of(&window)?.patch(&folder, since, &path, old_path.as_deref())
+    let projects = projects_of(&window)?;
+    let old_path = old_path.as_deref();
+    match node {
+        Some(node) if since == Since::Node => projects.node_patch(&folder, &node, &path, old_path),
+        _ => projects.patch(&folder, since, &path, old_path),
+    }
 }

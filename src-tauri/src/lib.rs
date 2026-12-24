@@ -23,6 +23,7 @@ pub mod links;
 pub mod login;
 pub mod models;
 mod notify;
+mod own_checks;
 pub mod reader;
 pub mod records;
 pub mod review;
@@ -97,7 +98,7 @@ impl Views {
 #[derive(Serialize)]
 struct SpaceInfo {
     id: &'static str,
-    title: &'static str,
+    title: String,
     root: PathBuf,
 }
 
@@ -135,9 +136,25 @@ fn space_info(window: WebviewWindow) -> Result<SpaceInfo, String> {
     let dirs = dirs_of(&window)?;
     Ok(SpaceInfo {
         id: dirs.space.id(),
-        title: dirs.space.title(),
+        title: dirs.name(),
         root: dirs.root,
     })
+}
+
+/// Returns the name as it is shown from now on.
+#[tauri::command]
+fn rename_space(window: WebviewWindow, name: String) -> Result<String, String> {
+    let dirs = dirs_of(&window)?;
+    dirs.rename(&name)
+        .map_err(|err| format!("창 이름을 저장하지 못했습니다: {err}"))?;
+    let name = dirs.name();
+    let _ = window.set_title(&window_title(&name));
+    Ok(name)
+}
+
+/// Shown by macOS where it lists windows, not in the window itself.
+fn window_title(name: &str) -> String {
+    format!("Deskweave · {name}")
 }
 
 #[tauri::command]
@@ -391,6 +408,7 @@ pub fn run() {
         .manage(attention::Attention::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
+            rename_space,
             load_layout,
             save_layout,
             open_terminal,
@@ -531,10 +549,11 @@ pub fn run() {
             app.manage(kakao);
             app.manage(Device::open(app.handle())?);
             app.manage(Histories::open(app.handle())?);
+            let home = app.path().home_dir()?;
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
                 let window = WebviewWindowBuilder::new(app, space.id(), WebviewUrl::default())
-                    .title(format!("Deskweave · {}", space.title()))
+                    .title(window_title(&SpaceDirs::new(&home, space).name()))
                     .inner_size(1200.0, 760.0)
                     // Tauri's own file drop handling would swallow the drags that move panes.
                     .disable_drag_drop_handler()
@@ -546,7 +565,7 @@ pub fn run() {
                     .hidden_title(true)
                     .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));
                 window.build()?;
-                let home = app.path().home_dir()?;
+                let home = home.clone();
                 std::thread::spawn(move || {
                     if let Err(err) = schedules::resume(&home, space) {
                         eprintln!(
@@ -556,7 +575,7 @@ pub fn run() {
                     }
                 });
             }
-            joined::watch(app.path().home_dir()?);
+            joined::watch(home);
             attention::start(app.handle())?;
             history::start(app.handle())?;
             Ok(())

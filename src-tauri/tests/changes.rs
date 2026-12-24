@@ -222,6 +222,70 @@ fn a_delegated_job_is_compared_with_where_it_began() {
 }
 
 #[test]
+fn a_node_is_shown_apart_from_the_others_of_its_run() {
+    let setup = Fixture::new("node");
+    let clone = setup.own.root.join("evoroute/work/01RUN/project");
+    fs::create_dir_all(clone.parent().unwrap()).unwrap();
+    let paths = [setup.project.to_str().unwrap(), clone.to_str().unwrap()];
+    git(
+        &setup.home,
+        &["clone", "-q", "--no-local", paths[0], paths[1]],
+    );
+    git(&clone, &["switch", "-qc", "evo/01RUN"]);
+    let work = |file: &str, node: &str| {
+        fs::write(clone.join(file), "x\n").unwrap();
+        commit(&clone, &format!("evo: 01RUN {node}"));
+    };
+    work("a.txt", "first");
+    work("b.txt", "second");
+    // It failed its check and was tried again.
+    work("c.txt", "second");
+    // Two nodes side by side, joined as Evoroute does it.
+    git(&clone, &["switch", "-qc", "side"]);
+    work("d.txt", "beside");
+    git(&clone, &["switch", "-q", "evo/01RUN"]);
+    work("e.txt", "third");
+    git(
+        &clone,
+        &["merge", "-q", "--no-ff", "-m", "evo: 01RUN beside", "side"],
+    );
+    // Not committed, so it belongs to no node.
+    fs::write(clone.join("f.txt"), "x\n").unwrap();
+
+    let of = |node: &str, since| {
+        let changes = setup.projects.changes_with_node(&clone, since, node);
+        changes.unwrap()
+    };
+    let second = of("second", None);
+    assert_eq!(second.choices, [Since::Node, Since::Job]);
+    assert_eq!(second.since, Since::Node);
+    assert_eq!(summary(&second), ["A b.txt +1 -0", "A c.txt +1 -0"]);
+    assert_eq!(summary(&of("beside", None)), ["A d.txt +1 -0"]);
+    assert_eq!(of("second", Some(Since::Job)).files.len(), 6);
+    let patch = setup.projects.node_patch(&clone, "second", "b.txt", None);
+    assert!(patch.unwrap().text.contains("+x"));
+    // One that changed nothing, and a part of another node's name.
+    for node in ["nothing", "sec"] {
+        assert_eq!(of(node, None).since, Since::Job);
+        assert!(setup
+            .projects
+            .node_patch(&clone, node, "b.txt", None)
+            .is_err());
+    }
+    // A user's own project has no nodes, whatever its commits say.
+    commit_in_project(&setup, "evo: 01RUN second");
+    let own = setup
+        .projects
+        .changes_with_node(&setup.project, None, "second");
+    assert_eq!(own.unwrap().since, Since::Commit);
+}
+
+fn commit_in_project(setup: &Fixture, text: &str) {
+    setup.write("mine.txt", "m\n");
+    commit(&setup.project, text);
+}
+
+#[test]
 fn lists_nested_projects_and_worktrees_but_no_links() {
     let setup = Fixture::new("list");
     let nested = setup.own.root.join("group/api");

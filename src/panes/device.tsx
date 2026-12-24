@@ -47,7 +47,7 @@ function DevicePane({ space, visible, notify }: PaneProps) {
     [notify],
   );
 
-  if (!here) return <div className="device device-note">가상 기기는 개인 창에서만 쓸 수 있습니다.</div>;
+  if (!here) return <div className="device device-note">가상 기기는 이 창에서 쓸 수 없습니다. 다른 창에서 쓰세요.</div>;
   if (!view) return <div className="device" />;
 
   const note = (text: string, button?: ReactNode) => (
