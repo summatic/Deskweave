@@ -18,6 +18,7 @@ pub fn runs(home: &Path, space: Space) -> Result<Vec<Item>, String> {
     if !matches!(engine.status(), Status::Running { .. }) {
         return Ok(Vec::new());
     }
+    let schedules = engine.call("GET", "/api/schedules", None)?;
     let workflows = Workflows::new(engine);
     let missions = workflows.all_runs()?;
     let questions = workflows.questions()?;
@@ -27,6 +28,7 @@ pub fn runs(home: &Path, space: Space) -> Result<Vec<Item>, String> {
         now(),
     );
     items.extend(workflows.not_started(now() - DONE_FOR_MS)?);
+    items.extend(not_started(rows(&schedules, "schedules"), now()));
     Ok(items)
 }
 
@@ -61,6 +63,33 @@ fn items(missions: &[Value], questions: &[Value], now: u64) -> Vec<Item> {
                 ..item(mission, Turn::Answer, Some(&text))
             }
         }));
+    }
+    items
+}
+
+/// The schedules whose turn came to nothing. Once it has a run, that speaks for itself.
+fn not_started(schedules: &[Value], now: u64) -> Vec<Item> {
+    let mut items = Vec::new();
+    for schedule in schedules {
+        for turn in rows(schedule, "recent_runs") {
+            let at = turn["finished_at"].as_u64().unwrap_or(0);
+            let failed = turn["status"] == "failed" && turn["mission_id"].is_null();
+            if !failed || now.saturating_sub(at) > DONE_FOR_MS {
+                continue;
+            }
+            items.push(Item {
+                id: format!("run:schedule:{}", text_of(&turn["id"])),
+                turn: Turn::NotStarted,
+                agent: "예약 실행".into(),
+                title: text_of(&schedule["name"]).to_string(),
+                detail: turn["error"].as_str().map(str::to_string),
+                since: Some(at),
+                open: Open {
+                    kind: "schedules",
+                    params: json!({}),
+                },
+            });
+        }
     }
     items
 }
@@ -193,6 +222,24 @@ mod tests {
         assert_eq!(turn("failed", Some(NOW - 5)), Some(Turn::Done));
         assert_eq!(turn("succeeded", Some(5)), None);
         assert_eq!(turn("canceled", Some(NOW - 5)), None);
+    }
+
+    #[test]
+    fn a_schedule_is_news_only_when_its_turn_came_to_nothing() {
+        let turn = |id: &str, status: &str, mission: Option<&str>, at: u64| json!({ "id": id, "status": status, "mission_id": mission, "error": "한도", "finished_at": at });
+        let schedule = json!({ "name": "아침 정리", "recent_runs": [
+            turn("r1", "failed", None, NOW - 5),
+            turn("r2", "succeeded", Some("m1"), NOW - 5),
+            turn("r3", "running", None, NOW - 5),
+            turn("r4", "failed", None, 5),
+        ] });
+        let items = not_started(&[schedule], NOW);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "run:schedule:r1");
+        assert_eq!(items[0].turn, Turn::NotStarted);
+        assert_eq!(items[0].title, "아침 정리");
+        assert_eq!(items[0].detail.as_deref(), Some("한도"));
+        assert_eq!(items[0].open.kind, "schedules");
     }
 
     #[test]

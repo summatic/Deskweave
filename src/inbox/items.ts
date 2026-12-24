@@ -1,10 +1,10 @@
 /** What the core's src-tauri/src/attention.rs reports about this window's agents. */
 export interface Item {
   id: string;
-  turn: "answer" | "done" | "working" | "waiting";
+  turn: "answer" | "done" | "not_started" | "working" | "waiting";
   agent: string;
   title: string;
-  /** The question, or what the agent waits for. */
+  /** The question, what the agent waits for, or why it could not start. */
   detail: string | null;
   /** Unix milliseconds. Null if it began before the app started. */
   since: number | null;
@@ -30,7 +30,7 @@ export function questionsOf(items: Item[]): Item[] {
 /** Runs are not listed while Evoroute is stopped, so what was seen of them is kept for a while. */
 const KEPT_RUNS = 200;
 
-/** Adds the finished work shown in the given terminals and runs, and forgets what is no longer reported. */
+/** Adds the finished work shown in the given places, which are terminals, runs or whole panes, and forgets what is no longer reported. */
 export function seenAfter(
   seen: ReadonlySet<string>,
   snapshot: Snapshot,
@@ -39,9 +39,9 @@ export function seenAfter(
   const shown = new Set(shownPlaces);
   const next = new Set([...seen].filter((id) => id.startsWith("run:")).slice(-KEPT_RUNS));
   for (const { id, turn, open } of snapshot.items) {
-    const { terminal, run, selected } = open.params;
-    const isShown = shown.has(String(terminal ?? run ?? selected));
-    if (turn === "done" && (seen.has(id) || isShown)) next.add(id);
+    const { terminal, run, joinedRun, selected } = open.params;
+    const isShown = shown.has(String(terminal ?? run ?? joinedRun ?? selected ?? open.kind));
+    if ((turn === "done" || turn === "not_started") && (seen.has(id) || isShown)) next.add(id);
   }
   // A source that failed reports nothing, which does not make its items new again.
   if (snapshot.errors.length > 0) seen.forEach((id) => next.add(id));

@@ -9,7 +9,7 @@ interface Inbox extends Snapshot {
 }
 
 let inbox: Inbox = { items: [], errors: [], seen: new Set() };
-/** How many panes show each terminal or run. */
+/** How many panes show each place, see `seenAfter`. */
 const shown = new Map<string, number>();
 const listeners = new Set<() => void>();
 /** Both windows share the storage, so each has its own key. */
@@ -58,7 +58,7 @@ export function startInbox(onOpen: (item: Item) => void): () => void {
 
 export const markSeen = (item: Item) => update(inbox, [item.id]);
 
-/** Finished work counts as seen while its terminal or run is on the screen. */
+/** Finished work counts as seen while its place is on the screen. */
 export function useShown(place: string | undefined, visible: boolean): void {
   useEffect(() => {
     if (!place || !visible) return;
