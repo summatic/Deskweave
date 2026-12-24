@@ -14,6 +14,7 @@ pub mod guard;
 pub mod herdr;
 pub mod history;
 pub mod joined;
+pub mod kakao;
 pub mod layout;
 pub mod lead;
 pub mod links;
@@ -492,7 +493,13 @@ pub fn run() {
             slack::slack_send,
             slack::slack_decide,
             slack::slack_messages,
-            slack::slack_replies
+            slack::slack_replies,
+            kakao::kakao_view,
+            kakao::kakao_enable,
+            kakao::kakao_set_room,
+            kakao::kakao_open,
+            kakao::kakao_read,
+            kakao::kakao_decide
         ])
         // Puts each window back where it was, at the size it had. The sizes below are for the first start.
         .plugin(
@@ -510,6 +517,8 @@ pub fn run() {
             app.manage(Desks::open(app.handle())?);
             let links = slack::Links::open(app.handle(), &app.state::<Desks>())?;
             app.manage(links);
+            let kakao = kakao::Kakao::open(app.handle(), &app.state::<Desks>())?;
+            app.manage(kakao);
             app.manage(Histories::open(app.handle())?);
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;

@@ -22,12 +22,13 @@ use crate::balance::{self, Handover, Hold, Pick, Role, MOST_HANDOVERS};
 use crate::call::{readable, Caller};
 use crate::changes::{Changed, Patch, Projects};
 use crate::evoroute::{Agent, Evoroute, Status as EngineStatus};
+use crate::kakao;
 use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
 use crate::memory::{self, Context, Digest, Side, Topic};
 use crate::records::{Send, SendState, Store};
 use crate::review::{self, Note};
-use crate::secretary::{self, Asked, Said, Talk, Underway};
-use crate::slack::{Links, Settings};
+use crate::secretary::{self, Asked, Contacts, Said, Talk, Underway};
+use crate::slack::Links;
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::{Assistants, Choice, Workflows};
 
@@ -497,7 +498,10 @@ fn send_news(send: &Send) -> Option<Item> {
     Some(Item {
         id: format!("send:{}:{what}", send.id),
         turn: Whose::Answer,
-        agent: "Slack".into(),
+        agent: match send.channel == kakao::CHANNEL {
+            true => "카카오톡".into(),
+            false => "Slack".into(),
+        },
         title: format!("{}에게 {what}", send.agent_name),
         detail: Some(send.text.clone()),
         since: Some(send.at),
@@ -512,6 +516,8 @@ struct Inner {
     home: PathBuf,
     space: Space,
     records: Arc<dyn Records>,
+    /// What came in on KakaoTalk.
+    rooms: Arc<kakao::Seen>,
     changed: Box<dyn Fn() + std::marker::Send + Sync>,
     /// Held while the secretary answers, so that it answers one thing after the other.
     talking: Mutex<()>,
@@ -567,6 +573,7 @@ impl Desk {
             home: home.to_path_buf(),
             space,
             records,
+            rooms: Arc::default(),
             changed: Box::new(changed),
             talking: Mutex::default(),
             deciding: Mutex::default(),
@@ -998,6 +1005,10 @@ impl Desk {
         self.look();
     }
 
+    pub fn rooms(&self) -> Arc<kakao::Seen> {
+        self.0.rooms.clone()
+    }
+
     fn talk(&self) {
         self.announce();
         let desk = self.clone();
@@ -1024,13 +1035,21 @@ impl Desk {
         turns.push(next);
         let next = turns.last().expect("just added");
         // Fixed for the whole answer, so that it cannot name anybody who was not on its list.
-        let agents = Settings::load(&self.dirs().settings).unwrap_or_default();
+        let contacts = Contacts::load(&self.dirs().settings);
+        let heard = match contacts.asks_about_rooms(&next.text) {
+            true => self.0.rooms.heard(),
+            false => Vec::new(),
+        };
+        let heard_any = !heard.is_empty();
         // A new topic began, and the talk before it has not been put away yet.
         if next.side.is_none() {
             self.tidy(None, true);
         }
-        match self.answer(&turns, &agents) {
-            Ok((answer, by)) => {
+        match self.answer(&turns, &contacts, heard) {
+            Ok((mut answer, by)) => {
+                if heard_any {
+                    answer.leave_it_to_the_user();
+                }
                 let task = match answer.task {
                     Some(handed) => Some(Task::new(new_id('t')?, handed.order(&next.text))),
                     None => None,
@@ -1050,7 +1069,7 @@ impl Desk {
                 let sends: Vec<Send> = answer
                     .messages
                     .into_iter()
-                    .filter_map(|message| message.send(&agents, &reply))
+                    .filter_map(|message| message.send(&contacts, &reply, heard_any))
                     .collect::<Result<_, _>>()?;
                 records.reply(&next.id, &reply, task.as_ref(), &sends)?;
                 if let Some(task) = task {
@@ -1070,7 +1089,8 @@ impl Desk {
     fn answer(
         &self,
         turns: &[Turn],
-        agents: &Settings,
+        contacts: &Contacts,
+        rooms: Vec<kakao::Heard>,
     ) -> Result<(secretary::Reply, Choice), String> {
         let next = turns.last().ok_or("답할 말이 없습니다.")?;
         let side = next.side.as_deref();
@@ -1097,7 +1117,8 @@ impl Desk {
             tasks: tasks.iter().map(Task::underway).collect(),
             projects: self.projects().list(),
             bots: self.workflows()?.bots()?.bots,
-            agents: secretary::reachable(agents),
+            agents: contacts.reachable(),
+            rooms,
             sends: secretary::written(&self.0.records.sends()?),
         };
         self.as_secretary(|choice| {
@@ -1739,6 +1760,12 @@ impl Desks {
             Some(Ok((desk, _))) => desk.news(),
             _ => Ok(News::default()),
         }
+    }
+
+    /// Where a space's secretary looks for what came in on KakaoTalk.
+    pub fn rooms(&self, space: Space) -> Result<Arc<kakao::Seen>, String> {
+        let (desk, _) = self.0[&space].as_ref().map_err(Clone::clone)?;
+        Ok(desk.rooms())
     }
 
     /// The records of a space, or why they are closed.

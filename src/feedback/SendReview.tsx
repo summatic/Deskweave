@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChannelIcon } from "../icons.tsx";
+import { KAKAO } from "../kakao/model.ts";
 import { decideSend } from "../secretary/store.ts";
 import type { Send } from "../slack/model.ts";
 
@@ -16,12 +17,13 @@ export function SendReview({ send, onOpen }: SendReviewProps) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const waits = send.state === "feedback";
+  const kakao = send.channel === KAKAO;
 
   const decide = async (decision: "send" | "drop") => {
     setSending(true);
     setError("");
     try {
-      await decideSend(send.id, decision, text);
+      await decideSend(send, decision, text);
     } catch (cause) {
       setError(String(cause));
     } finally {
@@ -31,9 +33,11 @@ export function SendReview({ send, onOpen }: SendReviewProps) {
   return (
     <article>
       <h3>{send.agent_name}에게 {TITLES[send.state as keyof typeof TITLES]}</h3>
-      <p className="feedback-meta">Slack #{send.channel_name}에 내 이름으로 올라가고, 채널에 있는 모두가 봅니다</p>
+      <p className="feedback-meta">
+        {kakao ? "카카오톡 방" : `Slack #${send.channel_name}`}에 내 이름으로 올라가고, {kakao ? "방" : "채널"}에 있는 모두가 봅니다
+      </p>
       {send.reason && <p className={waits ? "" : "feedback-error"}>{send.reason}</p>}
-      {send.state === "unknown" && <p>이미 올라갔을 수 있습니다. 채널을 보고 없을 때만 다시 보내세요.</p>}
+      {send.state === "unknown" && <p>이미 올라갔을 수 있습니다. {kakao ? "방" : "채널"}을 보고 없을 때만 다시 보내세요.</p>}
       <textarea
         aria-label={`${send.agent_name}에게 보낼 글`}
         rows={Math.min(10, Math.max(3, text.split("\n").length + 1))}
@@ -48,8 +52,8 @@ export function SendReview({ send, onOpen }: SendReviewProps) {
         <button disabled={sending} onClick={() => decide("drop")}>
           {waits ? "보내지 않기" : "닫기"}
         </button>
-        <button onClick={() => onOpen("slack", { channel: send.channel, manage: false })}>
-          <ChannelIcon /> 채널 보기
+        <button onClick={() => (kakao ? onOpen("kakao", {}) : onOpen("slack", { channel: send.channel, manage: false }))}>
+          <ChannelIcon /> {kakao ? "카카오톡 보기" : "채널 보기"}
         </button>
       </div>
       {error && (

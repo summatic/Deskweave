@@ -13,7 +13,7 @@ use crate::records::{Send, SendState, Step, Store};
 
 /// So many in a row go out without approval. Then the user has to decide on one.
 const MOST_AUTOMATIC: u32 = 5;
-const OPEN: &[SendState] = &[SendState::Feedback, SendState::Failed, SendState::Unknown];
+pub(crate) const OPEN: &[SendState] = &[SendState::Feedback, SendState::Failed, SendState::Unknown];
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -153,7 +153,7 @@ impl Post {
         if request.is_empty() {
             return Err("요청 ID가 없습니다.".into());
         }
-        let text = checked(text)?;
+        let text = checked(text, MOST_CHARS)?;
         let mut sender = self.lock();
         let settings = Settings::load(&self.folder)?;
         let agent = self.reachable(&settings, channel, agent)?;
@@ -187,31 +187,11 @@ impl Post {
                 .store
                 .step_send(id, OPEN, &Step::to(SendState::Dropped));
         }
-        let text = checked(text)?;
         let mut sender = self.lock();
         let send = self.store.send(id)?;
         self.reachable(&Settings::load(&self.folder)?, &send.channel, &send.agent)?;
-        if send.state == SendState::Feedback && send.text == text {
-            let go = Step::to(SendState::Sending);
-            let send = self.store.step_send(id, &[SendState::Feedback], &go)?;
-            return self.deliver(&mut sender, &send);
-        }
-        let next = Send {
-            id: new_id('s')?,
-            // Decided on by the user, whoever wrote the first version. `replaces` leads to it.
-            author: Author::User,
-            turn: None,
-            replaces: Some(send.id),
-            text: text.to_string(),
-            at: now(),
-            state: SendState::Sending,
-            automatic: false,
-            reason: None,
-            link: None,
-            ..send
-        };
-        self.store.replace_send(id, OPEN, &next)?;
-        self.deliver(&mut sender, &next)
+        let send = approve(&self.store, send, text, MOST_CHARS)?;
+        self.deliver(&mut sender, &send)
     }
 
     /// The message is recorded as being sent. Tries once and records how it ended.
@@ -223,18 +203,11 @@ impl Post {
         let sent = sent.map_err(Failed::NotSent).and_then(|sender| {
             sender.send(&send.channel, &send.agent, &send.agent_name, &send.text)
         });
-        let end = |state, reason, link| Step {
-            state,
-            automatic: send.automatic,
-            reason,
-            link,
-        };
-        let step = match &sent {
-            Ok(link) => end(SendState::Sent, None, Some(link.as_str())),
-            Err(Failed::NotSent(reason)) => end(SendState::Failed, Some(reason.as_str()), None),
-            Err(Failed::Unknown(reason)) => end(SendState::Unknown, Some(reason.as_str()), None),
-        };
-        self.store.step_send(&send.id, &[SendState::Sending], &step)
+        record_end(
+            &self.store,
+            send,
+            sent.as_ref().map(|link| Some(link.as_str())),
+        )
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Sender>> {
@@ -242,13 +215,60 @@ impl Post {
     }
 }
 
-fn checked(text: &str) -> Result<&str, String> {
+/// Records that the user wants a waiting message to go out with these words. Returns the one to
+/// send, which is a new one if the words changed or it failed before.
+pub(crate) fn approve(store: &Store, send: Send, text: &str, most: usize) -> Result<Send, String> {
+    let text = checked(text, most)?;
+    if send.state == SendState::Feedback && send.text == text {
+        let go = Step::to(SendState::Sending);
+        return store.step_send(&send.id, &[SendState::Feedback], &go);
+    }
+    let id = send.id.clone();
+    let next = Send {
+        id: new_id('s')?,
+        // Decided on by the user, whoever wrote the first version. `replaces` leads to it.
+        author: Author::User,
+        turn: None,
+        replaces: Some(send.id),
+        text: text.to_string(),
+        at: now(),
+        state: SendState::Sending,
+        automatic: false,
+        reason: None,
+        link: None,
+        ..send
+    };
+    store.replace_send(&id, OPEN, &next)?;
+    Ok(next)
+}
+
+/// Records how the one try to send a message ended, with the link to it if there is one.
+pub(crate) fn record_end(
+    store: &Store,
+    send: &Send,
+    sent: Result<Option<&str>, &Failed>,
+) -> Result<Send, String> {
+    let (state, reason, link) = match sent {
+        Ok(link) => (SendState::Sent, None, link),
+        Err(Failed::NotSent(reason)) => (SendState::Failed, Some(reason.as_str()), None),
+        Err(Failed::Unknown(reason)) => (SendState::Unknown, Some(reason.as_str()), None),
+    };
+    let end = Step {
+        state,
+        automatic: send.automatic,
+        reason,
+        link,
+    };
+    store.step_send(&send.id, &[SendState::Sending], &end)
+}
+
+fn checked(text: &str, most: usize) -> Result<&str, String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("보낼 내용이 없습니다.".into());
     }
-    if text.chars().count() > MOST_CHARS {
-        return Err(format!("한 번에 {MOST_CHARS}자까지 보낼 수 있습니다."));
+    if text.chars().count() > most {
+        return Err(format!("한 번에 {most}자까지 보낼 수 있습니다."));
     }
     Ok(text)
 }

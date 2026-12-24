@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useMemo, useSyncExternalStore } from "react";
+import { KAKAO } from "../kakao/model.ts";
 import type { Note } from "../results/model.ts";
 import type { Send } from "../slack/model.ts";
 import { useListing } from "../work/listing.ts";
@@ -75,8 +76,8 @@ export const removeNote = (task: string, version: number, note: string) =>
 /** The same `requestId` twice is sent once. What went wrong after it was recorded is in the answer. */
 export const sendToAgent = (requestId: string, channel: string, agent: string, text: string) =>
   act<Send>("slack_send", { requestId, channel, agent, text });
-export const decideSend = (send: string, decision: "send" | "drop", text: string) =>
-  act<Send>("slack_decide", { send, decision, text });
+export const decideSend = ({ id, channel }: Send, decision: "send" | "drop", text: string) =>
+  act<Send>(channel === KAKAO ? "kakao_decide" : "slack_decide", { send: id, decision, text });
 
 /** The tasks go by the user's own names for them. */
 export function useChat(): Chat & Connection {

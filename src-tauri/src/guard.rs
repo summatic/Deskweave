@@ -11,7 +11,8 @@
 //! The app's records and settings and the spaces' Evoroute are closed to all of these programs, also
 //! to those of the same space: whoever can write them can approve its own work. Evoroute itself needs
 //! its folder and port, so it gets a guard of its own, `for_engine`, and starts every agent through a
-//! launcher that puts the agent under the limits above.
+//! launcher that puts the agent under the limits above. The virtual device with the user's KakaoTalk is
+//! closed to all of them for the same reason.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -22,6 +23,7 @@ use std::process::Command;
 
 use crate::evoroute;
 use crate::herdr::find_programs;
+use crate::kakao;
 use crate::space::{replace_file, Space, SpaceDirs};
 
 /// What ordinary tools have to change outside the space. Folders that hold programs or startup
@@ -102,6 +104,20 @@ impl Guard {
             denied.extend(token_file.canonicalize());
             closed_ports.push(port);
         }
+        let mut closed_sockets = vec![
+            other.root.canonicalize()?,
+            other.engine.canonicalize()?,
+            own.engine.canonicalize()?,
+        ];
+        // Whoever can drive the device can send messages in the user's name without asking.
+        let (folders, ports) = kakao::closed_to_agents(&home);
+        for folder in folders {
+            fs::create_dir_all(&folder)?;
+            let folder = folder.canonicalize()?;
+            closed_sockets.push(folder.clone());
+            denied.push(folder);
+        }
+        closed_ports.extend(ports);
         let copies = own.copies.canonicalize()?;
         let mut writable = vec![own.root.canonicalize()?, own_session.canonicalize()?];
         writable.extend(WRITABLE_IN_HOME.iter().map(|path| home.join(path)));
@@ -111,11 +127,7 @@ impl Guard {
             reopened: vec![copies],
             herdr_dir: herdr_dir.canonicalize()?,
             own_session: own_session.canonicalize()?,
-            closed_sockets: vec![
-                other.root.canonicalize()?,
-                other.engine.canonicalize()?,
-                own.engine.canonicalize()?,
-            ],
+            closed_sockets,
             closed_ports,
             profile_path: profiles.join(format!("{}.sb", own.space.id())),
             agy_refused: own.space == Space::Work,

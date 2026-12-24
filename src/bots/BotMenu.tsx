@@ -1,4 +1,5 @@
 import { AgentIcon, PlusIcon } from "../icons.tsx";
+import { KakaoRow } from "../kakao/KakaoRow.tsx";
 import { AGENT_NAMES } from "../panes/agents-model.ts";
 import { Popover } from "../popover.tsx";
 import type { Secretary } from "../secretary/model.ts";
@@ -51,6 +52,7 @@ export function BotMenu({ secretary, slack, onOpen, onSecretary }: BotMenuProps)
           </button>
         ))}
         <ChannelBots slack={slack} onOpen={onOpen} />
+        <KakaoRow onOpen={onOpen} />
         {problems.map((problem) => (
           <p key={problem} className="work-note" role="alert">
             봇 파일을 읽지 못했습니다. {problem}
