@@ -63,6 +63,8 @@ pub struct Guard {
     ends_with_app: bool,
     /// Whether this is for the space's Evoroute, which may start programs under the agents' limits.
     is_engine: bool,
+    /// Whether the program can change nothing but `writable`, also outside the home folder.
+    only_reads: bool,
 }
 
 impl Guard {
@@ -124,6 +126,7 @@ impl Guard {
                 .collect(),
             ends_with_app: false,
             is_engine: false,
+            only_reads: false,
             home,
         })
     }
@@ -134,6 +137,16 @@ impl Guard {
         self.profile_path = self.profile_path.with_extension("accounts.sb");
         self.ends_with_app = true;
         self
+    }
+
+    /// For an agent that must not change files, whatever its own settings say. It can write only
+    /// `state`, where it keeps its login.
+    pub fn for_reading(mut self, state: &Path) -> io::Result<Self> {
+        self.writable = vec![state.canonicalize()?];
+        self.profile_path = self.profile_path.with_extension("reading.sb");
+        self.ends_with_app = true;
+        self.only_reads = true;
+        Ok(self)
     }
 
     /// Also lets the program write the space's git directory, which its terminals cannot. The profile
@@ -192,9 +205,13 @@ impl Guard {
                 profile_path.into(),
             ]);
         }
-        let mut words: Vec<OsString> = ["bwrap", "--dev-bind", "/", "/", "--ro-bind"]
-            .map(OsString::from)
-            .to_vec();
+        let all: &[&str] = if self.only_reads {
+            &["bwrap", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev"]
+        } else {
+            &["bwrap", "--dev-bind", "/", "/"]
+        };
+        let mut words: Vec<OsString> = all.iter().map(OsString::from).collect();
+        words.push("--ro-bind".into());
         words.extend([self.home.clone().into(), self.home.clone().into()]);
         let mut add = |option: &str, paths: &[&Path]| {
             words.push(option.into());
@@ -211,7 +228,12 @@ impl Guard {
             }
         }
         for path in &self.reopened {
-            add("--bind", &[path, path]);
+            let bind = if self.only_reads {
+                "--ro-bind"
+            } else {
+                "--bind"
+            };
+            add(bind, &[path, path]);
         }
         // Not before: the folders above are made inside these.
         for path in self.denied.iter().filter(|path| path.is_dir()) {
@@ -237,20 +259,31 @@ impl Guard {
     /// there for the app to send the token.
     fn seatbelt_profile(&self) -> String {
         let mut profile = String::from("(version 1)\n(allow default)\n");
-        profile += &format!("(deny file-write* (subpath {}))\n", quote(&self.home));
+        if self.only_reads {
+            profile += "(deny file-write*)\n(allow file-write* (subpath \"/dev\"))\n";
+        } else {
+            profile += &format!("(deny file-write* (subpath {}))\n", quote(&self.home));
+        }
         for path in &self.writable {
             profile += &format!("(allow file-write* (subpath {}))\n", quote(path));
         }
-        profile += &format!(
-            "(allow file-write* (regex #\"^{}/\\.(zsh_history|zsh_sessions|zcompdump|bash_history)\"))\n",
-            escape_regex(&self.home)
-        );
+        if !self.only_reads {
+            profile += &format!(
+                "(allow file-write* (regex #\"^{}/\\.(zsh_history|zsh_sessions|zcompdump|bash_history)\"))\n",
+                escape_regex(&self.home)
+            );
+        }
         for path in &self.denied {
             // For a file, `subpath` is the file itself.
             profile += &format!("(deny file-read* file-write* (subpath {}))\n", quote(path));
         }
         for path in &self.reopened {
-            profile += &format!("(allow file-read* file-write* (subpath {}))\n", quote(path));
+            let what = if self.only_reads {
+                "file-read*"
+            } else {
+                "file-read* file-write*"
+            };
+            profile += &format!("(allow {what} (subpath {}))\n", quote(path));
             // Programs look at each folder on the way to resolve a path.
             for parent in path.ancestors().skip(1) {
                 if self.denied.iter().any(|denied| parent.starts_with(denied)) {
@@ -346,6 +379,7 @@ mod tests {
             agy: vec!["/U/a.b/agy-1".into()],
             ends_with_app: false,
             is_engine: false,
+            only_reads: false,
         }
     }
 
@@ -377,6 +411,25 @@ mod tests {
              (deny process-exec* (regex #\"/agy$\"))\n\
              (deny process-exec* (literal \"/U/a.b/agy-1\"))\n"
         );
+    }
+
+    #[test]
+    fn a_program_that_only_reads_writes_its_state_and_nothing_else() {
+        let mut reading = guard();
+        reading.only_reads = true;
+        let profile = reading.seatbelt_profile();
+        let allowed: Vec<&str> = profile
+            .lines()
+            .filter(|line| line.starts_with("(allow") && line.contains("file-write*"))
+            .collect();
+        assert_eq!(
+            allowed,
+            [
+                "(allow file-write* (subpath \"/dev\"))",
+                "(allow file-write* (subpath \"/U/a.b/p\"))"
+            ]
+        );
+        assert!(profile.contains("(deny file-write*)\n"));
     }
 
     #[test]

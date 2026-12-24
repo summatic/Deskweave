@@ -5,9 +5,12 @@ use std::{fs, thread};
 use deskweave_lib::desk::{
     Action, From, Pass, Records, Remark, Stage, Task, TaskState, Turn, TurnState,
 };
+use deskweave_lib::evoroute::Agent;
 use deskweave_lib::lead::{Draft, Order, Plan, Report, Status};
+use deskweave_lib::memory::Side;
 use deskweave_lib::records::{Span, Store};
 use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::workflows::Choice;
 use serde_json::json;
 
 struct Home(PathBuf);
@@ -44,6 +47,9 @@ fn turn(id: &str, from: From, text: &str, task: Option<&str>) -> Turn {
         },
         error: None,
         task: task.map(str::to_string),
+        by: None,
+        side: None,
+        adopted: None,
     }
 }
 
@@ -102,7 +108,8 @@ fn a_task_and_its_history_survive_a_restart() {
     store.set_turn("c1", TurnState::Waiting, None).unwrap();
 
     let mut work = task("t1");
-    let answer = turn("c2", From::Secretary, "맡겼습니다.", Some("t1"));
+    let mut answer = turn("c2", From::Secretary, "맡겼습니다.", Some("t1"));
+    answer.by = Some(Choice::default_of(Agent::Codex));
     store.reply("c1", &answer, Some(&work)).unwrap();
     // A second answer to the same words would start the work twice.
     let second = turn("c3", From::Secretary, "맡겼습니다.", Some("t2"));
@@ -308,4 +315,47 @@ fn the_same_request_from_several_threads_counts_once() {
     });
     assert_eq!(new, 1);
     assert_eq!(stores[0].turns().unwrap().len(), 1);
+}
+
+#[test]
+fn records_of_an_older_version_take_in_side_chats_and_refuse_to_change_them() {
+    let home = Home::new("older");
+    let dirs = home.dirs(Space::Personal);
+    fs::create_dir_all(&dirs.records).unwrap();
+    let raw = rusqlite::Connection::open(dirs.records.join("records.db")).unwrap();
+    raw.execute_batch(include_str!("../src/records.sql"))
+        .unwrap();
+    raw.execute_batch(
+        "INSERT INTO turns (id, request, speaker, text, at, state)
+         VALUES ('c1', 'r1', 'user', '옛말', 1, 'done');
+         PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    let store = home.open(Space::Personal);
+    assert_eq!(store.turns().unwrap()[0].side, None);
+
+    let side = Side {
+        id: "s1".into(),
+        title: "곁".into(),
+        after: Some("c1".into()),
+        at: 2,
+        closed: false,
+    };
+    let first = Turn {
+        side: Some("s1".into()),
+        ..turn("c2", From::User, "곁말", None)
+    };
+    assert!(store.begin_side(&side, "r2", first.clone()).unwrap().1);
+    assert!(!store.begin_side(&side, "r2", first.clone()).unwrap().1);
+    store.close_side("s1", true).unwrap();
+    assert!(store.sides().unwrap()[0].closed);
+    assert_eq!(store.turns().unwrap()[1], first);
+    // Neither the words nor where they were said can change.
+    for sql in [
+        "UPDATE turns SET side = NULL WHERE id = 'c2'",
+        "UPDATE sides SET title = 'x'",
+        "DELETE FROM sides",
+    ] {
+        assert!(raw.execute_batch(sql).is_err(), "{sql}");
+    }
 }

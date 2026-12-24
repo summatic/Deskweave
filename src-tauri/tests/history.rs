@@ -98,6 +98,9 @@ fn hand_over(store: &Store) {
         state: TurnState::Waiting,
         error: None,
         task: None,
+        by: None,
+        side: None,
+        adopted: None,
     };
     store.say("r1", asked.clone()).unwrap();
     (asked.id, asked.from, asked.state) = ("c2".into(), From::Secretary, TurnState::Done);
