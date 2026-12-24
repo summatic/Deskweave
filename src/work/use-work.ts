@@ -7,7 +7,7 @@ import type { Sources } from "./items.ts";
 
 const REFRESH_MS = 5000;
 
-export interface Work extends Omit<Sources, "tasks" | "agents"> {
+export interface Work extends Omit<Sources, "tasks" | "agents" | "listing"> {
   slack: Settings | null;
   /** Why the delegated work is not listed. Empty if it is. */
   engine: string;

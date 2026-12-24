@@ -22,6 +22,8 @@ export const AgentIcon = () => <Icon path="M3 5.5h10v7H3zM8 5.5v-3M6 8.5v1M10 8.
 export const SessionIcon = () => <Icon path="M3 4l4 4-4 4M8.5 12H13" />;
 export const ChannelIcon = () => <Icon path="M2.5 3.5h11v7.5H7L4 13.5V11H2.5z" />;
 export const ChangesIcon = () => <Icon path="M8 3v6M5 6h6M5 12.5h6" />;
+export const MoreIcon = () => <Icon path="M3.5 8h.01M8 8h.01M12.5 8h.01" />;
+export const HistoryIcon = () => <Icon path="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v3h3M8 5v3l2 1.5" />;
 export const DocumentIcon = () => <Icon path="M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 8.5h4M6 11h4" />;
 export const SettingsIcon = () => (
   <Icon path="M2.5 5h6M12.5 5h1M10.5 3v4M2.5 11h1M7.5 11h6M5.5 9v4" />

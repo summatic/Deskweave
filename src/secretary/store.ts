@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { Note } from "../results/model.ts";
 import type { Send } from "../slack/model.ts";
+import { useListing } from "../work/listing.ts";
 import type { Chat, FeedbackAction, Memory, Turn } from "./model.ts";
 
 interface Connection {
@@ -77,12 +78,18 @@ export const sendToAgent = (requestId: string, channel: string, agent: string, t
 export const decideSend = (send: string, decision: "send" | "drop", text: string) =>
   act<Send>("slack_decide", { send, decision, text });
 
+/** The tasks go by the user's own names for them. */
 export function useChat(): Chat & Connection {
-  return useSyncExternalStore(
+  const listing = useListing();
+  const latest = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     () => chat,
   );
+  return useMemo(() => {
+    const names = new Map(listing.map(({ item, name }) => [item, name]));
+    return { ...latest, tasks: latest.tasks.map((task) => ({ ...task, title: names.get(`task:${task.id}`) ?? task.title })) };
+  }, [latest, listing]);
 }

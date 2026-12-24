@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 interface PopoverProps {
   /** What the button shows. */
@@ -9,11 +9,10 @@ interface PopoverProps {
   children(close: () => void): ReactNode;
 }
 
-/** A button that opens a menu next to itself. */
-export function Popover({ label, title, onOpen, children }: PopoverProps) {
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-
+/** Calls `close` on Escape while `open`, before anything else in the window gets the key. */
+export function useEscape(open: boolean, close: () => void): void {
+  const latest = useRef(close);
+  latest.current = close;
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -21,11 +20,18 @@ export function Popover({ label, title, onOpen, children }: PopoverProps) {
       // Otherwise the terminal would get it too.
       event.preventDefault();
       event.stopPropagation();
-      close();
+      latest.current();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open]);
+}
+
+/** A button that opens a menu next to itself. */
+export function Popover({ label, title, onOpen, children }: PopoverProps) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  useEscape(open, close);
 
   return (
     <div className="popover">

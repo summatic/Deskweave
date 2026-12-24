@@ -15,6 +15,7 @@ use deskweave_lib::bots::{Bot, Limits};
 use deskweave_lib::chain::Verdict;
 use deskweave_lib::desk::{Action, Desk, From, Records, TaskState, TurnState};
 use deskweave_lib::evoroute::{Evoroute, Mode};
+use deskweave_lib::history::{Query, Recorder};
 use deskweave_lib::lead::Status;
 use deskweave_lib::records::{SendState, Span, Step, Store};
 use deskweave_lib::review::NewNote;
@@ -358,6 +359,17 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert_eq!(task.state, TaskState::Done, "{task:#?}");
     assert!(task.result.unwrap().applied.is_some());
     assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "after\n");
+
+    // Each pass is found with the run that belongs to it, and the runs are not listed again.
+    let mut recorder = Recorder::new(&home.0, Space::Personal).unwrap();
+    recorder.look(&records).unwrap();
+    let found = records.find(&Query::default()).unwrap().entries;
+    assert_eq!(found.len(), last_task().passes.len(), "{found:#?}");
+    let past = records.past(&format!("pass:{id}:1")).unwrap();
+    let nodes = past.run.unwrap().nodes;
+    assert_eq!(nodes.len(), 2);
+    assert!(nodes[1].attempts[0].output.contains("ran: after"));
+    assert_eq!(past.remark.unwrap().comment, "A로");
 
     // A node's own question makes the task wait for the user, with no result yet.
     desk.say("r6", "맡겨: 물어봐").unwrap();
