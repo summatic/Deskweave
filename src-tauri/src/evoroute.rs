@@ -65,6 +65,18 @@ pub enum Agent {
     Agy,
 }
 
+impl Agent {
+    /// The name of its command, which Evoroute uses too.
+    pub fn id(self) -> &'static str {
+        match self {
+            Agent::Auto => "auto",
+            Agent::Claude => "claude",
+            Agent::Codex => "codex",
+            Agent::Agy => "agy",
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Job {
     pub mode: Mode,

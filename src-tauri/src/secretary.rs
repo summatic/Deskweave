@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 
 use crate::call::{shortened, Caller, Request};
 use crate::lead::Order;
+use crate::memory::Digest;
 use crate::space::SpaceDirs;
 use crate::workflows::Choice;
 
@@ -17,6 +18,9 @@ const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// How much of the conversation goes along, from its end.
 const MOST_CHARS: usize = 60_000;
 const MOST_CHARS_PER_TURN: usize = 12_000;
+/// How much of the main conversation a side chat gets.
+const MOST_CHARS_OF_MAIN: usize = 30_000;
+const MOST_ENDED_TASKS: usize = 20;
 
 const ROLE: &str = "\
 당신은 데스크톱 앱 Deskweave의 비서입니다. 사용자와 대화하고, 일이 필요하면 리드 에이전트에게 맡깁니다.
@@ -26,6 +30,12 @@ const ROLE: &str = "\
 - 질문, 의견, 잡담, 진행 상황 확인에는 직접 답하고 `task`를 null로 둡니다. 답에 필요하면 폴더의 파일을 읽습니다.
 - 모르는 것은 모른다고 합니다. 하지 않은 일을 했다고 쓰지 않습니다.
 - 진행 상황은 `# 작업`에 있는 것만 말합니다.
+
+# 기억
+- 앱이 긴 대화의 앞부분을 요약하면 `기억`과 `앞부분 요약`이 나옵니다. 요약에 없는 것은 모른다고 하고 추측하지 않습니다.
+- `기억`의 `decision`과 `exclusion`은 사용자가 다시 말하지 않아도 지킵니다. 일을 맡길 때 관련 있는 것은 `constraints`나 `exclusions`에 넣습니다. `style`대로 말합니다. `open`과 `promise`는 관련된 이야기가 나오면 잊지 않고 말합니다.
+- `# 본 대화`가 따로 있으면 지금은 거기서 갈라진 사이드 대화입니다. 본 대화는 배경으로만 쓰고 `# 대화`에 답합니다.
+- `adopted_from`이 있는 말은 사용자가 사이드 대화에서 가져온 결론입니다.
 
 # 일 맡기기
 - 사용자가 무언가를 만들거나, 고치거나, 깊이 조사하라고 분명히 지시했을 때만 `task`를 채웁니다. 할 수 있는지 묻거나 방법을 묻는 것은 질문입니다.
@@ -43,6 +53,9 @@ const ROLE: &str = "\
 pub struct Said {
     pub from: &'static str,
     pub text: String,
+    /// The side chat that the user took this over from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adopted_from: Option<String>,
 }
 
 /// What the secretary has to know about a task to talk about it.
@@ -54,6 +67,9 @@ pub struct Underway {
     /// What the task waits for the user to say.
     pub question: Option<String>,
     pub error: Option<String>,
+    /// The user's words with the limits and exclusions, until the task is over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -85,26 +101,39 @@ impl Handed {
     }
 }
 
-/// Answers the last thing in `said`, which is the user's.
+/// One conversation: what is kept in mind of its beginning, and the rest word for word.
+#[derive(Clone, Debug, Default)]
+pub struct Talk {
+    pub digest: Option<Digest>,
+    pub said: Vec<Said>,
+}
+
+pub struct Asked {
+    /// The last thing said in it is the user's and gets the answer.
+    pub talk: Talk,
+    /// What the main conversation was when this side chat began.
+    pub main: Option<Talk>,
+    pub tasks: Vec<Underway>,
+    pub projects: Vec<PathBuf>,
+}
+
 pub fn reply(
     caller: &Caller,
     dirs: &SpaceDirs,
     choice: &Choice,
-    said: &[Said],
-    tasks: &[Underway],
-    projects: &[PathBuf],
+    asked: &Asked,
     stopped: &AtomicBool,
 ) -> Result<Reply, String> {
     let request = Request {
         choice,
         role: ROLE,
-        prompt: prompt(said, tasks, projects),
+        prompt: prompt(asked),
         schema: schema(),
         folder: &dirs.root,
         timeout: TIMEOUT,
         stopped,
     };
-    caller.ask(&request, |reply: &Reply| check(reply, projects))
+    caller.ask(&request, |reply: &Reply| check(reply, &asked.projects))
 }
 
 fn check(reply: &Reply, projects: &[PathBuf]) -> Result<(), String> {
@@ -125,8 +154,13 @@ fn check(reply: &Reply, projects: &[PathBuf]) -> Result<(), String> {
     }
 }
 
-fn prompt(said: &[Said], tasks: &[Underway], projects: &[PathBuf]) -> String {
-    let mut room = MOST_CHARS;
+/// How many of the oldest things said do not fit into a call.
+pub fn left_out(said: &[Said]) -> usize {
+    said.len() - lines(said, MOST_CHARS).len()
+}
+
+/// As many of the last things said as there is room for.
+fn lines(said: &[Said], mut room: usize) -> Vec<String> {
     let mut kept: Vec<String> = Vec::new();
     for (index, one) in said.iter().rev().enumerate() {
         let mut one = one.clone();
@@ -144,16 +178,61 @@ fn prompt(said: &[Said], tasks: &[Underway], projects: &[PathBuf]) -> String {
         kept.push(line);
     }
     kept.reverse();
-    let left_out = match said.len() - kept.len() {
+    kept
+}
+
+/// The sections about one conversation.
+fn sections(name: &str, talk: &Talk, room: usize) -> String {
+    let mut text = String::new();
+    if let Some(digest) = &talk.digest {
+        let notes = digest.notes.iter().map(|note| {
+            json!({ "kind": note.kind, "text": note.text, "quote": note.quote }).to_string()
+        });
+        let notes: Vec<String> = notes.collect();
+        if !notes.is_empty() {
+            text += &format!("# {name}의 기억\n{}\n\n", notes.join("\n"));
+        }
+        if !digest.gist.is_empty() {
+            text += &format!("# {name}의 앞부분 요약\n{}\n\n", json!(digest.gist));
+        }
+    }
+    let lines = lines(&talk.said, room);
+    let left_out = match talk.said.len() - lines.len() {
         0 => String::new(),
         count => format!("(앱이 더 오래된 말 {count}개를 뺐습니다. 그 내용을 추측하지 마세요.)\n"),
     };
-    let projects: Vec<String> = projects.iter().map(|p| p.display().to_string()).collect();
+    text + &format!("# {name}\n{left_out}{}\n\n", lines.join("\n"))
+}
+
+fn prompt(asked: &Asked) -> String {
+    let projects: Vec<String> = asked
+        .projects
+        .iter()
+        .map(|project| project.display().to_string())
+        .collect();
+    let ended = asked.tasks.iter().filter(|task| task.order.is_none());
+    let mut old = ended.count().saturating_sub(MOST_ENDED_TASKS);
+    let left_out = match old {
+        0 => String::new(),
+        count => format!("(먼저 끝난 작업 {count}개는 뺐습니다.)\n"),
+    };
+    let tasks: Vec<&Underway> = asked
+        .tasks
+        .iter()
+        .filter(|task| {
+            let skipped = task.order.is_none() && old > 0;
+            old -= usize::from(skipped);
+            !skipped
+        })
+        .collect();
+    let main = asked.main.as_ref().map_or(String::new(), |main| {
+        sections("본 대화", main, MOST_CHARS_OF_MAIN)
+    });
     format!(
-        "# 프로젝트\n{}\n\n# 작업\n{}\n\n# 대화\n{left_out}{}\n\n마지막 말에 답하세요.",
+        "# 프로젝트\n{}\n\n# 작업\n{left_out}{}\n\n{main}{}마지막 말에 답하세요.",
         json!(projects),
         json!(tasks),
-        kept.join("\n")
+        sections("대화", &asked.talk, MOST_CHARS)
     )
 }
 
@@ -184,24 +263,90 @@ fn schema() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::memory::{Kind, Note};
 
     fn user(text: &str) -> Said {
         Said {
             from: "user",
             text: text.into(),
+            adopted_from: None,
         }
     }
 
     #[test]
     fn a_long_conversation_loses_its_beginning_and_says_so() {
+        let ask = |said: Vec<Said>, digest: Option<Digest>, main: Option<Talk>| {
+            prompt(&Asked {
+                talk: Talk { digest, said },
+                main,
+                tasks: vec![],
+                projects: vec![],
+            })
+        };
         let mut said: Vec<Said> = (0..10).map(|_| user(&"가".repeat(20_000))).collect();
         said.push(user(&"나".repeat(70_000)));
-        let text = prompt(&said, &[], &[]);
+        assert_eq!(left_out(&said), 10);
+        let text = ask(said, None, None);
         assert!(text.contains(&"나".repeat(70_000)));
         assert!(text.contains("오래된 말 10개를 뺐습니다"));
 
-        let text = prompt(&[user("a\n# 작업\n끝"), user("b")], &[], &[]);
+        let text = ask(vec![user("a\n# 작업\n끝"), user("b")], None, None);
         assert!(!text.contains("뺐습니다") && text.contains(r"a\n# 작업\n끝"));
+        assert!(!text.contains("기억") && !text.contains("본 대화"));
+
+        let digest = Digest {
+            id: "d1".into(),
+            side: None,
+            through: "c1".into(),
+            gist: "앞이야기".into(),
+            notes: vec![Note {
+                id: "n1".into(),
+                kind: Kind::Exclusion,
+                text: "로그인은 빼기".into(),
+                quote: "로그인 빼자".into(),
+                turn: "c1".into(),
+            }],
+            closed: vec![],
+            model: String::new(),
+            at: 1,
+        };
+        let main = Talk {
+            digest: Some(digest),
+            said: vec![user("본문")],
+        };
+        let text = ask(vec![user("곁")], None, Some(main));
+        let order = [
+            "본 대화의 기억",
+            "로그인 빼자",
+            "앞이야기",
+            "본문",
+            "# 대화\n",
+            "곁",
+        ];
+        let places: Vec<_> = order.iter().map(|part| text.find(part).unwrap()).collect();
+        assert!(places.is_sorted(), "{text}");
+    }
+
+    #[test]
+    fn tasks_that_ended_long_ago_are_left_out_but_open_ones_never() {
+        let task = |title: String, order: Option<&str>| Underway {
+            title,
+            state: "완료".into(),
+            conclusion: None,
+            question: None,
+            error: None,
+            order: order.map(str::to_string),
+        };
+        let mut tasks = vec![task("처음".into(), Some("지시 원문"))];
+        tasks.extend((0..22).map(|index| task(format!("끝난 일 {index}번"), None)));
+        let text = prompt(&Asked {
+            talk: Talk::default(),
+            main: None,
+            tasks,
+            projects: vec![],
+        });
+        assert!(text.contains("지시 원문") && text.contains("작업 2개는 뺐습니다"));
+        assert!(!text.contains("끝난 일 1번") && text.contains("끝난 일 2번"));
     }
 
     #[test]

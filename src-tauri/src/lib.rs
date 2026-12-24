@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod apply;
 pub mod attention;
+pub mod balance;
 pub mod call;
 pub mod chain;
 pub mod changes;
@@ -14,8 +15,10 @@ pub mod layout;
 pub mod lead;
 pub mod links;
 pub mod login;
+pub mod memory;
 pub mod models;
 mod notify;
+pub mod reader;
 pub mod records;
 pub mod review;
 pub mod runs;
@@ -420,8 +423,15 @@ pub fn run() {
             desk::chat_open,
             desk::chat_send,
             desk::chat_retry,
+            desk::chat_topic,
+            desk::chat_side,
+            desk::chat_close_side,
+            desk::chat_adopt,
+            desk::chat_memory,
+            desk::chat_forget,
             desk::chat_assistants,
             desk::chat_save_assistants,
+            desk::chat_look_again,
             desk::task_retry,
             desk::task_cancel,
             desk::task_feedback,

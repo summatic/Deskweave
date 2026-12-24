@@ -15,6 +15,7 @@ use std::{env, fs, thread};
 
 use deskweave_lib::desk::{Action, Desk, TaskState, TaskView, Turn, TurnState};
 use deskweave_lib::evoroute::{Evoroute, Status};
+use deskweave_lib::reader;
 use deskweave_lib::records::Store;
 use deskweave_lib::space::{Space, SpaceDirs};
 use deskweave_lib::workflows::Workflows;
@@ -25,6 +26,10 @@ const CODE: &str = "def greet(name):\n    return 'Hello ' + nam\n";
 const TEST: &str = "import unittest\n\nfrom greet import greet\n\n\nclass GreetTest(unittest.TestCase):\n    def test_greet(self):\n        self.assertEqual(greet('Kim'), 'Hello Kim')\n";
 
 fn main() -> Result<(), String> {
+    // Codex, if it stands in for Claude Code, reads through this program.
+    if reader::serve_if_asked() {
+        return Ok(());
+    }
     let space = env::args()
         .nth(1)
         .and_then(|label| Space::from_label(&label))
