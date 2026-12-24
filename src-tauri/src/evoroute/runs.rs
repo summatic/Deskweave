@@ -79,6 +79,10 @@ impl Runs for Engine {
         })
     }
 
+    fn restart(&self, run: &str, workflow: &Workflow) -> Result<bool, String> {
+        self.workflows()?.restart_spent(run, workflow)
+    }
+
     fn cancel(&self, part: &str) -> Result<(), String> {
         self.evoroute()?.cancel(part).map(|_| ())
     }
@@ -89,12 +93,14 @@ fn read(detail: &Value) -> Run {
     let text = |value: &Value| value.as_str().map(str::to_string);
     let ended = |succeeded| {
         let steps = detail["steps"].as_array().into_iter().flatten();
-        let steps = steps.map(|step| Step {
-            id: text(&step["step_id"]).unwrap_or_default(),
-            status: text(&step["status"]).unwrap_or_else(|| "unknown".into()),
-            attempt: step["attempts"]
-                .as_array()
-                .and_then(|attempts| text(&attempts.last()?["id"])),
+        let steps = steps.map(|step| {
+            let last = step["attempts"].as_array().and_then(|all| all.last());
+            Step {
+                id: text(&step["step_id"]).unwrap_or_default(),
+                status: text(&step["status"]).unwrap_or_else(|| "unknown".into()),
+                attempt: last.and_then(|last| text(&last["id"])),
+                spent: last.is_some_and(|last| last["fail_class"] == "limited"),
+            }
         });
         RunState::Ended(Ended {
             succeeded,
@@ -107,7 +113,11 @@ fn read(detail: &Value) -> Run {
         "failed" | "aborted_limit" | "rejected" => ended(false),
         "canceled" => RunState::Cancelled,
         "waiting_input" | "waiting_review" => RunState::Asking,
-        "waiting_quota" => RunState::Spent,
+        "waiting_quota" => {
+            let steps = detail["steps"].as_array().into_iter().flatten();
+            let open = steps.filter(|step| step["status"] != "succeeded");
+            RunState::Spent(open.filter_map(|step| text(&step["step_id"])).collect())
+        }
         "" => RunState::Unknown,
         _ => RunState::Working,
     };
@@ -128,7 +138,7 @@ mod tests {
         assert_eq!(state("something new"), RunState::Working);
         assert_eq!(state("waiting_input"), RunState::Asking);
         assert_eq!(state("waiting_review"), RunState::Asking);
-        assert_eq!(state("waiting_quota"), RunState::Spent);
+        assert_eq!(state("waiting_quota"), RunState::Spent(vec![]));
         assert_eq!(state("canceled"), RunState::Cancelled);
         assert_eq!(read(&json!({})).state, RunState::Unknown);
         for status in ["failed", "aborted_limit", "rejected"] {
@@ -150,6 +160,7 @@ mod tests {
             id: id.into(),
             status: status.into(),
             attempt: attempt.map(str::to_string),
+            spent: false,
         };
         let run = Run {
             part: Some("m2".into()),

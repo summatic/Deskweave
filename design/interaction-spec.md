@@ -92,7 +92,8 @@
 - 이어받는 쪽은 앞 모델의 기억이 아니라 저장된 기록을 받습니다.
 - 회사 창은 쓸 수 있는 에이전트가 하나라 이어받지 않습니다.
 - 난이도로 모델을 정한 노드는 시작할 때 같은 기준으로 다른 에이전트에게 맡기고 이유를 보입니다. 노드에 직접 정한 모델은 바꾸지 않습니다.
-- **아직**: 이미 실행 중인 노드의 모델 바꾸기([#72](https://github.com/summatic/deskweave/issues/72)), 채널과 가상 기기의 에이전트까지 넣어 고르기, 지난 결과를 보고 고르기([#82](https://github.com/summatic/deskweave/issues/82), [#83](https://github.com/summatic/deskweave/issues/83)).
+- 비서가 맡긴 일의 노드가 도중에 사용량을 다 쓰면 그 노드만 다른 에이전트가 다시 합니다. 읽기만 하는 노드는 바꾸지 못하고 회복을 기다립니다([#72](https://github.com/summatic/deskweave/issues/72)).
+- **아직**: 채널과 가상 기기의 에이전트까지 넣어 고르기, 지난 결과를 보고 고르기([#82](https://github.com/summatic/deskweave/issues/82), [#83](https://github.com/summatic/deskweave/issues/83)).
 
 ## 5. 긴 대화
 

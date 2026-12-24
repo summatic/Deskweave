@@ -130,6 +130,10 @@ impl Runs for Script {
         })
     }
 
+    fn restart(&self, _: &str, _: &Workflow) -> Result<bool, String> {
+        unreachable!("no plan runs out during a run")
+    }
+
     fn cancel(&self, _: &str) -> Result<(), String> {
         unreachable!("nobody cancels")
     }
@@ -214,6 +218,7 @@ fn a_task_goes_through_its_steps_and_a_broken_engine_ends_it_at_once() {
             id: "a".into(),
             status: "succeeded".into(),
             attempt: Some("a7".into()),
+            spent: false,
         }],
     });
     let away = RunState::OutOfReach("잠깐 안 됨".into());

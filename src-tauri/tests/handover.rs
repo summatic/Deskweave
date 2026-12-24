@@ -55,6 +55,13 @@ const instructions = args.find((arg) => arg.startsWith("model_instructions_file=
 const role = claude ? args[args.indexOf("--system-prompt") + 1]
   : instructions && fs.readFileSync(JSON.parse(instructions.split("=")[1]), "utf8");
 if (!args.includes("--json-schema") && !instructions) {
+  // The plan can run out in the middle of the work as well.
+  if (prompt.startsWith("EDIT") && claude && prompt.includes("도중에")) {
+    fs.writeFileSync("a.txt", "half\n");
+    fs.writeFileSync(root + "/used", JSON.stringify({ ...used(), claude: 100 }));
+    say({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: Math.floor(Date.now() / 1000) + 8 } });
+    out("You have reached your limit", true);
+  }
   if (prompt.startsWith("EDIT")) fs.writeFileSync("a.txt", name + "\n");
   out("done by " + name);
 }
@@ -243,6 +250,23 @@ fn another_agent_goes_on_when_one_runs_out() {
     let events = records.events(&Span::default()).unwrap();
     let handed = events.iter().filter(|event| event.kind == "pass.handovers");
     assert_eq!(handed.count(), 1);
+
+    // A node runs out in the middle of its work. Another agent does it, and the run stays the same.
+    home.uses(0, 0);
+    desk.look_again();
+    desk.say("r3b", "맡겨 도중에").unwrap();
+    answered();
+    let task = until(|| Some(last_task(&desk)).filter(|task| !task.moved.is_empty()));
+    let run = task.run.clone();
+    assert!(task.moved[0].contains("Codex에게"), "{:?}", task.moved);
+    // Reading cannot go to Codex, so that waits some seconds until Claude Code is back.
+    fs::write(dirs.root.join("used"), r#"{"claude":0,"codex":0}"#).unwrap();
+    let task = ended(&desk);
+    assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
+    assert_eq!((task.run, task.moved.len()), (run, 1));
+    let written = dirs.artifacts.join(task.result.unwrap().artifact.path);
+    let written = fs::read_to_string(written).unwrap();
+    assert!(written.contains("done by codex"), "{written}");
 
     // With nobody left the task waits, also through a restart, and says so.
     home.uses(0, 0);
