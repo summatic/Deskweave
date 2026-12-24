@@ -118,6 +118,12 @@ export interface Task {
   workflow: string | null;
   workflows: string[];
   run: string | null;
+  /** Why the lead planned it like this. Empty if it did not say. */
+  why: string;
+  /** The name of the user's own workflow that the lead chose. */
+  saved: string | null;
+  /** The nodes that went to another model than the one for their difficulty, and why. */
+  moved: string[];
   /** Null while a node of the run asks. That question is answered like any other of a run. */
   result: TaskResult | null;
   /** How many results its passes came to, also while the next one is made. */

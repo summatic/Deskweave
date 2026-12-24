@@ -118,7 +118,11 @@ fn a_task_and_its_history_survive_a_restart() {
 
     work.state = TaskState::Running;
     work.stage = Some(Stage::Planning);
-    work.passes[0].plan = Some(Plan { nodes: vec![] });
+    work.passes[0].plan = Some(Plan {
+        why: String::new(),
+        saved: None,
+        nodes: vec![],
+    });
     work.passes[0].workflow = Some("t1r1".into());
     work.passes[0].run = Some("m_1".into());
     store.save_task(&work).unwrap();

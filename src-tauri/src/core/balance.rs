@@ -1,7 +1,7 @@
 //! Decides which agent is the secretary or the lead right now, from what is left of the accounts'
 //! plans. The user's choice comes first and is left only when it runs low.
 
-use super::agent::{agent_name, Agent, Assistants, Choice, Space};
+use super::agent::{agent_name, agents_for, Agent, Assistants, Choice, Mode, Space};
 pub use super::task::{Handover, Hold};
 
 /// Below this many percent another agent takes over.
@@ -146,6 +146,21 @@ pub fn pick(
     } else {
         Pick::Wait(hold(&[(wanted, &own), (&other, &others)]))
     }
+}
+
+/// Who does a node's work instead of `wanted`, if that is about to run out and another agent has
+/// enough left. None to leave it.
+pub fn stand_in(
+    space: Space,
+    accounts: &Accounts,
+    assistants: &Assistants,
+    wanted: &Choice,
+    mode: Mode,
+) -> Option<Choice> {
+    let (choice, others) = other(space, accounts, assistants, wanted)?;
+    let more = others.percent.is_some() && others.has(LOW + MARGIN);
+    let may = agents_for(space, mode, choice.agent).is_ok();
+    (!left(accounts, wanted).has(LOW) && more && may).then_some(choice)
 }
 
 /// Who can stand in for the user's choice, if anyone may.

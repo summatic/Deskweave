@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -10,7 +11,7 @@ use deskweave_lib::balance::{Account, Accounts, Limit};
 use deskweave_lib::core::ports::{
     Allowances, Answer, Assistant, Ended, Request, Run, RunState, Runs, Step,
 };
-use deskweave_lib::core::workflow::Workflow;
+use deskweave_lib::core::workflow::{Worker, Workflow};
 use deskweave_lib::desk::{Desk, Ports, TaskState, TurnState};
 use deskweave_lib::evoroute::Agent;
 use deskweave_lib::records::Store;
@@ -48,7 +49,11 @@ impl Assistant for Echo {
         if request.schema["properties"]["nodes"].is_object() {
             let node = json!({ "id": "a", "name": "조사", "prompt": "찾기", "mode": "ask",
                 "level": "med", "after": [], "check": "", "bot": null, "keep_files": false });
-            return Ok(json!({ "nodes": [node] }));
+            // Chooses the user's own workflow whenever it is offered.
+            if request.prompt.contains("\"id\":\"own\"") {
+                return Ok(json!({ "why": "같은 일", "workflow": "own", "nodes": [] }));
+            }
+            return Ok(json!({ "why": "간단함", "workflow": null, "nodes": [node] }));
         }
         if request.schema["properties"]["status"].is_object() {
             let read = request.prompt.contains("답 a7");
@@ -60,9 +65,14 @@ impl Assistant for Echo {
                 "limits": [] }),
             );
         }
+        // The last word after an @ is the project.
+        let folder = request.prompt.rsplit_once('@').map(|(_, rest)| {
+            let end = rest.find(|c: char| c.is_whitespace() || "\"\\".contains(c));
+            rest[..end.unwrap_or(rest.len())].to_string()
+        });
         let task = request.prompt.contains("맡겨").then(|| {
             json!({ "title": "조사", "brief": "", "constraints": [], "exclusions": [],
-                "folder": null })
+                "folder": folder })
         });
         Ok(json!({ "reply": agent.id(), "task": task, "messages": [] }))
     }
@@ -93,7 +103,12 @@ impl Runs for Script {
     }
 
     fn save(&self, workflow: &Workflow) -> Result<Option<String>, String> {
-        self.note(format!("save {}", workflow.nodes[0].name));
+        let node = &workflow.nodes[0];
+        let by = match &node.worker {
+            Worker::Choice(choice) => format!(" {}", choice.agent.id()),
+            _ => String::new(),
+        };
+        self.note(format!("save {}{by}", node.name));
         Ok(None)
     }
 
@@ -220,7 +235,7 @@ fn a_task_goes_through_its_steps_and_a_broken_engine_ends_it_at_once() {
     let expected = [
         "reach",
         "find",
-        "save 조사",
+        "save 조사 claude",
         "start 맡겨",
         "look m1",
         "look m1",
@@ -270,4 +285,75 @@ fn a_task_follows_its_run_when_the_user_lets_it_go_on() {
     // The same run, without another plan or start.
     let asked = script.asked.lock().unwrap().clone();
     assert_eq!(asked, ["look m1", "reach", "look m1"]);
+}
+
+#[test]
+fn the_users_workflow_is_used_and_a_spent_model_is_left() {
+    let plans = Plans(Arc::new(Mutex::new([90.0, 10.0])));
+    let script = Script::default();
+    let ended = |succeeded| {
+        Ok(RunState::Ended(Ended {
+            succeeded,
+            workspace: None,
+            steps: vec![],
+        }))
+    };
+    *script.looks.lock().unwrap() = vec![ended(true), ended(true)];
+    let (home, desk) = desk("saved", &plans, &script);
+    let own = |id: &str, mode: &str| {
+        let folder = SpaceDirs::new(&home.0, Space::Personal).workflows;
+        fs::create_dir_all(&folder).unwrap();
+        let node = json!({ "id": "n", "name": "내 노드", "prompt": "일", "mode": mode, "after": [],
+            "worker": { "by": "level", "level": "med" }, "check": "", "x": 0.0, "y": 0.0 });
+        let flow = json!({ "id": id, "name": "내 것", "nodes": [node] });
+        fs::write(folder.join(format!("{id}.json")), flow.to_string()).unwrap();
+        let claude = json!({ "agent": "claude", "model": "opus", "effort": "" });
+        fs::write(
+            folder.join("levels.json"),
+            json!({ "high": null, "med": claude, "easy": null }).to_string(),
+        )
+        .unwrap();
+    };
+    let done = |count: usize| {
+        eventually("the end of a task", || {
+            let task = desk.chat().unwrap().tasks.into_iter().nth(count - 1)?;
+            assert_ne!(task.state, TaskState::Failed, "{:?}", task.error);
+            (task.state == TaskState::Done).then_some(task)
+        })
+    };
+
+    // Reading stays with Claude Code, because Codex may not do it.
+    own("own", "ask");
+    desk.say("r1", "맡겨").unwrap();
+    let task = done(1);
+    assert_eq!(
+        (task.why.as_str(), task.saved.as_deref()),
+        ("같은 일", Some("내 것"))
+    );
+    assert!(task.moved.is_empty());
+    assert!(script
+        .asked
+        .lock()
+        .unwrap()
+        .contains(&"save 내 노드".to_string()));
+
+    own("own", "change");
+    script.asked.lock().unwrap().clear();
+    let project = SpaceDirs::new(&home.0, Space::Personal).root.join("app");
+    let init = Command::new("git")
+        .arg("init")
+        .arg("-q")
+        .arg(&project)
+        .status();
+    assert!(init.unwrap().success());
+    desk.say("r2", &format!("맡겨 @{}", project.display()))
+        .unwrap();
+    let task = done(2);
+    assert!(task.moved[0].contains("Codex에게"), "{:?}", task.moved);
+    assert!(task.moved[0].contains("10%"), "{:?}", task.moved);
+    assert!(script
+        .asked
+        .lock()
+        .unwrap()
+        .contains(&"save 내 노드 codex".to_string()));
 }
