@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useEffect, useRef, useState } from "react";
 import type { AccountStatus } from "./accounts.ts";
 
 /** The numbers come from the services, which refuse apps that ask too often. */
@@ -15,6 +15,9 @@ export interface Accounts {
   /** Asks again. During a check, it asks once more after that one, which may have missed a change. */
   check(): Promise<void>;
 }
+
+/** The last answer, for panes that only show it. Asking stays in one place. */
+export const AccountContext = createContext<AccountStatus | undefined>(undefined);
 
 /** The accounts of this window's agents, kept up to date while the window is visible. */
 export function useAccounts(): Accounts {

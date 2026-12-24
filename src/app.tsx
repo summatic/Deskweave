@@ -23,7 +23,7 @@ import { startChat, useChat } from "./secretary/store.ts";
 import { Settings } from "./settings.tsx";
 import { StatusBar } from "./status-bar.tsx";
 import { useUnreadTerminals } from "./terminal-output.ts";
-import { useAccounts } from "./use-accounts.ts";
+import { AccountContext, useAccounts } from "./use-accounts.ts";
 import { failedRuns, isAbout, workItems } from "./work/items.ts";
 import { loadListing, useListing } from "./work/listing.ts";
 import { useWork } from "./work/use-work.ts";
@@ -152,7 +152,7 @@ export function App() {
   };
 
   return (
-    <>
+    <AccountContext value={accounts.status}>
       <header className="titlebar" data-tauri-drag-region>
         <Logo personal="var(--personal)" work="var(--work)" />
         <strong className="space">{space.title}</strong>
@@ -248,6 +248,6 @@ export function App() {
           }}
         />
       )}
-    </>
+    </AccountContext>
   );
 }

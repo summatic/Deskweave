@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type AccountStatus, agentsOf, whenText } from "../src/accounts.ts";
+import { type AccountStatus, agentsOf, readiness, whenText } from "../src/accounts.ts";
 
 const signedOut: AccountStatus = {
   claude: { installed: true, auth: { loggedIn: false }, usage: { rate_limits: null }, error: null },
@@ -48,6 +48,38 @@ test("shows both agents' accounts and limits in the same form", () => {
   assert.deepEqual(rows(codex), [["5시간", 12, true], ["주간", 40, true], ["1일 Spark", 3, false]]);
   assert.equal(claude.limits[0].resetsAt?.getTime(), codex.limits[0].resetsAt?.getTime());
   assert.equal(claude.problem ?? codex.problem, undefined);
+});
+
+test("tells what is left for a model, and why it cannot work", () => {
+  const using = (five: number, opus: number): AccountStatus => ({
+    ...signedOut,
+    claude: {
+      installed: true,
+      auth: { loggedIn: true },
+      usage: {
+        rate_limits: {
+          five_hour: { utilization: five },
+          seven_day: { utilization: 40.5 },
+          model_scoped: [{ display_name: "Opus", utilization: opus }],
+        },
+      },
+      error: null,
+    },
+  });
+  const claude = (status: AccountStatus, model: string) => readiness(status, "claude", model);
+  assert.deepEqual(claude(using(32, 91), "sonnet"), { text: "5시간 68% · 주간 59% 남음", warn: false });
+  assert.deepEqual(claude(using(32, 91), "claude-opus-5"), {
+    text: "5시간 68% · 주간 59% · 주간 Opus 9% 남음",
+    warn: true,
+  });
+  assert.deepEqual(claude(using(32, 100), "opus"), { text: "주간 Opus 사용량을 다 씀", warn: true });
+  assert.deepEqual(claude(using(100, 0), ""), { text: "5시간 사용량을 다 씀", warn: true });
+  const paid = using(100, 0);
+  paid.claude.usage!.rate_limits!.extra_usage = { is_enabled: true, utilization: 5 };
+  assert.equal(claude(paid, "").text, "5시간 사용량을 다 써서 추가 사용으로 진행");
+  assert.deepEqual(claude(signedOut, ""), { text: "로그인 안 됨", warn: true });
+  const none = { ...signedOut, codex: { ...signedOut.codex, installed: false } };
+  assert.deepEqual(readiness(none, "codex", ""), { text: "설치 안 됨", warn: true });
 });
 
 test("being signed out is not a problem, and an uninstalled agent is left out", () => {

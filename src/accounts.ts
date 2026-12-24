@@ -65,6 +65,8 @@ export interface Limit {
   resetsAt?: Date;
   /** Applies to all use and not to one model, so the bar has room for it. */
   main: boolean;
+  /** The model that the limit is for, in the agent's words. */
+  model?: string;
 }
 
 /** The names that the core knows the agents by. */
@@ -82,6 +84,8 @@ export interface Agent {
 }
 
 const HIGH_USE = 80;
+/** Use beyond the plan, which costs extra. */
+const EXTRA = "추가 사용";
 
 export const isHigh = (limit: Limit) => limit.used >= HIGH_USE;
 
@@ -92,6 +96,33 @@ export function agentsOf({ claude, codex }: AccountStatus): Agent[] {
   if (codex.installed) agents.push(codexAgent(codex));
   return agents;
 }
+
+/** What to know before giving work to a model: whether its agent is signed in and what is left of the plan. */
+export function readiness(
+  status: AccountStatus,
+  id: "claude" | "codex",
+  model: string,
+): { text: string; warn: boolean } {
+  const agent = agentsOf(status).find((agent) => agent.id === id);
+  if (!agent) return { text: "설치 안 됨", warn: true };
+  if (!agent.signedIn) return { text: agent.problem ? "계정 확인 못 함" : "로그인 안 됨", warn: true };
+  const limits = agent.limits.filter((limit) => limit.main || isFor(limit, model));
+  if (limits.length === 0) return { text: "남은 사용량 모름", warn: false };
+  const spent = limits.find((limit) => limit.used >= 100);
+  // Paid use goes on when the plan is spent.
+  const extra = agent.limits.find((limit) => limit.label === EXTRA && limit.used < 100);
+  if (spent && extra) return { text: `${spent.label} 사용량을 다 써서 추가 사용으로 진행`, warn: true };
+  if (spent) {
+    const reset = spent.resetsAt ? `, ${whenText(spent.resetsAt)}에 초기화` : "";
+    return { text: `${spent.label} 사용량을 다 씀${reset}`, warn: true };
+  }
+  const left = limits.map(({ label, used }) => `${label} ${Math.floor(100 - used)}%`);
+  return { text: `${left.join(" · ")} 남음`, warn: limits.some(isHigh) };
+}
+
+/** "Opus" is the limit of "opus" and of "claude-opus-5". The default model is not known here. */
+const isFor = ({ model: limited }: Limit, model: string) =>
+  Boolean(limited) && model.toLowerCase().includes(limited!.toLowerCase());
 
 function claudeAgent({ auth, usage, error }: AccountStatus["claude"]): Agent {
   const signedIn = auth?.loggedIn === true;
@@ -131,17 +162,17 @@ function problemOf(answered: boolean, signedIn: boolean, limits: Limit[], error:
 function claudeLimits(usage: ClaudeUsage | null): Limit[] {
   const limits = usage?.rate_limits;
   if (!limits) return [];
-  const rows: [string, ClaudeWindow | null | undefined, boolean][] = [
+  const rows: [string, ClaudeWindow | null | undefined, boolean, string?][] = [
     ["5시간", limits.five_hour, true],
     ["주간", limits.seven_day, true],
     ...(limits.model_scoped ?? []).map(
-      (window) => [`주간 ${window.display_name}`, window, false] as [string, ClaudeWindow, boolean],
+      (window) => [`주간 ${window.display_name}`, window, false, window.display_name] as [string, ClaudeWindow, boolean, string],
     ),
-    ["추가 사용", limits.extra_usage?.is_enabled ? limits.extra_usage : null, false],
+    [EXTRA, limits.extra_usage?.is_enabled ? limits.extra_usage : null, false],
   ];
-  return rows.flatMap(([label, window, main]) =>
+  return rows.flatMap(([label, window, main, model]) =>
     typeof window?.utilization === "number"
-      ? [{ label, used: window.utilization, resetsAt: dateOf(window.resets_at), main }]
+      ? [{ label, used: window.utilization, resetsAt: dateOf(window.resets_at), main, model }]
       : [],
   );
 }
@@ -163,6 +194,7 @@ function codexLimits(usage: CodexLimits | null): Limit[] {
           used: window.usedPercent,
           resetsAt: window.resetsAt ? new Date(window.resetsAt * 1000) : undefined,
           main: isMain,
+          model: isMain ? undefined : (bucket.limitName ?? undefined),
         },
       ];
     }),
