@@ -6,7 +6,7 @@ use serde_json::json;
 use super::api::{self, escape, granted, text, wrong_app, Api, CallError};
 
 /// Slack splits or shortens longer messages.
-pub const MOST_CHARS: usize = 4_000;
+pub use crate::core::talk::MOST_CHARS_IN_SLACK as MOST_CHARS;
 
 pub struct Sender {
     api: Api,

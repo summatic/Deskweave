@@ -19,6 +19,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
+pub use crate::core::talk::{Heard, Message, KAKAO as CHANNEL, MOST_CHARS_IN_KAKAO as MOST_CHARS};
 use crate::desk::Desks;
 use crate::device::Device;
 use crate::records::{Send, Step, Store};
@@ -27,18 +28,10 @@ use crate::space::{replace_file, Space, SpaceDirs};
 pub use phone::{Phone, VirtualPhone};
 pub use screen::{Element, Rect, Room};
 
-/// What messages to rooms have as their channel in the records. The room is the agent there.
-pub const CHANNEL: &str = "kakaotalk";
 pub const NAME: &str = "카카오톡";
-pub const MOST_CHARS: usize = 1_000;
 const LOOK_EVERY: Duration = Duration::from_secs(15);
 /// So many messages of a room are kept in mind until the app closes.
 const MOST_KEPT: usize = 30;
-
-/// How the secretary names a room.
-pub fn address(room: &str) -> String {
-    format!("{CHANNEL}/{room}")
-}
 
 /// Kept where agents cannot pick a room.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -79,20 +72,6 @@ impl Settings {
 
 fn settings_path(folder: &Path) -> PathBuf {
     folder.join("kakao.json")
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Message {
-    pub text: String,
-    /// As KakaoTalk writes it. Empty if it is not known.
-    pub time: String,
-}
-
-/// What a picked room said lately, the newest last.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Heard {
-    pub room: String,
-    pub messages: Vec<Message>,
 }
 
 #[derive(Clone, Default)]
