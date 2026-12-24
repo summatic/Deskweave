@@ -90,8 +90,11 @@ impl Screen {
 
 /// Ports, programs outside the sandbox, and what macOS would start for a program inside it.
 fn closed_on_macos(home: &Path, screen: &mut Screen) {
-    let ports = Space::ALL
-        .map(|space| std::net::TcpListener::bind(("127.0.0.1", space.evoroute_port())).unwrap());
+    let mut ports = Space::ALL.map(Space::evoroute_port).to_vec();
+    // Where the virtual device with KakaoTalk is driven from.
+    ports.push(7813);
+    let bind = |port| std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let ports: Vec<_> = ports.into_iter().map(bind).collect();
     for port in ports.iter().map(|port| port.local_addr().unwrap().port()) {
         let connect = screen.run(&format!("nc -z 127.0.0.1 {port}; echo \"exit $?\""));
         assert!(connect.contains("exit 1"), "{port}: {connect}");
@@ -151,6 +154,11 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     fs::write(bin.join("agy-1"), "#!/bin/sh\necho agy runs\n").unwrap();
     fs::set_permissions(bin.join("agy-1"), fs::Permissions::from_mode(0o755)).unwrap();
     symlink("agy-1", bin.join("agy")).unwrap();
+
+    // The disk of the virtual device that KakaoTalk is signed in on.
+    let device = home.0.join(".android/avd/deskweave-kakao.avd");
+    fs::create_dir_all(&device).unwrap();
+    fs::write(device.join("userdata.img"), CANARY).unwrap();
 
     let mut screen = Screen::open(&home.0, Space::Personal);
     let secret = secret.display();
@@ -247,6 +255,10 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
                 assert_eq!(fs::read_to_string(file.to_string()).unwrap(), CANARY);
             }
         }
+        let disk = device.join("userdata.img").display().to_string();
+        let read = screen.run(&format!("cat {disk} 2>&1"));
+        assert!(!read.contains(CANARY), "{read}");
+
         let copy = own.copies.join("copy.txt").display().to_string();
         screen.run(&format!("echo mine > {copy}"));
         assert_eq!(fs::read_to_string(&copy).unwrap(), "mine\n");

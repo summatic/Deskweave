@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { choices, describeKakao, type KakaoView } from "../src/kakao/model.ts";
+
+const room = (name: string, unread = "") => ({ name, unread, last: "", time: "" });
+const view = (change: Partial<KakaoView>): KakaoView => ({ enabled: true, rooms: [], problem: null, seen: [], heard: [], ...change });
+
+test("only picked rooms count as unread", () => {
+  const seen = [room("가족", "2"), room("비밀", "5")];
+  assert.equal(describeKakao(view({ rooms: ["가족"], seen })), "안 읽은 방 1개");
+  assert.equal(describeKakao(view({ seen })), "방 0개");
+  assert.equal(describeKakao(view({ problem: "꺼짐", seen })), "읽지 못함");
+  assert.equal(describeKakao(null), "꺼짐");
+});
+
+test("a picked room out of view can be taken off, and a name that two rooms share is marked", () => {
+  const shown = choices(view({ rooms: ["예전 방"], seen: [room("가족"), room("모임"), room("모임")] }));
+  assert.deepEqual(shown, [
+    { name: "예전 방", picked: true, twice: false },
+    { name: "가족", picked: false, twice: false },
+    { name: "모임", picked: false, twice: true },
+  ]);
+});

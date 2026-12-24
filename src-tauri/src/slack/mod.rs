@@ -25,8 +25,9 @@ use crate::records::{Send, Store};
 use crate::secrets;
 use crate::space::{replace_file, Space, SpaceDirs};
 pub use client::{Client, Message, Page, Poster};
+pub(crate) use post::{approve, record_end, OPEN};
 pub use post::{Decision, Post};
-pub use sender::{Sender, MOST_CHARS};
+pub use sender::{Failed, Sender, MOST_CHARS};
 pub use watch::{Connection, Status, Watch};
 
 const TOKEN: &str = "slack-token";
