@@ -59,7 +59,7 @@ function DevicePane({ space, visible, notify }: PaneProps) {
   );
   switch (view.state) {
     case "missing":
-      return note("deskweave-kakao라는 이름의 Android 가상 기기가 없습니다. 만드는 방법은 README의 카카오톡 연결에 있습니다.");
+      return note("deskweave-kakao라는 이름의 Android 가상 기기가 없습니다. 만드는 방법은 docs/guide.md의 카카오톡 연결에 있습니다.");
     case "off":
       return note("가상 기기가 꺼져 있습니다. 켜면 메모리를 4~5GB 씁니다.", <button onClick={() => run("device_start")}>켜기</button>);
     case "starting":
