@@ -182,87 +182,67 @@ main {
   background: var(--raised);
 }
 
-/* The conversation, with the drawer under it. The side panel stays in full view beside what it is about. */
+/* The conversation, with the work zone under it. The side zone stays in full view beside what it is about. */
 .stage {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: grid;
-  grid: "chat side" minmax(0, 1fr) "drawer side" auto / minmax(0, 1fr) auto;
+  grid: "chat side" minmax(0, 1fr) "work side" auto / minmax(0, 1fr) auto;
 }
 
-.stage.large {
-  grid: "drawer side" minmax(0, 1fr) "chat side" auto / minmax(0, 1fr) auto;
+.stage[data-large="work"] {
+  grid: "work side" minmax(0, 1fr) "chat side" auto / minmax(0, 1fr) auto;
 }
 
-.stage.large > .chat > :not(.composer) {
+.stage[data-large="work"] > .chat > :not(.composer) {
   display: none;
 }
 
-.drawer {
-  grid-area: drawer;
+.zone {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-height: 70vh;
-  border-top: 1px solid var(--line);
-}
-
-.stage.large > .drawer {
-  height: auto !important;
   min-height: 0;
-  max-height: none;
 }
 
-.zone-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  width: 100%;
-  height: 28px;
-  box-sizing: border-box;
-  padding: 0 8px 0 12px;
-  border: 0;
-  border-radius: 0;
-  background: var(--chrome);
-  color: var(--muted);
-  font-size: 12px;
-  text-align: left;
-}
-
-.zone-bar strong {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.zone-bar > button {
-  padding: 4px;
-  border: 0;
-  background: none;
-}
-
-.zone-bar > button:hover {
-  background: var(--raised);
-}
-
-.zone-bar .state {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.zone-bar[aria-expanded="false"] > .icon:last-child {
-  transform: rotate(180deg);
-}
-
-.terminal-panel {
-  flex: none;
+.zone.work {
+  grid-area: work;
+  height: min(var(--size), 70vh);
   border-top: 1px solid var(--line);
 }
 
-.terminal-fold[data-open="false"] {
+.zone.side {
+  grid-area: side;
+  width: min(var(--size), 50vw);
+  border-left: 1px solid var(--line);
+}
+
+.zone.work[data-large="true"] {
+  height: auto;
+}
+
+/* Over the others and not in their place, so that terminals under it are not squeezed. */
+.zone.side[data-large="true"] {
+  position: absolute;
+  inset: 0;
+  /* Above the lines between groups of tabs. */
+  z-index: 200;
+  grid-area: 1 / 1 / -1 / -1;
+  width: auto;
+}
+
+/* Its terminals keep their size, so nothing in them is redrawn. */
+.zone.work[data-open="false"] {
   height: 0;
+  border: 0;
   overflow: hidden;
+}
+
+.zone.work[data-open="false"] > .workbench {
+  flex: none;
+  height: min(var(--size), 70vh);
 }
 
 /* Lies over the border, so that it takes no room. */
@@ -340,12 +320,6 @@ main {
   min-height: 0;
 }
 
-.workbench > .empty {
-  position: absolute;
-  z-index: 1;
-  margin: 0;
-}
-
 .workbench .dockview-theme-dark {
   color-scheme: inherit;
   --dv-background-color: var(--bg);
@@ -383,6 +357,37 @@ main {
   background-position: bottom;
   background-repeat: no-repeat;
   background-size: 100% 2px;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.tab > :is(.count, .unread, .state-mark) {
+  flex: none;
+  margin: 0 5px 0 4px;
+}
+
+.unread {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Out of the tab strip, which cuts off what is outside it. */
+.group-actions .menu {
+  position: fixed;
+  right: auto;
+}
+
+/* There it would reach over the edge of the window. */
+.zone.side[data-large="false"] .group-actions .menu {
+  right: 8px;
 }
 
 .group-actions {

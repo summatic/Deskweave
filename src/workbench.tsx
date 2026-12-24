@@ -10,16 +10,25 @@ import {
   themeDark,
 } from "dockview-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { PlusIcon, SplitBelowIcon, SplitRightIcon } from "./icons.tsx";
+import { useWaiting } from "./feedback/use-waiting.ts";
+import { CloseIcon, ExpandIcon, PlusIcon, ShrinkIcon, SplitBelowIcon, SplitRightIcon } from "./icons.tsx";
 import { newId } from "./ids.ts";
-import type { PaneState, Zone } from "./layout.ts";
+import { type PaneState, SIDE_KINDS, type Zone, type ZoneName, zoneOf } from "./layout.ts";
 import type { CloseQuestion, SpaceInfo } from "./pane.ts";
+import { Popover } from "./popover.tsx";
 import { PANES } from "./registry.ts";
+import { StateMark } from "./state.tsx";
+import { useUnreadTerminals } from "./terminal-output.ts";
 
 interface Services {
+  name: ZoneName;
   space: SpaceInfo;
-  /** False while the zone is folded. Its panes stay, so that terminals can tell that they have new output. */
+  /** False while the zone is hidden. Its panes stay, so that terminals can tell that they have new output. */
   shown: boolean;
+  /** Whether the zone takes the place of the conversation. */
+  large: boolean;
+  onLarge(large: boolean): void;
+  onHide(): void;
   notify(message: string): void;
   open(kind: string, params?: object): void;
   /** Resolves to whether the pane may be closed. */
@@ -28,8 +37,6 @@ interface Services {
 
 interface WorkbenchProps extends Services {
   zone: Pick<Zone, "panes" | "queue">;
-  /** Whether new terminals can be opened next to the others. */
-  splits: boolean;
   onChange(panes: SerializedDockview | null): void;
   onOpened(panes: PaneState[]): void;
   /** The user closed the last pane. */
@@ -61,9 +68,9 @@ function fits(pane: PaneState, { kind, params }: PaneState): boolean {
   return (pane.params as Record<string, unknown>)[key!] === wanted;
 }
 
-function openPane(api: DockviewApi, wanted: PaneState) {
+function openPane(api: DockviewApi, wanted: PaneState, group?: DockviewGroupPanel) {
   const panel = api.panels.find((panel) => fits(stateOf(panel), wanted));
-  if (!panel) return addPane(api, wanted);
+  if (!panel) return addPane(api, wanted, group);
   panel.api.updateParameters({ params: { ...stateOf(panel).params, ...wanted.params } });
   panel.api.setActive();
 }
@@ -120,35 +127,111 @@ function Tab(props: IDockviewPanelHeaderProps<PaneState>) {
       notify(String(error));
     }
   };
-  return <DockviewDefaultTab {...props} closeActionOverride={close} />;
+  return (
+    <div className="tab">
+      <TabMark {...latest(props.containerApi, props.api.id)} />
+      <DockviewDefaultTab {...props} closeActionOverride={close} />
+    </div>
+  );
 }
 
-function TerminalActions({ containerApi, group }: IDockviewHeaderActionsProps) {
+/** What the user should know about a tab that is not in front. */
+function TabMark({ kind, params }: PaneState) {
+  const { questions, count } = useWaiting();
+  const unread = useUnreadTerminals();
+  if (kind === "feedback") return count > 0 && <span className="count">{count}</span>;
+  if (kind !== "terminal") return null;
+  const { terminal } = params as { terminal?: string };
+  if (questions.some(({ open }) => open.kind === "terminal" && open.params.terminal === terminal)) {
+    return <StateMark state="feedback" />;
+  }
+  return terminal !== undefined && unread.has(terminal) && <span className="unread" role="img" aria-label="새 출력" title="새 출력" />;
+}
+
+/** Comes after the last tab, and opens another one there. */
+function AddTab({ containerApi, group }: IDockviewHeaderActionsProps) {
+  const { name } = useContext(Services)!;
+  const kinds =
+    name === "side"
+      ? SIDE_KINDS
+      : [...PANES].filter(([kind, pane]) => pane.listed !== false && zoneOf(kind) === "work").map(([kind]) => kind);
+  return (
+    <div className="group-actions">
+      <Popover label={<PlusIcon />} title="탭 추가">
+        {(close) =>
+          kinds.map((kind) => (
+            <button
+              key={kind}
+              onClick={() => {
+                close();
+                openPane(containerApi, { kind, params: {} }, group);
+              }}
+            >
+              {kind === "terminal" ? "새 터미널" : PANES.get(kind)?.title}
+            </button>
+          ))
+        }
+      </Popover>
+    </div>
+  );
+}
+
+function GroupActions({ containerApi, group, activePanel }: IDockviewHeaderActionsProps) {
+  const { name, large, onLarge, onHide } = useContext(Services)!;
+  const corner = useIsCorner(containerApi, group);
   const terminal = { kind: "terminal", params: {} };
   const split = (direction: "right" | "below") =>
     addPane(containerApi, terminal, containerApi.addGroup({ referenceGroup: group, direction }) as DockviewGroupPanel);
+  const [largeTitle, hideTitle] = [large ? "원래 크기로" : "크게 보기", name === "work" ? "작업면 숨기기" : "오른쪽 패널 숨기기"];
   return (
     <div className="group-actions">
-      <button title="새 터미널 탭" onClick={() => addPane(containerApi, terminal, group)}>
-        <PlusIcon />
-      </button>
-      <button title="오른쪽에 새 터미널" onClick={() => split("right")}>
-        <SplitRightIcon />
-      </button>
-      <button title="아래에 새 터미널" onClick={() => split("below")}>
-        <SplitBelowIcon />
-      </button>
+      {activePanel && stateOf(activePanel).kind === "terminal" && (
+        <>
+          <button title="오른쪽에 새 터미널" onClick={() => split("right")}>
+            <SplitRightIcon />
+          </button>
+          <button title="아래에 새 터미널" onClick={() => split("below")}>
+            <SplitBelowIcon />
+          </button>
+        </>
+      )}
+      {corner && (
+        <>
+          <button title={largeTitle} aria-label={largeTitle} onClick={() => onLarge(!large)}>
+            {large ? <ShrinkIcon /> : <ExpandIcon />}
+          </button>
+          <button title={hideTitle} aria-label={hideTitle} onClick={onHide}>
+            <CloseIcon />
+          </button>
+        </>
+      )}
     </div>
   );
+}
+
+/** Whether the group is the one at the upper right, which carries the buttons of the whole zone. */
+function useIsCorner(api: DockviewApi, group: DockviewGroupPanel): boolean {
+  const [corner, setCorner] = useState(false);
+  useEffect(() => {
+    const update = () => {
+      const place = (other: { element: HTMLElement }) => other.element.getBoundingClientRect();
+      const own = place(group);
+      setCorner(api.groups.every((other) => place(other).top > own.top || (place(other).top === own.top && place(other).left <= own.left)));
+    };
+    update();
+    const listener = api.onDidLayoutChange(update);
+    return () => listener.dispose();
+  }, [api, group]);
+  return corner;
 }
 
 const components = { pane: PaneHost };
 const Empty = () => null;
 
 /** The panes of one zone of the window. */
-export function WorkbenchView({ zone, splits, onChange, onOpened, onEmpty, ...services }: WorkbenchProps) {
+export function WorkbenchView({ zone, onChange, onOpened, onEmpty, ...services }: WorkbenchProps) {
   const [api, setApi] = useState<DockviewApi>();
-  const { space, shown, notify, open, ask } = services;
+  const { name, space, shown, large, onLarge, onHide, notify, open, ask } = services;
 
   // An effect and not dockview's onReady, so that listeners are gone before dockview is taken down.
   useEffect(() => {
@@ -174,7 +257,10 @@ export function WorkbenchView({ zone, splits, onChange, onOpened, onEmpty, ...se
     onOpened(zone.queue);
   }, [api, zone.queue]);
 
-  const provided = useMemo(() => ({ space, shown, notify, open, ask }), [space, shown, notify, open, ask]);
+  const provided = useMemo(
+    () => ({ name, space, shown, large, onLarge, onHide, notify, open, ask }),
+    [name, space, shown, large, onLarge, onHide, notify, open, ask],
+  );
   return (
     <Services value={provided}>
       <DockviewReact
@@ -182,7 +268,8 @@ export function WorkbenchView({ zone, splits, onChange, onOpened, onEmpty, ...se
         components={components}
         defaultTabComponent={Tab}
         watermarkComponent={Empty}
-        rightHeaderActionsComponent={splits ? TerminalActions : undefined}
+        leftHeaderActionsComponent={AddTab}
+        rightHeaderActionsComponent={GroupActions}
         // WebKit's native drag and drop would also accept files and text from other apps.
         dndStrategy="pointer"
         disableFloatingGroups
