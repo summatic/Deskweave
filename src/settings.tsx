@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AccountSettings } from "./account-settings.tsx";
 import { Logo } from "./icons.tsx";
 import { inputSettings } from "./input-settings.ts";
@@ -12,13 +13,14 @@ import "./settings.css";
 interface SettingsProps {
   space: SpaceInfo;
   accounts: Accounts;
+  onRename(title: string): void;
   tracing: boolean;
   onTrace(on: boolean): void;
   onClose(): void;
 }
 
 /** Stays open while the user signs in with the browser, so only its own controls close it. */
-export function Settings({ space, accounts, tracing, onTrace, onClose }: SettingsProps) {
+export function Settings({ space, accounts, onRename, tracing, onTrace, onClose }: SettingsProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [hangulFix, setHangulFix] = useState(inputSettings.hangulFix);
   useEffect(() => dialog.current!.showModal(), []);
@@ -33,6 +35,7 @@ export function Settings({ space, accounts, tracing, onTrace, onClose }: Setting
       </header>
       <AccountSettings space={space} accounts={accounts} />
       <AssistantSettings space={space.id} />
+      <WindowName title={space.title} onRename={onRename} />
       <section>
         <h3>테마 · 두 창에 함께 적용됩니다</h3>
         <ThemePicker />
@@ -56,6 +59,39 @@ export function Settings({ space, accounts, tracing, onTrace, onClose }: Setting
         </label>
       </section>
     </dialog>
+  );
+}
+
+/** Only changes what is shown. The folders keep their names. */
+function WindowName({ title, onRename }: { title: string; onRename(title: string): void }) {
+  const [name, setName] = useState(title);
+  const [status, setStatus] = useState("");
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    try {
+      const saved = await invoke<string>("rename_space", { name });
+      setName(saved);
+      onRename(saved);
+      setStatus("저장했습니다.");
+    } catch (error) {
+      setStatus(String(error));
+    }
+  };
+  return (
+    <section>
+      <h3>창 이름 · 이 창에만 적용됩니다</h3>
+      <form className="window-name" onSubmit={save}>
+        <input
+          aria-label="창 이름"
+          placeholder="비우면 처음 이름으로 돌아갑니다"
+          maxLength={20}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button>저장</button>
+      </form>
+      {status && <p role="status">{status}</p>}
+    </section>
   );
 }
 

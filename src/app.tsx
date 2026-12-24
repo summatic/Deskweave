@@ -229,6 +229,7 @@ export function App() {
         <Settings
           space={space}
           accounts={accounts}
+          onRename={(title) => setSpace({ ...space, title })}
           tracing={tracing}
           onTrace={(on) => {
             inputSettings.trace.clear();

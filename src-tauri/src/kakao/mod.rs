@@ -333,7 +333,7 @@ impl Kakao {
 
     fn of(&self, window: &WebviewWindow) -> Result<&Service, String> {
         if Space::from_label(window.label()) != Some(Space::Personal) {
-            return Err("카카오톡은 개인 창에서만 쓸 수 있습니다.".into());
+            return Err("카카오톡은 이 창에서 쓸 수 없습니다. 다른 창에서 쓰세요.".into());
         }
         self.0.as_deref().map_err(Clone::clone)
     }

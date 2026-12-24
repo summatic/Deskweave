@@ -328,7 +328,7 @@ pub fn logout(home: &Path, space: Space, agent: Agent) -> Result<(), String> {
 
 fn allowed(home: &Path, space: Space, agent: Agent) -> Result<SpaceDirs, String> {
     if agent == Agent::Antigravity && space == Space::Work {
-        return Err("Antigravity는 회사 창에서 쓸 수 없습니다.".to_string());
+        return Err("Antigravity는 이 창에서 쓸 수 없습니다.".to_string());
     }
     Ok(SpaceDirs::new(home, space))
 }

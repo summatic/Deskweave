@@ -73,7 +73,7 @@ unset DESKWEAVE_USER_ZDOTDIR
 
 function agy {
   if [[ $DESKWEAVE_SPACE == work ]]; then
-    print -u2 "Antigravity는 이 Mac에서 로그인을 하나만 저장해 회사 창에서도 개인 계정을 씁니다. 그래서 막아 두었습니다."
+    print -u2 "Antigravity는 이 Mac에서 로그인을 하나만 저장해 이 창에서도 다른 창의 계정을 씁니다. 그래서 막아 두었습니다."
     return 1
   elif [[ $# -eq 0 || $1 == -* ]]; then
     command agy --settings '{"agentMode":"","enableTerminalSandbox":false}' "$@"
@@ -82,6 +82,18 @@ function agy {
   fi
 }
 "#;
+
+const NAME_FILE: &str = "name.txt";
+/// The name has to fit in the status bar and in a notification.
+const NAME_LENGTH: usize = 20;
+
+/// One short line. `None` if nothing is left of it.
+fn tidy_name(name: &str) -> Option<String> {
+    let line = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = line.chars().take(NAME_LENGTH).collect();
+    let short = short.trim();
+    (!short.is_empty()).then(|| short.to_string())
+}
 
 /// Every folder of one space. `home` is the user's home, a parameter so tests can use a temp folder.
 #[derive(Clone, Debug)]
@@ -138,6 +150,21 @@ impl SpaceDirs {
             engine,
             root,
         }
+    }
+
+    /// What the user calls this window. Only shown: folders and rules go by the space.
+    pub fn name(&self) -> String {
+        fs::read_to_string(self.settings.join(NAME_FILE))
+            .ok()
+            .and_then(|name| tidy_name(&name))
+            .unwrap_or_else(|| self.space.title().to_string())
+    }
+
+    /// An empty name brings back the one that the app came with.
+    pub fn rename(&self, name: &str) -> io::Result<()> {
+        fs::create_dir_all(&self.settings)?;
+        let name = tidy_name(name).unwrap_or_default();
+        replace_file(&self.settings.join(NAME_FILE), name.as_bytes())
     }
 
     /// Creates the folders and the per-agent settings. Existing user settings are kept.
@@ -337,6 +364,20 @@ fn restrict_to_owner(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_keeps_the_name_that_the_user_gave_it() {
+        let home = std::env::temp_dir().join(format!("dw-name-{}", std::process::id()));
+        let [personal, work] = [Space::Personal, Space::Work].map(|it| SpaceDirs::new(&home, it));
+        assert_eq!(work.name(), "회사");
+        work.rename("  부업\n프로젝트 ").unwrap();
+        assert_eq!([personal.name(), work.name()], ["개인", "부업 프로젝트"]);
+        work.rename(&"가".repeat(50)).unwrap();
+        assert_eq!(work.name().chars().count(), NAME_LENGTH);
+        work.rename(" ").unwrap();
+        assert_eq!(work.name(), "회사");
+        fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn a_space_can_be_prepared_several_times_at_once() {

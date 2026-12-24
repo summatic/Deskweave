@@ -124,6 +124,16 @@
   color: var(--error);
 }
 
+.window-name {
+  display: flex;
+  gap: 8px;
+}
+
+.window-name input {
+  flex: 1;
+  min-width: 0;
+}
+
 .themes {
   display: grid;
   grid-template-columns: 1fr 1fr;
