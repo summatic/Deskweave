@@ -1,0 +1,138 @@
+# deskweave: {"id":"flow","name":"흐름","nodes":[{"id":"a","name":"노드 a","prompt":"일 {{x}}","mode":"ask","worker":{"by":"choice","agent":"claude","model":"a-model","effort":"high"},"after":[],"check":"cargo test","review":false,"x":1.0,"y":2.5},{"id":"b","name":"노드 b","prompt":"일 {{x}}","mode":"change","worker":{"by":"choice","agent":"codex","model":"a-model","effort":"high"},"after":["a"],"check":"cargo test","tidy":true,"review":false,"x":1.0,"y":2.5},{"id":"c","name":"노드 c","prompt":"일 {{x}}","mode":"ask","worker":{"by":"choice","agent":"claude","model":"a-model","effort":"high"},"after":["a","b"],"check":"cargo test","review":true,"bot":{"id":"checker","name":"검토자","description":"고친 것을 검토할 때","instructions":"꼼꼼히 봅니다. {{x}}","choice":{"agent":"claude","model":"a-model","effort":"high"},"mode":"ask","review":true,"limits":{"commands":["git push"],"files":["secret/**"],"no_web":true,"rules":["Bash(rm *)"],"max_turns":9},"hooks":[{"on":"before_tool","tools":"Bash","run":"true"}],"max_minutes":5,"ignored":[]},"x":1.0,"y":2.5}]}
+{
+  "defaults": {
+    "timeout_minutes": 60
+  },
+  "description": "흐름",
+  "id": "dw-flow",
+  "inputs": {
+    "folder": {
+      "required": true,
+      "type": "path"
+    },
+    "prompt": {
+      "default": "따로 없음",
+      "type": "string"
+    },
+    "role_c": {
+      "default": "당신은 ‘검토자’입니다.\n꼼꼼히 봅니다. {{x}}",
+      "type": "string"
+    },
+    "text_a": {
+      "default": "일 {{x}}",
+      "type": "string"
+    },
+    "text_b": {
+      "default": "일 {{x}}",
+      "type": "string"
+    },
+    "text_c": {
+      "default": "일 {{x}}",
+      "type": "string"
+    }
+  },
+  "limits": {
+    "max_attempts_total": 29,
+    "max_wall_minutes": 1440
+  },
+  "steps": [
+    {
+      "depends_on": [],
+      "id": "a",
+      "kind": "research",
+      "permission_profile": "read-only",
+      "prompt": "{{inputs.text_a}}\n\n# 전체 요청\n{{inputs.prompt}}\n\n# 사용자에게 물어야 할 때\n사용자만 정할 수 있는 것이 있어 일을 이어 갈 수 없으면 추측하지 말고 물어보세요. 물을 때는 다른 글이나 코드 블록 없이 아래 형식의 JSON 하나만 최종 답으로 냅니다. 답을 받으면 이 일을 처음부터 다시 맡게 되고, 그때 질문과 답이 함께 전달됩니다. 선택지는 직접 답하기를 포함해 5개까지입니다.\n{\"request_input\": {\"title\": \"짧은 제목\", \"text\": \"질문과 고르는 데 필요한 배경\", \"options\": [{\"id\": \"a\", \"label\": \"고를 수 있는 답\"}, {\"id\": \"own\", \"label\": \"직접 답하기\", \"modal\": {\"title\": \"직접 답하기\", \"inputLabel\": \"답\"} }]} }",
+      "retry": {
+        "max_attempts": 1,
+        "max_transient_reroutes": 0,
+        "same_agent_retries": 0
+      },
+      "route": {
+        "agent": "claude",
+        "effort": "high",
+        "model": "a-model"
+      },
+      "verify": [
+        {
+          "type": "output_nonempty"
+        }
+      ],
+      "workspace": "shared_readonly"
+    },
+    {
+      "depends_on": [
+        "a"
+      ],
+      "id": "b",
+      "kind": "change",
+      "permission_profile": "workspace-write",
+      "prompt": "{{inputs.text_b}}\n\n# 전체 요청\n{{inputs.prompt}}\n\n# 앞 노드 ‘노드 a’의 결과\n{{steps.a.output}}\n\n# 사용자에게 물어야 할 때\n사용자만 정할 수 있는 것이 있어 일을 이어 갈 수 없으면 추측하지 말고 물어보세요. 물을 때는 다른 글이나 코드 블록 없이 아래 형식의 JSON 하나만 최종 답으로 냅니다. 답을 받으면 이 일을 처음부터 다시 맡게 되고, 그때 질문과 답이 함께 전달됩니다. 선택지는 직접 답하기를 포함해 5개까지입니다.\n{\"request_input\": {\"title\": \"짧은 제목\", \"text\": \"질문과 고르는 데 필요한 배경\", \"options\": [{\"id\": \"a\", \"label\": \"고를 수 있는 답\"}, {\"id\": \"own\", \"label\": \"직접 답하기\", \"modal\": {\"title\": \"직접 답하기\", \"inputLabel\": \"답\"} }]} }",
+      "retry": {
+        "max_attempts": 3,
+        "max_transient_reroutes": 0,
+        "same_agent_retries": 2
+      },
+      "route": {
+        "agent": "codex",
+        "effort": "high",
+        "model": "a-model"
+      },
+      "verify": [
+        {
+          "type": "output_nonempty"
+        },
+        {
+          "run": "index=$(mktemp) && cp \"$(git rev-parse --git-path index)\" \"$index\" && GIT_INDEX_FILE=$index git add -A || exit 1\n(\ncargo test\n)\nstatus=$?\nGIT_INDEX_FILE=$index git clean -fdq\nrm -f \"$index\"\nexit $status",
+          "type": "command"
+        }
+      ],
+      "workspace": "clone"
+    },
+    {
+      "depends_on": [
+        "a",
+        "b"
+      ],
+      "guard": {
+        "deny_tools": [
+          "Bash(git push*)",
+          "Read(secret/**)",
+          "Edit(secret/**)",
+          "WebSearch",
+          "WebFetch",
+          "Bash(rm *)"
+        ],
+        "hooks": [
+          {
+            "on": "before_tool",
+            "run": "true",
+            "tools": "Bash"
+          }
+        ],
+        "max_turns": 9
+      },
+      "id": "c",
+      "kind": "research",
+      "permission_profile": "read-only",
+      "prompt": "{{inputs.text_c}}\n\n# 전체 요청\n{{inputs.prompt}}\n\n# 맡은 역할\n{{inputs.role_c}}\n\n# 앞 노드 ‘노드 a’의 결과\n{{steps.a.output}}\n\n# 앞 노드 ‘노드 b’의 결과\n{{steps.b.output}}\n\n# 사용자에게 물어야 할 때\n사용자만 정할 수 있는 것이 있어 일을 이어 갈 수 없으면 추측하지 말고 물어보세요. 물을 때는 다른 글이나 코드 블록 없이 아래 형식의 JSON 하나만 최종 답으로 냅니다. 답을 받으면 이 일을 처음부터 다시 맡게 되고, 그때 질문과 답이 함께 전달됩니다. 선택지는 직접 답하기를 포함해 5개까지입니다.\n{\"request_input\": {\"title\": \"짧은 제목\", \"text\": \"질문과 고르는 데 필요한 배경\", \"options\": [{\"id\": \"a\", \"label\": \"고를 수 있는 답\"}, {\"id\": \"own\", \"label\": \"직접 답하기\", \"modal\": {\"title\": \"직접 답하기\", \"inputLabel\": \"답\"} }]} }",
+      "retry": {
+        "max_attempts": 1,
+        "max_transient_reroutes": 0,
+        "same_agent_retries": 0
+      },
+      "route": {
+        "agent": "claude",
+        "effort": "high",
+        "model": "a-model"
+      },
+      "timeout_minutes": 5,
+      "verify": [
+        {
+          "type": "output_nonempty"
+        }
+      ],
+      "workspace": "clone"
+    }
+  ],
+  "version": 3
+}
