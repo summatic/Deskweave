@@ -11,7 +11,8 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::call::{shortened, Caller, Request};
+use crate::agents::{Caller, Request};
+use crate::core::talk::shortened;
 pub use crate::core::talk::{Closed, Digest, Kind, Note, Side, Topic};
 use crate::desk::{From, Turn, TurnState};
 use crate::workflows::Choice;

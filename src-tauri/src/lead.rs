@@ -9,8 +9,9 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::agents::{Caller, Request};
 use crate::bots::Bot;
-use crate::call::{shortened, Caller, Request};
+use crate::core::talk::shortened;
 pub use crate::core::task::{
     Addressed, Comment, Draft, Feedback, FeedbackOption, Order, Plan, PlannedNode, Report, Round,
     Status, Verification,
