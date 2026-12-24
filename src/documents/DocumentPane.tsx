@@ -26,6 +26,8 @@ interface Props extends PaneProps<DocumentParams> {
   empty: string;
   /** Which files to list. The others can still be shown. */
   only?: (entries: Entry[]) => Entry[];
+  /** What to call a file instead of its name. */
+  titleOf?: (path: string) => string | undefined;
   /** Shown beside the name of the open file. */
   actions?: (path: string) => ReactNode;
   /** Shown under the list. */
@@ -70,12 +72,14 @@ function useListing(source: Source, visible: boolean) {
 }
 
 /** Lists one folder of the window's space and shows the chosen file, rendered or as written. */
-export function DocumentPane({ source, order, empty, only, actions, footer, visible, params, setParams, notify }: Props) {
+export function DocumentPane({ source, order, empty, only, titleOf, actions, footer, visible, params, setParams, notify }: Props) {
   const { listing, error } = useListing(source, visible);
   const [filter, setFilter] = useState("");
   const entries = useMemo(() => [...(listing?.entries ?? [])].sort(order), [listing, order]);
   const wanted = filter.normalize("NFC").toLowerCase();
-  const shown = (only?.(entries) ?? entries).filter(({ path }) => path.normalize("NFC").toLowerCase().includes(wanted));
+  const shown = (only?.(entries) ?? entries).filter(({ path }) =>
+    `${path} ${titleOf?.(path) ?? ""}`.normalize("NFC").toLowerCase().includes(wanted),
+  );
   const current = entries.find(({ path }) => path === params.path);
 
   const openLink = (event: MouseEvent) => {
@@ -115,7 +119,7 @@ export function DocumentPane({ source, order, empty, only, actions, footer, visi
                   title={`${entry.path}\n${time.format(entry.modified_ms)}`}
                   onClick={() => setParams({ path: entry.path })}
                 >
-                  <Name path={entry.path} />
+                  <Name path={entry.path} title={titleOf?.(entry.path)} />
                 </button>
               </li>
             ))}
@@ -126,7 +130,7 @@ export function DocumentPane({ source, order, empty, only, actions, footer, visi
           {current ? (
             <>
               <header>
-                <Name path={current.path} />
+                <Name path={current.path} title={titleOf?.(current.path)} />
                 {actions?.(current.path)}
                 <button aria-pressed={!params.raw} onClick={() => setParams({ raw: false })}>
                   보기
@@ -150,7 +154,8 @@ export function DocumentPane({ source, order, empty, only, actions, footer, visi
   );
 }
 
-function Name({ path }: { path: string }) {
+function Name({ path, title }: { path: string; title?: string }) {
+  if (title) return <span className="documents-name">{title}</span>;
   const parts = path.normalize("NFC").split("/");
   const name = parts.pop();
   return (

@@ -1,4 +1,9 @@
 .feedback {
+  height: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  overflow-y: auto;
+  background: var(--chrome);
   user-select: text;
 }
 

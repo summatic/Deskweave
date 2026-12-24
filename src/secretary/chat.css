@@ -72,7 +72,7 @@
 
 .chat-turns {
   flex: 1;
-  /* Reversed, so that the newest words stay in view when the drawer or a task's card grows. */
+  /* Reversed, so that the newest words stay in view when the work zone or a task's card grows. */
   display: flex;
   flex-direction: column-reverse;
   min-height: 0;

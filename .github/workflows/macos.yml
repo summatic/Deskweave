@@ -53,7 +53,7 @@ jobs:
           app=src-tauri/target/release/bundle/macos/Deskweave.app
           # macOS refuses notifications of an app whose signature does not cover the whole bundle.
           codesign --verify --strict --verbose=2 "$app"
-          # The window opens no terminal by itself. A layout from before version 2 brings one along,
+          # The window opens no terminal by itself. A layout from before version 3 brings one along,
           # which also shows that its terminals are taken over.
           for space in personal work; do
             mkdir -p ~/Deskweave/$space
@@ -66,7 +66,7 @@ jobs:
           scripts/measure-memory.py "GitHub runner, app only"
           herdr --session deskweave-personal pane list
           herdr --session deskweave-work pane list
-          grep '"version": 2' ~/Deskweave/personal/layout.json ~/Deskweave/work/layout.json
+          grep '"version": 3' ~/Deskweave/personal/layout.json ~/Deskweave/work/layout.json
           screencapture -x screen.png || true
       - uses: actions/upload-artifact@v4
         if: always()
