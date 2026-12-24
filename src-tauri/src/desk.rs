@@ -22,8 +22,9 @@ use crate::call::{readable, Caller};
 use crate::changes::{Changed, Patch, Projects};
 use crate::evoroute::{Evoroute, Status as EngineStatus};
 use crate::lead::{self, Lead, Order, Outcome, Plan, Report, Round, Status};
+use crate::memory::{self, Context, Digest, Side, Topic};
 use crate::records::{Send, SendState, Store};
-use crate::secretary::{self, Said, Underway};
+use crate::secretary::{self, Asked, Said, Talk, Underway};
 use crate::slack::{Links, Settings};
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::{Assistants, Choice, Workflows};
@@ -38,6 +39,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(60);
 /// Evoroute takes requests up to 64 KB.
 const MOST_REQUEST_BYTES: usize = 40_000;
 const CLOSED: &str = "앱이 꺼져 멈췄습니다. 다시 시도해 주세요.";
+/// Of a side chat, which is named after its first words.
+const MOST_TITLE: usize = 40;
 const STOPPED: &str = "중단했습니다.";
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -68,6 +71,10 @@ pub struct Turn {
     pub error: Option<String>,
     /// The task that this reply handed to a lead.
     pub task: Option<String>,
+    /// The side chat that it was said in. None for the main conversation.
+    pub side: Option<String>,
+    /// The side chat that the user took this over from. Nobody answers it.
+    pub adopted: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -172,6 +179,15 @@ pub trait Records: std::marker::Send + Sync {
     fn tasks(&self) -> Result<Vec<Task>, String>;
     /// Keeps the task as it now is. What it was before has to stay in the history.
     fn save_task(&self, task: &Task) -> Result<(), String>;
+    /// Like `say`, and begins the side chat that `turn` is the first of.
+    fn begin_side(&self, side: &Side, request: &str, turn: Turn) -> Result<(Turn, bool), String>;
+    fn close_side(&self, id: &str, closed: bool) -> Result<(), String>;
+    fn sides(&self) -> Result<Vec<Side>, String>;
+    fn begin_topic(&self, topic: &Topic) -> Result<(), String>;
+    fn topics(&self) -> Result<Vec<Topic>, String>;
+    fn add_digest(&self, digest: &Digest) -> Result<(), String>;
+    /// Of all conversations, oldest first.
+    fn digests(&self) -> Result<Vec<Digest>, String>;
 }
 
 #[derive(Debug, Serialize)]
@@ -180,7 +196,24 @@ pub struct Chat {
     pub tasks: Vec<TaskView>,
     /// What was written to agents in channels.
     pub sends: Vec<Send>,
+    pub sides: Vec<Side>,
+    pub topics: Vec<Topic>,
     pub secretary: Secretary,
+}
+
+/// What the secretary would get of a conversation now, for the user to look at.
+#[derive(Debug, Serialize)]
+pub struct Memory {
+    pub digest: Option<Digest>,
+    /// How many turns only the digest covers.
+    pub summarised: usize,
+    /// How many turns go along word for word, and the first of them.
+    pub verbatim: usize,
+    pub verbatim_from: Option<String>,
+    /// How many of the older ones do not fit, which happens only while they cannot be summarised.
+    pub left_out: usize,
+    /// Why the last summary did not come about.
+    pub problem: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -339,7 +372,12 @@ impl Task {
                 .and_then(|report| report.feedback.as_ref())
                 .map(|feedback| feedback.question.clone()),
             error: self.error.clone(),
+            order: (!self.is_over()).then(|| self.order.text()),
         }
+    }
+
+    fn is_over(&self) -> bool {
+        matches!(self.state, TaskState::Done | TaskState::Failed)
     }
 
     /// The passes that came to a result, for a lead that goes on from them.
@@ -439,6 +477,10 @@ struct Inner {
     looked: Mutex<Looked>,
     /// Asked for every few seconds, so it is kept until something changes.
     news: Mutex<Option<News>>,
+    /// Held while a conversation is summarised, so that digests follow each other.
+    tidying: Mutex<()>,
+    /// Why the last summary of a conversation failed.
+    untidy: Mutex<HashMap<Option<String>, String>>,
 }
 
 /// What the user is told about the tasks outside the page.
@@ -486,6 +528,8 @@ impl Desk {
                 looking: false,
             }),
             news: Mutex::default(),
+            tidying: Mutex::default(),
+            untidy: Mutex::default(),
         }));
         for turn in desk.0.records.turns()? {
             if turn.state == TurnState::Waiting {
@@ -515,32 +559,182 @@ impl Desk {
             turns: self.0.records.turns()?,
             tasks: self.0.records.tasks()?.iter().map(Task::view).collect(),
             sends: self.0.records.sends()?,
+            sides: self.0.records.sides()?,
+            topics: self.0.records.topics()?,
             secretary: lock(&self.0.looked).secretary.clone(),
         })
     }
 
     /// Keeps what the user said and lets the secretary answer. The same `request` counts once.
     pub fn say(&self, request: &str, text: &str) -> Result<Turn, String> {
-        if text.trim().is_empty() {
-            return Err("보낼 내용이 없습니다.".into());
-        }
-        if request.is_empty() {
-            return Err("요청 ID가 없습니다.".into());
-        }
+        self.say_in(None, request, text)
+    }
+
+    /// As `say`, in a side chat.
+    pub fn say_in(&self, side: Option<&str>, request: &str, text: &str) -> Result<Turn, String> {
+        let turn = said_by_user(request, text)?;
         let turn = Turn {
-            id: new_id('c')?,
-            from: From::User,
-            text: text.to_string(),
-            at: now(),
-            state: TurnState::Waiting,
-            error: None,
-            task: None,
+            side: side.map(str::to_string),
+            ..turn
         };
+        if let Some(side) = side {
+            self.0.records.close_side(side, false)?;
+        }
         let (turn, new) = self.0.records.say(request, turn)?;
         if new {
             self.talk();
         }
         Ok(turn)
+    }
+
+    /// Begins a side chat with its first words. It knows the main conversation up to now.
+    pub fn begin_side(&self, request: &str, text: &str) -> Result<Turn, String> {
+        let turn = said_by_user(request, text)?;
+        let turns = self.0.records.turns()?;
+        let main = memory::of_side(&turns, None);
+        let side = Side {
+            id: new_id('s')?,
+            title: text.split_whitespace().collect::<Vec<_>>().join(" "),
+            after: main.last().map(|turn| turn.id.clone()),
+            at: now(),
+            closed: false,
+        };
+        let side = Side {
+            title: side.title.chars().take(MOST_TITLE).collect(),
+            ..side
+        };
+        let turn = Turn {
+            side: Some(side.id.clone()),
+            ..turn
+        };
+        let (turn, new) = self.0.records.begin_side(&side, request, turn)?;
+        if new {
+            self.talk();
+        }
+        Ok(turn)
+    }
+
+    /// Its words stay. Saying something in it opens it again.
+    pub fn close_side(&self, side: &str) -> Result<(), String> {
+        self.0.records.close_side(side, true)?;
+        self.announce();
+        Ok(())
+    }
+
+    /// Puts a conclusion of a side chat into the main conversation, in the user's name.
+    pub fn adopt(&self, side: &str, request: &str, text: &str) -> Result<Turn, String> {
+        let turn = Turn {
+            state: TurnState::Done,
+            adopted: Some(side.to_string()),
+            ..said_by_user(request, text)?
+        };
+        let (turn, _) = self.0.records.say(request, turn)?;
+        self.announce();
+        Ok(turn)
+    }
+
+    /// The talk so far no longer goes along. Decisions, open questions and tasks still do.
+    pub fn begin_topic(&self) -> Result<(), String> {
+        let turns = self.0.records.turns()?;
+        let main = memory::of_side(&turns, None);
+        if main.iter().any(|turn| turn.state == TurnState::Waiting) {
+            return Err("비서가 답을 쓰고 있습니다. 답이 온 뒤에 눌러 주세요.".into());
+        }
+        let last = main.last().ok_or("아직 나눈 대화가 없습니다.")?;
+        let topics = self.0.records.topics()?;
+        if topics.iter().any(|topic| topic.after == last.id) {
+            return Err("이미 새 주제입니다.".into());
+        }
+        self.0.records.begin_topic(&Topic {
+            after: last.id.clone(),
+            at: now(),
+        })?;
+        self.announce();
+        self.tidy_later(None);
+        Ok(())
+    }
+
+    pub fn memory(&self, side: Option<&str>) -> Result<Memory, String> {
+        let (turns, digests) = (self.0.records.turns()?, self.0.records.digests()?);
+        let all = memory::of_side(&turns, side);
+        let whole = all.len();
+        let context = memory::context(all, &digests, side, None);
+        let left_out = secretary::left_out(&said(&context, &self.0.records.sides()?));
+        Ok(Memory {
+            digest: context.digest.cloned(),
+            summarised: whole - context.turns.len(),
+            verbatim: context.turns.len() - left_out,
+            verbatim_from: context.turns.get(left_out).map(|turn| turn.id.clone()),
+            left_out,
+            problem: lock(&self.0.untidy).get(&side.map(str::to_string)).cloned(),
+        })
+    }
+
+    /// Takes one note out of what the secretary keeps in mind. What was said stays.
+    pub fn forget(&self, side: Option<&str>, note: &str) -> Result<(), String> {
+        let _tidying = lock(&self.0.tidying);
+        let digests = self.0.records.digests()?;
+        let of_side = |digest: &&Digest| digest.side.as_deref() == side;
+        let latest = digests.iter().rev().find(of_side);
+        let latest = latest.ok_or("정리한 기억이 없습니다.")?;
+        let next = memory::without(latest, note, new_id('d')?)?;
+        self.0.records.add_digest(&next)?;
+        self.announce();
+        Ok(())
+    }
+
+    fn tidy_later(&self, side: Option<String>) {
+        let desk = self.clone();
+        thread::spawn(move || desk.tidy(side.as_deref(), false));
+    }
+
+    /// Summarises what is due. If that fails, the turns go along as they are and the next call
+    /// tries again.
+    fn tidy(&self, side: Option<&str>, only_topics: bool) {
+        let _tidying = lock(&self.0.tidying);
+        let key = side.map(str::to_string);
+        loop {
+            match self.tidy_once(side, only_topics) {
+                Ok(true) => self.announce(),
+                Ok(false) => {
+                    if !only_topics {
+                        lock(&self.0.untidy).remove(&key);
+                    }
+                    return;
+                }
+                Err(problem) => {
+                    lock(&self.0.untidy).insert(key, problem);
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Returns whether there was something to do.
+    fn tidy_once(&self, side: Option<&str>, only_topics: bool) -> Result<bool, String> {
+        let records = &self.0.records;
+        let (turns, digests) = (records.turns()?, records.digests()?);
+        let topics = match side {
+            None => records.topics()?,
+            Some(_) => Vec::new(),
+        };
+        let context = memory::context(memory::of_side(&turns, side), &digests, side, None);
+        if only_topics && !context.has_topic(&topics) {
+            return Ok(false);
+        }
+        let Some(due) = memory::due(&context, &topics) else {
+            return Ok(false);
+        };
+        let digest = memory::digest(
+            &self.caller(),
+            &self.assistants()?.secretary,
+            &self.dirs().root,
+            &context,
+            &due,
+            || new_id('d'),
+        )?;
+        records.add_digest(&digest)?;
+        Ok(true)
     }
 
     pub fn say_again(&self, turn: &str) -> Result<(), String> {
@@ -761,6 +955,10 @@ impl Desk {
         let next = turns.last().expect("just added");
         // Fixed for the whole answer, so that it cannot name anybody who was not on its list.
         let agents = Settings::load(&self.dirs().settings).unwrap_or_default();
+        // A new topic began, and the talk before it has not been put away yet.
+        if next.side.is_none() {
+            self.tidy(None, true);
+        }
         match self.answer(&turns, &agents) {
             Ok(answer) => {
                 let task = match answer.task {
@@ -775,6 +973,8 @@ impl Desk {
                     state: TurnState::Done,
                     error: None,
                     task: task.as_ref().map(|task| task.id.clone()),
+                    side: next.side.clone(),
+                    adopted: None,
                 };
                 let sends: Vec<Send> = answer
                     .messages
@@ -785,6 +985,7 @@ impl Desk {
                 if let Some(task) = task {
                     self.start(&task.id);
                 }
+                self.tidy_later(next.side.clone());
             }
             Err(error) => {
                 lock(&self.0.looked).at = None;
@@ -794,29 +995,38 @@ impl Desk {
         Ok(true)
     }
 
+    /// Answers the last of `turns`.
     fn answer(&self, turns: &[Turn], agents: &Settings) -> Result<secretary::Reply, String> {
-        let said: Vec<Said> = turns
-            .iter()
-            .map(|turn| Said {
-                from: match turn.from {
-                    From::User => "user",
-                    From::Secretary => "secretary",
-                },
-                text: turn.text.clone(),
-            })
-            .collect();
+        let next = turns.last().ok_or("답할 말이 없습니다.")?;
+        let side = next.side.as_deref();
+        let (digests, sides) = (self.0.records.digests()?, self.0.records.sides()?);
+        let mut own = memory::context(memory::of_side(turns, side), &digests, side, None);
+        // It may have failed before the digest that covers it, and is asked again now.
+        if own.turns.last().is_none_or(|last| last.id != next.id) {
+            own.turns.push(next);
+        }
+        let talk = |context: &Context| Talk {
+            digest: context.digest.cloned(),
+            said: said(context, &sides),
+        };
+        let begun = sides.iter().find(|known| Some(known.id.as_str()) == side);
+        // A side chat without `after` began before anything was said in the main conversation.
+        let main = begun.and_then(|side| side.after.as_deref()).map(|after| {
+            let main = memory::of_side(turns, None);
+            talk(&memory::context(main, &digests, None, Some(after)))
+        });
         let tasks = self.0.records.tasks()?;
-        let underway: Vec<Underway> = tasks.iter().map(Task::underway).collect();
         secretary::reply(
             &self.caller(),
             &self.dirs(),
             &self.assistants()?.secretary,
-            &secretary::Known {
-                said: &said,
-                tasks: &underway,
-                projects: &self.projects().list(),
-                agents: &secretary::reachable(agents),
-                sends: &secretary::written(&self.0.records.sends()?),
+            &Asked {
+                talk: talk(&own),
+                main,
+                tasks: tasks.iter().map(Task::underway).collect(),
+                projects: self.projects().list(),
+                agents: secretary::reachable(agents),
+                sends: secretary::written(&self.0.records.sends()?),
             },
             &AtomicBool::new(false),
         )
@@ -1282,8 +1492,65 @@ pub fn chat_send(
     desks: State<'_, Desks>,
     request_id: String,
     text: String,
+    side: Option<String>,
 ) -> Result<Turn, String> {
-    desks.of(&window)?.say(&request_id, &text)
+    desks
+        .of(&window)?
+        .say_in(side.as_deref(), &request_id, &text)
+}
+
+#[tauri::command(async)]
+pub fn chat_topic(window: WebviewWindow, desks: State<'_, Desks>) -> Result<(), String> {
+    desks.of(&window)?.begin_topic()
+}
+
+#[tauri::command(async)]
+pub fn chat_side(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    request_id: String,
+    text: String,
+) -> Result<Turn, String> {
+    desks.of(&window)?.begin_side(&request_id, &text)
+}
+
+#[tauri::command(async)]
+pub fn chat_close_side(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    side: String,
+) -> Result<(), String> {
+    desks.of(&window)?.close_side(&side)
+}
+
+#[tauri::command(async)]
+pub fn chat_adopt(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    side: String,
+    request_id: String,
+    text: String,
+) -> Result<Turn, String> {
+    desks.of(&window)?.adopt(&side, &request_id, &text)
+}
+
+#[tauri::command(async)]
+pub fn chat_memory(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    side: Option<String>,
+) -> Result<Memory, String> {
+    desks.of(&window)?.memory(side.as_deref())
+}
+
+#[tauri::command(async)]
+pub fn chat_forget(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    side: Option<String>,
+    note: String,
+) -> Result<(), String> {
+    desks.of(&window)?.forget(side.as_deref(), &note)
 }
 
 #[tauri::command(async)]
@@ -1359,6 +1626,45 @@ pub fn task_feedback(
     comment: String,
 ) -> Result<(), String> {
     desks.of(&window)?.remark(&task, action, &comment)
+}
+
+fn said_by_user(request: &str, text: &str) -> Result<Turn, String> {
+    if text.trim().is_empty() {
+        return Err("보낼 내용이 없습니다.".into());
+    }
+    if request.is_empty() {
+        return Err("요청 ID가 없습니다.".into());
+    }
+    Ok(Turn {
+        id: new_id('c')?,
+        from: From::User,
+        text: text.to_string(),
+        at: now(),
+        state: TurnState::Waiting,
+        error: None,
+        task: None,
+        side: None,
+        adopted: None,
+    })
+}
+
+fn said(context: &Context, sides: &[Side]) -> Vec<Said> {
+    let title = |id: &String| sides.iter().find(|side| side.id == *id);
+    let turns = context.turns.iter();
+    turns
+        .map(|turn| Said {
+            from: match turn.from {
+                From::User => "user",
+                From::Secretary => "secretary",
+            },
+            text: turn.text.clone(),
+            adopted_from: turn
+                .adopted
+                .as_ref()
+                .and_then(title)
+                .map(|side| side.title.clone()),
+        })
+        .collect()
 }
 
 /// Another thread that panicked leaves nothing half-done in these.

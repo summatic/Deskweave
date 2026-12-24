@@ -380,6 +380,8 @@ impl Window {
             state,
             error: None,
             task: None,
+            side: None,
+            adopted: None,
         };
         let (said, answer) = (format!("u{id}"), format!("a{id}"));
         let user = turn(&said, From::User, TurnState::Waiting);
