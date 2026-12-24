@@ -161,6 +161,14 @@ export function describeTiming(row: Pick<ScheduleRow, "cron" | "run_at">): strin
   return `${days} ${timing.time}`;
 }
 
+/** When a workflow starts by itself next, or an empty text if it has no schedule. */
+export function describeSchedules(rows: ScheduleRow[], workflow: string): string {
+  const own = rows.filter(({ definition }) => definition?.workflow === workflow);
+  if (own.length === 0) return "";
+  const times = own.flatMap(({ next_run_at }) => next_run_at ?? []);
+  return times.length > 0 ? `다음 예약 ${describeTime(Math.min(...times))}` : "앞으로 실행할 예약 없음";
+}
+
 export function describeNext(row: ScheduleRow): string {
   if (row.next_run_at !== null) return `다음 실행 ${describeTime(row.next_run_at)}`;
   return row.enabled ? "실행함" : "꺼짐";
