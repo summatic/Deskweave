@@ -75,7 +75,7 @@ fn main() -> Result<(), String> {
                 sends: vec![],
                 rooms: vec![],
             };
-            let answer = reply(&caller, &own, &assistants.secretary, &asked, &never)?;
+            let answer = reply(&caller, &own.root, &assistants.secretary, &asked, &never)?;
             println!("\n[{:.1?}] {text}\n{answer:#?}", started.elapsed());
             Ok::<_, String>(answer)
         };
@@ -162,7 +162,7 @@ fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), St
         Ok(format!("d{}", count.get()))
     };
     let started = Instant::now();
-    let digest = memory::digest(caller, choice, &dirs.root, &context, &due, new_id)?;
+    let digest = memory::digest(caller, choice, &dirs.root, &context, &due, new_id, || 1)?;
     println!("\n[{:.1?}] notes\n{digest:#?}", started.elapsed());
     let asked = Asked {
         talk: Talk {
@@ -182,7 +182,7 @@ fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), St
         rooms: vec![],
     };
     let started = Instant::now();
-    let answer = reply(caller, dirs, choice, &asked, &AtomicBool::new(false))?;
+    let answer = reply(caller, &dirs.root, choice, &asked, &AtomicBool::new(false))?;
     println!(
         "\n[{:.1?}] from the notes\n{}",
         started.elapsed(),

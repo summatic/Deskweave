@@ -11,6 +11,7 @@ const STD: &[&str] = &[
     "marker",
     "ops",
     "path",
+    "slice",
     "sync",
     "time::Duration",
 ];

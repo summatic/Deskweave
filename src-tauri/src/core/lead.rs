@@ -9,16 +9,14 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::bots::Bot;
-use crate::core::ports::{Assistant, Request};
-use crate::core::talk::shortened;
-pub use crate::core::task::{
+use super::agent::{Agent, Choice, Levels, Mode, Space};
+use super::ports::{Assistant, Request};
+use super::talk::shortened;
+pub use super::task::{
     Addressed, Comment, Draft, Feedback, FeedbackOption, Order, Plan, PlannedNode, Report, Round,
     Status, Verification,
 };
-use crate::evoroute::{Agent, Mode};
-use crate::space::Space;
-use crate::workflows::{Choice, Levels, Node, Worker, Workflow};
+use super::workflow::{Bot, Node, Worker, Workflow};
 
 const TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const MAX_NODES: usize = 12;
@@ -438,8 +436,8 @@ fn report_schema(has_comments: bool) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bots::Limits;
     use crate::core::agent::Level;
+    use crate::core::workflow::Limits;
 
     fn node(id: &str, mode: Mode, after: &[&str]) -> PlannedNode {
         PlannedNode {

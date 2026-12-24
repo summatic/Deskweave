@@ -4,12 +4,13 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use deskweave_lib::contacts;
 use deskweave_lib::desk::{From, Records, Turn, TurnState};
 use deskweave_lib::device::sdk::closed_to_agents;
 use deskweave_lib::kakao::{Element, Phone, Seen, Service, Settings, CHANNEL};
 use deskweave_lib::records::{Send, SendState, Store};
-use deskweave_lib::secretary::{Contacts, Handed, Message, Reply};
-use deskweave_lib::slack::{ChannelAgent, Decision};
+use deskweave_lib::secretary::{Handed, Message, Reply};
+use deskweave_lib::slack::{self, ChannelAgent, Decision};
 use deskweave_lib::space::{Space, SpaceDirs};
 use serde_json::{json, Value};
 
@@ -229,8 +230,9 @@ impl Setup {
             to: format!("{CHANNEL}/가족"),
             text: text.into(),
         };
-        let contacts = Contacts::load(&self.folder);
-        let send = message.send(&contacts, &answer, true).unwrap().unwrap();
+        let contacts = contacts::load(&self.folder);
+        let id = format!("s{count}");
+        let send = message.send(id, &contacts, &answer, true).unwrap();
         let sends = [send.clone()];
         self.store.reply(&asked.id, &answer, None, &sends).unwrap();
         assert_eq!(send.state, SendState::Feedback);
@@ -364,7 +366,7 @@ fn an_unclear_press_is_not_repeated() {
 #[test]
 fn what_others_wrote_starts_nothing() {
     let setup = setup("others", &[("가족", "저녁?")]);
-    let mut contacts = Contacts::load(&setup.folder);
+    let contacts = contacts::load(&setup.folder);
     assert!(contacts.asks_about_rooms("카톡 온 거 있어?"));
     assert!(contacts.asks_about_rooms("가족 방에 뭐래?"));
     assert!(!contacts.asks_about_rooms("이 버그 고쳐 줘"));
@@ -384,13 +386,17 @@ fn what_others_wrote_starts_nothing() {
     assert!(reply.task.is_none() && reply.reply.contains("직접"));
 
     // Not even to somebody who gets messages without approval.
-    contacts.slack.enabled = true;
-    contacts.slack.set_agent(ChannelAgent {
+    let mut slack = slack::Settings {
+        enabled: true,
+        ..slack::Settings::default()
+    };
+    slack.set_agent(ChannelAgent {
         id: "U1".into(),
         name: "Pickle".into(),
         channel: "C1".into(),
         automatic: true,
     });
+    let contacts = contacts::contacts(&slack, &Settings::load(&setup.folder).unwrap());
     let message = Message {
         to: "C1/U1".into(),
         text: "가족 방 이야기".into(),
@@ -408,14 +414,14 @@ fn what_others_wrote_starts_nothing() {
         adopted: None,
     };
     let state = |heard| {
-        let send = message.clone().send(&contacts, &answer, heard);
-        send.unwrap().unwrap().state
+        let send = message.clone().send("s".into(), &contacts, &answer, heard);
+        send.unwrap().state
     };
     assert_eq!(state(true), SendState::Feedback);
     assert_eq!(state(false), SendState::New);
 
     Settings::default().save(&setup.folder).unwrap();
-    assert!(Contacts::load(&setup.folder).reachable().is_empty());
+    assert!(contacts::load(&setup.folder).reachable().is_empty());
 }
 
 #[test]
