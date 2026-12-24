@@ -4,6 +4,7 @@ import type { Item } from "../inbox/items.ts";
 import type { PaneState } from "../layout.ts";
 import { missionState, type MissionSummary } from "../panes/agents-model.ts";
 import { withoutScheduleTag } from "../panes/schedules-model.ts";
+import { taskOfFile } from "../results/model.ts";
 import type { Task } from "../secretary/model.ts";
 import type { State } from "../states.ts";
 
@@ -50,9 +51,6 @@ export interface Sources {
 }
 
 const DOCUMENTS = 10;
-/** How src-tauri/src/desk.rs names a lead's report. It is opened from its task, so it is not listed again. */
-const SHORT_ID = 7;
-const REPORT = / (t[0-9a-f]{6}) v\d+(?: \(\d+\))?\.md$/;
 const TURN_STATES: Record<Item["turn"], State> = {
   answer: "feedback",
   working: "running",
@@ -69,11 +67,6 @@ const runOf = ({ open }: Item) => String(open.params.run ?? open.params.selected
 
 const newestFirst = (a: MissionSummary, b: MissionSummary) => b.created_at - a.created_at;
 const lastChange = (mission: MissionSummary) => mission.finished_at ?? mission.started_at ?? mission.created_at;
-
-export function isReportOf(tasks: Task[], path: string): boolean {
-  const task = REPORT.exec(path)?.[1];
-  return task !== undefined && tasks.some(({ id }) => id.slice(0, SHORT_ID) === task);
-}
 
 export function workItems({ tasks, workflows, missions, terminals, agents, documents, listing }: Sources): WorkItem[] {
   const listed = new Map(listing.map((entry) => [entry.item, entry]));
@@ -138,7 +131,8 @@ export function workItems({ tasks, workflows, missions, terminals, agents, docum
       };
     }),
     ...documents
-      .filter(({ path }) => !isReportOf(tasks, path))
+      // A lead's result is opened from its task.
+      .filter(({ path }) => !taskOfFile(tasks, path))
       .filter(({ path, modified_ms }) => modified_ms > (listed.get(`document:${path}`)?.hidden ?? 0))
       .sort((a, b) => b.modified_ms - a.modified_ms)
       .slice(0, DOCUMENTS)

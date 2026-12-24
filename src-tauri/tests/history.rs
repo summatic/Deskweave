@@ -124,6 +124,7 @@ fn hand_over(store: &Store) {
     pass.workflow = Some("t1r1".into());
     pass.run = Some("m1".into());
     pass.report = Some(Report {
+        addressed: vec![],
         status: Status::NeedsFeedback,
         conclusion: "바꿨습니다".into(),
         artifact: Draft {

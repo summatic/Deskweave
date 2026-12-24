@@ -47,7 +47,7 @@ export function SidePanel({ side, questions, tasks, reviews, sends, artifacts, b
         <ul>
           {found.slice(0, most).map((row) => (
             <li key={row.path}>
-              <Row row={row} onOpen={() => onOpen(kind, { path: row.path })} />
+              <Row row={row} onOpen={() => (row.task ? onOpen("task-result", { task: row.task }) : onOpen(kind, { path: row.path }))} />
             </li>
           ))}
         </ul>

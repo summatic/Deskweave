@@ -1,5 +1,5 @@
+import { latestResults, taskOfFile } from "../results/model.ts";
 import type { Task } from "../secretary/model.ts";
-import { isReportOf } from "../work/items.ts";
 
 export interface DocumentFile {
   path: string;
@@ -12,6 +12,8 @@ export interface DocumentRow {
   /** The folder, or the task that made it. */
   detail: string;
   at: number;
+  /** Set on a lead's result, which is opened with its versions and comments. */
+  task?: string;
 }
 
 const plain = (text: string) => text.normalize("NFC").toLowerCase();
@@ -24,11 +26,16 @@ export function documentRow({ path, modified_ms }: DocumentFile): DocumentRow {
 
 /** Results of leads, each once and under its own title, and the other files that agents made. */
 export function artifactRows(tasks: Task[], files: DocumentFile[]): DocumentRow[] {
-  const results = tasks.flatMap(({ title, updated, result }) =>
-    result ? [{ path: result.artifact.path, title: result.artifact.title, detail: title, at: updated }] : [],
+  const results = tasks.flatMap(({ id, title, updated, result }) =>
+    result ? [{ path: result.artifact.path, title: result.artifact.title, detail: title, at: updated, task: id }] : [],
   );
-  const listed = new Set(results.map(({ path }) => path));
-  const others = files.filter(({ path }) => !listed.has(path) && !isReportOf(tasks, path)).map(documentRow);
+  const listed = new Set(results.map(({ task }) => task));
+  const others = latestResults(files, tasks).flatMap((file) => {
+    const task = taskOfFile(tasks, file.path);
+    if (!task) return [documentRow(file)];
+    // While the lead works on the next version, the last one stays.
+    return listed.has(task.id) ? [] : [{ ...documentRow(file), detail: task.title, task: task.id }];
+  });
   return [...results, ...others].sort(newestFirst);
 }
 

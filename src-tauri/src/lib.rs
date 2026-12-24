@@ -23,6 +23,7 @@ pub mod models;
 mod notify;
 pub mod reader;
 pub mod records;
+pub mod review;
 pub mod runs;
 pub mod schedules;
 pub mod secretary;
@@ -464,6 +465,9 @@ pub fn run() {
             history::work_rename,
             history::work_hide,
             history::work_show,
+            review::task_versions,
+            review::task_note_add,
+            review::task_note_remove,
             list_documents,
             read_document,
             sync::sync_status,

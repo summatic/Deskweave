@@ -62,7 +62,7 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const { status, conclusion, artifact, verification, feedback, limits, changes } = task.result!;
+  const { status, conclusion, artifact, version, notes, verification, feedback, limits, changes } = task.result!;
   const empty = comment.trim() === "";
 
   const decide = async (action: FeedbackAction, text = comment) => {
@@ -82,8 +82,9 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
       <h3>{task.title}</h3>
       <p>{conclusion}</p>
       <div className="feedback-row">
-        <button onClick={() => onOpen("artifacts", { path: artifact.path })}>
+        <button onClick={() => onOpen("task-result", { task: task.id })}>
           <DocumentIcon /> {artifact.title}
+          {version > 1 && ` v${version}`}
         </button>
         {changes && (
           <button onClick={() => onOpen("task-changes", { task: task.id, title: task.title })}>
@@ -109,6 +110,7 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
           ))}
         </>
       )}
+      {notes > 0 && <p className="feedback-meta">결과에 단 코멘트 {notes}개는 수정 지시나 답과 함께 전달됩니다.</p>}
       <textarea
         aria-label="피드백"
         placeholder={feedback ? "직접 답하거나 고칠 점을 적어 주세요" : "고칠 점이나 덧붙일 말"}
@@ -127,7 +129,7 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
             {changes ? "승인하고 원본에 적용" : "승인"}
           </button>
         )}
-        <button disabled={sending || empty} title="적은 내용대로 다시 합니다" onClick={() => decide("revise")}>
+        <button disabled={sending || (empty && notes === 0)} title="적은 내용과 코멘트대로 다시 합니다" onClick={() => decide("revise")}>
           수정 지시
         </button>
         <button disabled={sending} title="여기서 멈춥니다. 다시 실행은 따로 누릅니다" onClick={() => decide("reject")}>

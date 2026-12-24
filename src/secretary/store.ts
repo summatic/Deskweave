@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useMemo, useSyncExternalStore } from "react";
+import type { Note } from "../results/model.ts";
 import type { Send } from "../slack/model.ts";
 import { useListing } from "../work/listing.ts";
 import type { Chat, FeedbackAction, Memory, Turn } from "./model.ts";
@@ -66,6 +67,10 @@ export const retryTask = (task: string) => act("task_retry", { task });
 export const cancelTask = (task: string) => act("task_cancel", { task });
 export const giveFeedback = (task: string, action: FeedbackAction, comment: string) =>
   act("task_feedback", { task, action, comment });
+export const addNote = (task: string, version: number, note: Pick<Note, "start" | "end" | "passage" | "text">) =>
+  act("task_note_add", { task, version, note });
+export const removeNote = (task: string, version: number, note: string) =>
+  act("task_note_remove", { task, version, note });
 
 /** The same `requestId` twice is sent once. What went wrong after it was recorded is in the answer. */
 export const sendToAgent = (requestId: string, channel: string, agent: string, text: string) =>

@@ -39,10 +39,19 @@ markdown.renderer.rules.image = (tokens, index, options, env, renderer) => {
   return `<img src="${escapeHtml(documentUrl(source, target.path))}" alt="${alt}">`;
 };
 
+// Which lines of the text a block comes from, so that the user can comment on it.
+markdown.core.ruler.push("lines", ({ env, tokens }) => {
+  if (!(env as { lines?: boolean }).lines) return;
+  for (const token of tokens) {
+    if (token.map && token.nesting >= 0) token.attrSet("data-lines", token.map.join("-"));
+  }
+});
+
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
-export function renderMarkdown(source: Source, path: string, text: string): string {
+/** With `lines`, each block says in `data-lines` which lines it comes from, from 0 and without the last one. */
+export function renderMarkdown(source: Source, path: string, text: string, { lines = false } = {}): string {
   const properties = FRONT_MATTER.exec(text);
-  const body = markdown.render(properties ? text.slice(properties[0].length) : text, { source, path });
+  const body = markdown.render(properties ? text.slice(properties[0].length) : text, { source, path, lines });
   return properties ? `<pre class="front-matter">${escapeHtml(properties[1]!)}</pre>${body}` : body;
 }
