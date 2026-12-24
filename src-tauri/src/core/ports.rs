@@ -1,7 +1,18 @@
 //! What the rules need from outside. Whoever provides it is chosen where the app is put together.
 
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use super::agent::Choice;
 use super::talk::{Digest, Send, Side, Topic, Turn, TurnState};
 use super::task::Task;
+
+/// An answer that breaks the app's rules goes back this many times in total, with the reason.
+const TRIES: usize = 2;
 
 /// Where a window's conversation and tasks are kept.
 pub trait Records: std::marker::Send + Sync {
@@ -33,4 +44,117 @@ pub trait Records: std::marker::Send + Sync {
     fn add_digest(&self, digest: &Digest) -> Result<(), String>;
     /// Of all conversations, oldest first.
     fn digests(&self) -> Result<Vec<Digest>, String>;
+}
+
+/// One question to an agent. It gets everything it needs with it and keeps nothing.
+pub struct Request<'a> {
+    pub choice: &'a Choice,
+    /// What the agent is, and the rules it follows.
+    pub role: &'a str,
+    pub prompt: String,
+    /// JSON Schema of the answer.
+    pub schema: Value,
+    /// The only folder the agent can read.
+    pub folder: &'a Path,
+    pub timeout: Duration,
+    /// Set from outside to end the call early.
+    pub stopped: &'a AtomicBool,
+}
+
+/// Whoever answers for the secretary and the lead. It can read `Request::folder`, change nothing,
+/// and end early once `Request::stopped` is set.
+pub trait Assistant: std::marker::Send + Sync {
+    /// `prompt` is what it is asked, in place of `Request::prompt`.
+    fn answer(&self, request: &Request, prompt: &str) -> Result<Value, String>;
+}
+
+impl dyn Assistant + '_ {
+    /// Returns the answer once `check` accepts it.
+    pub fn ask<T: DeserializeOwned>(
+        &self,
+        request: &Request,
+        check: impl Fn(&T) -> Result<(), String>,
+    ) -> Result<T, String> {
+        let mut prompt = request.prompt.clone();
+        let mut problem = String::new();
+        for _ in 0..TRIES {
+            let answer = self.answer(request, &prompt)?;
+            let checked = serde_json::from_value::<T>(answer.clone())
+                .map_err(|err| err.to_string())
+                .and_then(|value| check(&value).map(|()| value));
+            match checked {
+                Ok(value) => return Ok(value),
+                Err(reason) => problem = reason,
+            }
+            prompt = format!(
+                "{}\n\n# 돌려받은 답\n앱이 아래 답을 받지 않았습니다. 이유: {problem}\n이유를 고친 전체 답을 다시 내세요.\n{answer}",
+                request.prompt
+            );
+        }
+        Err(format!(
+            "정해진 형식에 맞는 답을 받지 못했습니다. {problem}"
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::core::agent::Agent;
+
+    /// Gives these answers one after another, and keeps what it was asked.
+    struct Scripted {
+        answers: Mutex<Vec<Value>>,
+        asked: Mutex<Vec<String>>,
+    }
+
+    impl Assistant for Scripted {
+        fn answer(&self, _: &Request, prompt: &str) -> Result<Value, String> {
+            self.asked.lock().unwrap().push(prompt.to_string());
+            Ok(self.answers.lock().unwrap().remove(0))
+        }
+    }
+
+    fn ask(answers: &[Value]) -> (Result<u32, String>, Vec<String>) {
+        let scripted = Scripted {
+            answers: Mutex::new(answers.to_vec()),
+            asked: Mutex::default(),
+        };
+        let request = Request {
+            choice: &Choice::default_of(Agent::Claude),
+            role: "",
+            prompt: "몇 개?".into(),
+            schema: json!({}),
+            folder: Path::new("/"),
+            timeout: Duration::ZERO,
+            stopped: &AtomicBool::new(false),
+        };
+        let assistant: &dyn Assistant = &scripted;
+        let answer = assistant.ask(&request, |count: &u32| match count {
+            0 => Err("0은 안 됩니다.".into()),
+            _ => Ok(()),
+        });
+        (answer, scripted.asked.into_inner().unwrap())
+    }
+
+    #[test]
+    fn a_refused_answer_goes_back_once_with_the_reason() {
+        let (answer, asked) = ask(&[json!(3)]);
+        assert_eq!((answer, asked.len()), (Ok(3), 1));
+
+        for refused in [json!(0), json!("셋")] {
+            let (answer, asked) = ask(&[refused.clone(), json!(3)]);
+            assert_eq!((answer, asked.len()), (Ok(3), 2));
+            assert!(asked[1].starts_with("몇 개?\n"), "{}", asked[1]);
+            assert!(asked[1].ends_with(&refused.to_string()), "{}", asked[1]);
+        }
+
+        let (answer, asked) = ask(&[json!(0), json!(0), json!(3)]);
+        assert!(answer.unwrap_err().contains("0은 안 됩니다."));
+        assert_eq!(asked.len(), 2);
+    }
 }

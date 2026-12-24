@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::agents::{Caller, Request};
+use crate::core::ports::{Assistant, Request};
 use crate::core::talk::shortened;
 pub use crate::core::talk::{Closed, Digest, Kind, Note, Side, Topic};
 use crate::desk::{From, Turn, TurnState};
@@ -190,7 +190,7 @@ struct Ended {
 
 /// Summarises the turns that are `due`. `new_id` makes the IDs of the digest and its notes.
 pub fn digest(
-    caller: &Caller,
+    caller: &dyn Assistant,
     choice: &Choice,
     folder: &Path,
     context: &Context,

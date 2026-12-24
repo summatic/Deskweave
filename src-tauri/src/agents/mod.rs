@@ -11,7 +11,7 @@ use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,31 +20,16 @@ use serde_json::Value;
 
 use crate::accounts;
 use crate::attention::agent_name;
+use crate::core::ports::Assistant;
+pub use crate::core::ports::Request;
 use crate::core::task::STOPPED;
 use crate::evoroute::Agent;
 use crate::guard::Guard;
 use crate::space::{replace_file, Space, SpaceDirs};
-use crate::workflows::Choice;
 use claude::Claude;
 use codex::Codex;
 
-/// An answer that breaks the app's rules goes back this many times in total, with the reason.
-const TRIES: usize = 2;
 const POLL: Duration = Duration::from_millis(50);
-
-pub struct Request<'a> {
-    pub choice: &'a Choice,
-    /// What the agent is, and the rules it follows.
-    pub role: &'a str,
-    pub prompt: String,
-    /// JSON Schema of the answer.
-    pub schema: Value,
-    /// The only folder the agent can read.
-    pub folder: &'a Path,
-    pub timeout: Duration,
-    /// Set from outside to end the call early.
-    pub stopped: &'a AtomicBool,
-}
 
 pub struct Caller {
     home: PathBuf,
@@ -74,34 +59,19 @@ impl Caller {
         self
     }
 
-    /// Returns the answer once `check` accepts it.
+    /// See `Assistant::ask`.
     pub fn ask<T: DeserializeOwned>(
         &self,
         request: &Request,
         check: impl Fn(&T) -> Result<(), String>,
     ) -> Result<T, String> {
-        let mut prompt = request.prompt.clone();
-        let mut problem = String::new();
-        for _ in 0..TRIES {
-            let answer = self.once(request, &prompt)?;
-            let checked = serde_json::from_value::<T>(answer.clone())
-                .map_err(|err| err.to_string())
-                .and_then(|value| check(&value).map(|()| value));
-            match checked {
-                Ok(value) => return Ok(value),
-                Err(reason) => problem = reason,
-            }
-            prompt = format!(
-                "{}\n\n# 돌려받은 답\n앱이 아래 답을 받지 않았습니다. 이유: {problem}\n이유를 고친 전체 답을 다시 내세요.\n{answer}",
-                request.prompt
-            );
-        }
-        Err(format!(
-            "정해진 형식에 맞는 답을 받지 못했습니다. {problem}"
-        ))
+        let assistant: &dyn Assistant = self;
+        assistant.ask(request, check)
     }
+}
 
-    fn once(&self, request: &Request, prompt: &str) -> Result<Value, String> {
+impl Assistant for Caller {
+    fn answer(&self, request: &Request, prompt: &str) -> Result<Value, String> {
         let agent = request.choice.agent;
         let name = agent_name(agent.id());
         // Antigravity can neither be held to a format nor be kept from changing files.
