@@ -24,6 +24,7 @@ pub mod login;
 pub mod memory;
 pub mod models;
 mod notify;
+mod own_checks;
 pub mod reader;
 pub mod records;
 pub mod review;

@@ -9,7 +9,8 @@ const MOST_TURNS: u32 = 1000;
 /// What a node gets without a bot, too.
 const MOST_MINUTES: u32 = 60;
 const MOST_INSTRUCTIONS: usize = 20_000;
-const MOST_HOOKS: usize = 20;
+/// Evoroute takes one more, which `own_checks` adds.
+const MOST_HOOKS: usize = 19;
 pub const WEB_TOOLS: [&str; 2] = ["WebSearch", "WebFetch"];
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

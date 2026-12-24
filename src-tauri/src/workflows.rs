@@ -17,6 +17,7 @@ use crate::core::agent::AGENTS;
 pub use crate::core::agent::{Assistants, Choice, Level, Levels};
 pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
+use crate::own_checks::{self, HOW_TO_CHECK};
 use crate::space::Space;
 
 /// Marks the first line of a definition, which holds the graph as it was drawn. A past run is shown
@@ -185,6 +186,11 @@ impl Workflow {
             if let Some(note) = rest.and_then(|rest| rest.notes.get(&node.id)) {
                 prompt += &format!("\n\n{}", give(format!("note_{}", node.id), note));
             }
+            // Codex and Antigravity have their own rules for commands.
+            let checks_itself = node.mode == Mode::Change && agent == "claude";
+            if checks_itself {
+                prompt += &format!("\n\n{HOW_TO_CHECK}");
+            }
             prompt += &format!("\n\n{HOW_TO_ASK}");
 
             let mut route = json!({ "agent": agent });
@@ -229,10 +235,14 @@ impl Workflow {
                 },
                 "verify": verify,
             });
+            let mut guard = node.bot.as_ref().and_then(|bot| bot.guard());
+            if checks_itself {
+                guard = Some(own_checks::allow(guard));
+            }
+            if let Some(guard) = guard {
+                step["guard"] = guard;
+            }
             if let Some(bot) = &node.bot {
-                if let Some(guard) = bot.guard() {
-                    step["guard"] = guard;
-                }
                 if let Some(minutes) = bot.max_minutes {
                     step["timeout_minutes"] = json!(minutes);
                 }
