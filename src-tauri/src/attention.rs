@@ -197,7 +197,9 @@ impl Watch {
             item.since = item.since.or(known.since);
             if !is_new && !known.settled {
                 known.settled = true;
-                if matches!(item.turn, Turn::Answer | Turn::Done) {
+                // A run waits for the one before it all the time, but a task only for the account's limit.
+                let stands = item.turn == Turn::Waiting && item.open.kind == "task";
+                if stands || matches!(item.turn, Turn::Answer | Turn::Done) {
                     changes.fresh.push(item.clone());
                 }
             }
@@ -313,6 +315,7 @@ fn open(app: &AppHandle, space: Space, id: String) {
 fn notice(space: Space, item: &Item) -> Notice {
     let state = match item.turn {
         Turn::Answer => "답을 기다립니다",
+        Turn::Waiting => "사용량이 회복되기를 기다립니다",
         _ => "작업이 끝났습니다",
     };
     Notice {

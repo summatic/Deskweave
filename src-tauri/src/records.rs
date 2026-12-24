@@ -28,6 +28,7 @@ pub use sends::{Send, SendState, Step};
 const MIGRATIONS: &[&str] = &[
     include_str!("records.sql"),
     include_str!("records-2.sql"),
+    include_str!("records-3.sql"),
     include_str!("records/sends.sql"),
 ];
 const MAX_EVENTS: usize = 500;
@@ -398,7 +399,8 @@ fn connect(folder: &Path) -> Result<Connection, Failure> {
     Ok(db)
 }
 
-const TURNS: &str = "SELECT id, speaker, text, at, state, error, task, side, adopted FROM turns";
+const TURNS: &str =
+    "SELECT id, speaker, text, at, state, error, task, side, adopted, model FROM turns";
 
 /// What came with this request before, if anything did.
 fn known(db: &Transaction, request: &str, new: &Turn) -> Result<Option<Turn>, Failure> {
@@ -422,6 +424,10 @@ fn turn(row: &Row) -> rusqlite::Result<Turn> {
         task: row.get(6)?,
         side: row.get(7)?,
         adopted: row.get(8)?,
+        by: match row.get_ref(9)?.data_type() {
+            Type::Null => None,
+            _ => Some(from_json(row, 9)?),
+        },
     })
 }
 
@@ -432,8 +438,8 @@ fn add_turn(
     answers: Option<&str>,
 ) -> Result<(), Failure> {
     db.execute(
-        "INSERT INTO turns (id, request, speaker, text, at, answers, task, state, error, side, adopted)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        "INSERT INTO turns (id, request, speaker, text, at, answers, task, state, error, side, adopted, model)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             turn.id,
             request,
@@ -445,14 +451,16 @@ fn add_turn(
             word(&turn.state),
             turn.error,
             turn.side,
-            turn.adopted
+            turn.adopted,
+            turn.by.as_ref().map(to_json)
         ],
     )?;
     let kind = match turn.from {
         Speaker::User => "turn.said",
         Speaker::Secretary => "turn.answered",
     };
-    let body = json!({"answers": answers, "side": turn.side, "adopted": turn.adopted});
+    let body =
+        json!({"answers": answers, "side": turn.side, "adopted": turn.adopted, "model": turn.by});
     event(db, kind, Some(&turn.id), turn.task.as_deref(), &body)
 }
 

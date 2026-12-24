@@ -11,7 +11,7 @@ interface Connection {
 
 let chat: Chat & Connection = {
   connected: false,
-  secretary: { ready: false, model: null, problem: "비서에 연결하고 있습니다…" },
+  secretary: { ready: false, model: null, problem: "비서에 연결하고 있습니다…", hold: null },
   turns: [],
   tasks: [],
   sends: [],
@@ -60,6 +60,7 @@ export const beginTopic = () => act("chat_topic");
 export const readMemory = (side: string | null) => invoke<Memory>("chat_memory", { side });
 export const forget = (side: string | null, note: string) => act("chat_forget", { side, note });
 export const retryTurn = (turn: string) => act("chat_retry", { turn });
+export const lookAgain = () => act("chat_look_again", {});
 export const retryTask = (task: string) => act("task_retry", { task });
 export const cancelTask = (task: string) => act("task_cancel", { task });
 export const giveFeedback = (task: string, action: FeedbackAction, comment: string) =>
