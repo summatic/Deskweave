@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { useBots } from "../bots/store.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { usePolling } from "../polling.ts";
 import { Popover } from "../popover.tsx";
@@ -10,13 +11,13 @@ import { LevelsForm } from "../workflows/LevelsForm.tsx";
 import {
   addNode,
   connect,
-  describeChoice,
+  describeWorker,
   disconnect,
   fillLevels,
   type FlowNode,
   type Joined,
-  LEVEL_NAMES,
   type Levels,
+  needsReview,
   newId,
   NO_LEVELS,
   type Question,
@@ -50,6 +51,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
   const [engine, setEngine] = useState("Evoroute에 연결하고 있습니다…");
   const [draft, setDraft] = useState<Workflow | null>(params.draft ?? null);
   const [node, setNode] = useState("");
+  const bots = useBots().bots ?? [];
   const [asked, setAsked] = useState(0);
 
   const load = async () => {
@@ -108,11 +110,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
   const title = (showsJoined ? joined : flow)?.name || "워크플로우";
   useEffect(() => setTitle(title), [setTitle, title]);
   const picked = flow?.nodes.find((other) => other.id === node);
-  const who = ({ worker }: FlowNode) => {
-    if (worker.by === "choice") return describeChoice(worker, AGENT_NAMES);
-    const choice = levels[worker.level];
-    return `난이도 ${LEVEL_NAMES[worker.level]}${choice ? ` · ${describeChoice(choice, AGENT_NAMES)}` : ""}`;
-  };
+  const who = (node: FlowNode) => describeWorker(node, levels, bots, AGENT_NAMES);
 
   const saveLevels = async (next: Levels) => {
     await invoke("workflow_levels", { levels: next });
@@ -364,6 +362,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                   <Graph
                     key={flow.id}
                     nodes={flow.nodes}
+                    reviewed={(other) => needsReview(other, bots)}
                     selected={node}
                     who={who}
                     onSelect={setNode}
@@ -382,6 +381,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                         node={picked}
                         nodes={flow.nodes}
                         levels={levels}
+                        bots={bots}
                         onChange={(part) =>
                           changeNodes(flow.nodes.map((other) => (other === picked ? { ...other, ...part } : other)), false)
                         }

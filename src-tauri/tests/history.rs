@@ -110,6 +110,7 @@ fn hand_over(store: &Store) {
     let pass = &mut task.passes[0];
     pass.plan = Some(Plan {
         nodes: vec![PlannedNode {
+            bot: None,
             id: "edit".into(),
             name: "수정".into(),
             prompt: "고치세요".into(),

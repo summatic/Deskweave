@@ -9,8 +9,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::bots::Bot;
 use crate::call::{shortened, Caller, Request};
 use crate::evoroute::{Agent, Mode};
+use crate::space::Space;
 use crate::workflows::{Choice, Level, Levels, Node, Worker, Workflow};
 
 const TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -33,6 +35,7 @@ const PLANNER: &str = "\
 - 에이전트는 파일을 읽고 고칠 수 있지만 명령을 실행하지 못할 수 있습니다. 테스트, 빌드, 스크립트 실행을 `prompt`에 시키지 말고 `check`에 적습니다.
 - `check`는 그 `change` 노드가 끝난 뒤 앱이 직접 실행하는 셸 명령입니다. 실패하면 그 내용을 받은 에이전트가 다시 고칩니다. 그 프로젝트에 실제로 있는 테스트나 빌드 명령, 또는 고친 부분만 확인하는 짧은 명령을 씁니다. 마땅한 것이 없으면 빈 문자열로 둡니다.
 - `check`가 새로 만든 파일은 캐시나 빌드 결과로 보고 지웁니다. 그 파일이 사용자가 받을 결과물일 때만 `keep_files`를 true로 합니다.
+- `bot`은 `# 봇`에 있는 봇 가운데 그 노드를 맡길 봇의 `id`입니다. 사용자가 봇을 지명했으면 그 봇에게, 아니면 `description`이 그 일에 분명히 맞을 때만 맡기고, 그 밖에는 null입니다. 봇은 자기 지시문을 따로 받으므로 `prompt`에는 이번 일만 적습니다. `modes`에 없는 `mode`로는 맡길 수 없습니다.
 - `id`는 영문 소문자와 숫자로 짧게, `name`은 사용자가 알아볼 한국어로 짧게 씁니다.
 
 # 계획
@@ -99,6 +102,9 @@ pub struct PlannedNode {
     pub level: Level,
     pub after: Vec<String>,
     pub check: String,
+    /// The ID of the bot that does it.
+    #[serde(default)]
+    pub bot: Option<String>,
     /// Whether the files that `check` makes belong to the result.
     #[serde(default)]
     pub keep_files: bool,
@@ -194,15 +200,36 @@ pub struct Lead<'a> {
 }
 
 impl Lead<'_> {
-    pub fn plan(&self) -> Result<Plan, String> {
+    pub fn plan(&self, space: Space, bots: &[Bot]) -> Result<Plan, String> {
         let project = match &self.order.folder {
             Some(folder) => folder.as_str(),
             None => "없음. `ask` 노드만 쓸 수 있습니다.",
         };
-        let prompt = format!("# 프로젝트\n{project}\n\n{}\n\n계획을 내세요.", self.task());
+        let modes = |bot: &Bot| {
+            let mut modes = vec![Mode::Ask, Mode::Change];
+            modes.retain(|mode| bot.takes(space, *mode));
+            modes
+        };
+        let listed: Vec<Value> = bots
+            .iter()
+            .map(|bot| {
+                json!({
+                    "id": bot.id,
+                    "name": bot.name,
+                    "description": bot.description,
+                    "modes": modes(bot),
+                })
+            })
+            .collect();
+        let prompt = format!(
+            "# 프로젝트\n{project}\n\n# 봇\n{}\n\n{}\n\n계획을 내세요.",
+            json!(listed),
+            self.task()
+        );
         let request = self.request(PLANNER, prompt, plan_schema());
         self.caller.ask(&request, |plan: &Plan| {
-            plan.check(self.order.folder.is_some())
+            plan.check(self.order.folder.is_some())?;
+            plan.check_bots(space, bots)
         })
     }
 
@@ -292,6 +319,22 @@ impl Plan {
             .ok_or_else(|| "노드가 서로를 기다려 시작할 수 없습니다.".to_string())
     }
 
+    fn check_bots(&self, space: Space, bots: &[Bot]) -> Result<(), String> {
+        for node in &self.nodes {
+            let Some(id) = &node.bot else { continue };
+            let bot = bots.iter().find(|bot| bot.id == *id);
+            let bot =
+                bot.ok_or_else(|| format!("노드 {:?}의 봇 {id:?}는 없는 봇입니다.", node.id))?;
+            if !bot.takes(space, node.mode) {
+                return Err(format!(
+                    "노드 {:?}: ‘{}’ 봇은 이 `mode`로 일할 수 없습니다.",
+                    node.id, bot.name
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// How many nodes come before each one, on the longest way. None if some wait for each other.
     fn rows(&self) -> Option<HashMap<&str, usize>> {
         let mut rows: HashMap<&str, usize> = HashMap::new();
@@ -316,7 +359,15 @@ impl Plan {
     }
 
     /// The workflow that Evoroute runs. A difficulty without a model goes to the lead's own choice.
-    pub fn workflow(&self, id: &str, name: &str, levels: &Levels, lead: &Choice) -> Workflow {
+    /// Fails if a bot of the plan is gone, because the user may have asked for that one.
+    pub fn workflow(
+        &self,
+        id: &str,
+        name: &str,
+        levels: &Levels,
+        lead: &Choice,
+        bots: &[Bot],
+    ) -> Result<Workflow, String> {
         let rows = self.rows().unwrap_or_default();
         let mut columns: HashMap<usize, usize> = HashMap::new();
         let nodes = self
@@ -330,7 +381,7 @@ impl Plan {
                 let mut after = node.after.clone();
                 after.sort();
                 after.dedup();
-                Node {
+                let mut made = Node {
                     id: node.id.clone(),
                     name: node.name.trim().chars().take(40).collect(),
                     prompt: node.prompt.clone(),
@@ -348,17 +399,42 @@ impl Plan {
                     },
                     tidy: !node.keep_files,
                     review: false,
+                    bot: None,
                     x,
                     y: row as f64 * ROW,
+                };
+                if let Some(id) = &node.bot {
+                    let bot = bots.iter().find(|bot| bot.id == *id).ok_or_else(|| {
+                        format!("‘{}’ 노드를 맡은 봇이 그사이 삭제됐습니다. 비서에게 새로 지시해 주세요.", node.name)
+                    })?;
+                    bot.take(&mut made, node.level);
+                    if bot.choice.is_none() {
+                        let chosen = levels.get(node.level);
+                        // Only Claude Code keeps limits, so no other agent may get such a step.
+                        let keeps = |choice: &Choice| {
+                            bot.guard().is_none() || choice.agent == Agent::Claude
+                        };
+                        made.worker = if chosen.is_some_and(keeps) {
+                            Worker::Level { level: node.level }
+                        } else {
+                            let stand_in = worker(lead, made.mode);
+                            Worker::Choice(if keeps(&stand_in) {
+                                stand_in
+                            } else {
+                                Choice::default_of(Agent::Claude)
+                            })
+                        };
+                    }
                 }
+                Ok(made)
             })
-            .collect();
-        Workflow {
+            .collect::<Result<_, String>>()?;
+        Ok(Workflow {
             id: id.to_string(),
             name: name.to_string(),
             nodes,
             given: Vec::new(),
-        }
+        })
     }
 }
 
@@ -424,6 +500,7 @@ fn plan_schema() -> Value {
             "level": { "type": "string", "enum": ["high", "med", "easy"] },
             "after": list(text.clone()),
             "check": text,
+            "bot": { "type": ["string", "null"] },
             "keep_files": { "type": "boolean" },
         }))),
     }))
@@ -449,6 +526,7 @@ fn report_schema() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bots::Limits;
 
     fn node(id: &str, mode: Mode, after: &[&str]) -> PlannedNode {
         PlannedNode {
@@ -459,6 +537,7 @@ mod tests {
             level: Level::Med,
             after: after.iter().map(|id| id.to_string()).collect(),
             check: "npm test".into(),
+            bot: None,
             keep_files: false,
         }
     }
@@ -500,14 +579,18 @@ mod tests {
             model: "opus".into(),
             effort: String::new(),
         };
-        let flow = plan.workflow("t1", "이름", &Levels::default(), &lead);
+        let flow = plan
+            .workflow("t1", "이름", &Levels::default(), &lead, &[])
+            .unwrap();
         assert_eq!(flow.nodes[0].y, 2.0 * ROW);
         assert_eq!(flow.nodes[0].after, ["a", "b"]);
         assert_eq!(flow.nodes[0].check, "");
         assert_eq!(flow.nodes[1].check, "npm test");
         assert_eq!(flow.nodes[1].worker, Worker::Choice(lead.clone()));
         let codex = Choice::default_of(Agent::Codex);
-        let flow = plan.workflow("t1", "이름", &Levels::default(), &codex);
+        let flow = plan
+            .workflow("t1", "이름", &Levels::default(), &codex, &[])
+            .unwrap();
         assert_eq!(flow.nodes[1].worker, Worker::Choice(codex));
         let claude = Choice::default_of(Agent::Claude);
         assert_eq!(flow.nodes[0].worker, Worker::Choice(claude));
@@ -515,8 +598,54 @@ mod tests {
             med: Some(lead.clone()),
             ..Levels::default()
         };
-        let flow = plan.workflow("t1", "이름", &levels, &lead);
+        let flow = plan.workflow("t1", "이름", &levels, &lead, &[]).unwrap();
         assert_eq!(flow.nodes[1].worker, Worker::Level { level: Level::Med });
+    }
+
+    #[test]
+    fn a_step_with_limits_stays_on_claude_code() {
+        let mut limited = node("a", Mode::Change, &[]);
+        limited.bot = Some("b1".into());
+        let plan = Plan {
+            nodes: vec![limited],
+        };
+        let mut bot = Bot {
+            id: "b1".into(),
+            name: "봇".into(),
+            description: "일".into(),
+            instructions: "일".into(),
+            choice: None,
+            mode: Mode::Change,
+            review: false,
+            limits: Limits::default(),
+            hooks: vec![],
+            max_minutes: None,
+            ignored: vec![],
+        };
+        let codex = Choice::default_of(Agent::Codex);
+        let claude = Choice::default_of(Agent::Claude);
+        let opus = Choice {
+            model: "opus".into(),
+            ..claude.clone()
+        };
+        let who = |level: Option<&Choice>, lead: &Choice, bot: &Bot| {
+            let levels = Levels {
+                med: level.cloned(),
+                ..Levels::default()
+            };
+            let bots = std::slice::from_ref(bot);
+            let flow = plan.workflow("t1", "이름", &levels, lead, bots);
+            flow.unwrap().nodes.remove(0).worker
+        };
+        let by_level = Worker::Level { level: Level::Med };
+        assert_eq!(who(None, &codex, &bot), Worker::Choice(codex.clone()));
+        assert_eq!(who(Some(&codex), &codex, &bot), by_level);
+
+        bot.limits.max_turns = Some(5);
+        assert_eq!(who(None, &codex, &bot), Worker::Choice(claude.clone()));
+        assert_eq!(who(Some(&codex), &codex, &bot), Worker::Choice(claude));
+        assert_eq!(who(Some(&codex), &opus, &bot), Worker::Choice(opus.clone()));
+        assert_eq!(who(Some(&opus), &codex, &bot), by_level);
     }
 
     #[test]

@@ -8,6 +8,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::bots::Bot;
 use crate::call::{shortened, Caller, Request};
 use crate::desk::{new_id, From, Turn};
 use crate::lead::Order;
@@ -49,6 +50,7 @@ const ROLE: &str = "\
 - 사용자의 지시 원문은 앱이 리드에게 그대로 전달합니다. `brief`에는 앞 대화를 모르는 리드에게 필요한 배경만 적습니다.
 - 사용자가 말한 조건은 `constraints`에, 하지 말라고 한 것은 `exclusions`에 빠짐없이 적습니다. 사용자가 말하지 않은 것을 지어내지 않습니다.
 - `folder`는 `# 프로젝트`에 있는 경로를 그대로 씁니다. 특정 프로젝트의 일이 아니면 null입니다. 그때는 파일을 고칠 수 없고 조사와 글쓰기만 됩니다.
+- `# 봇`에는 사용자가 만든 봇이 있습니다. 사용자가 봇을 지명하면 그 이름을 `brief`에 적습니다. 지명하지 않은 일을 어느 봇이 할지는 리드가 정합니다. 목록에 없는 봇을 지명하면 맡기지 말고 없다고 답합니다. 봇을 만들고 고치고 지우는 일은 사용자가 왼쪽 목록에서 합니다.
 - 맡길 때 `reply`는 무엇을 맡겼는지 한두 문장으로 씁니다. 결과를 약속하지 않습니다.
 
 # 채널 에이전트에게 보내기
@@ -224,6 +226,7 @@ pub struct Asked {
     pub main: Option<Talk>,
     pub tasks: Vec<Underway>,
     pub projects: Vec<PathBuf>,
+    pub bots: Vec<Bot>,
     pub agents: Vec<Reachable>,
     /// The last messages to them.
     pub sends: Vec<Written>,
@@ -336,6 +339,11 @@ fn prompt(asked: &Asked) -> String {
         .iter()
         .map(|project| project.display().to_string())
         .collect();
+    let bots: Vec<Value> = asked
+        .bots
+        .iter()
+        .map(|bot| json!({ "name": bot.name, "description": bot.description }))
+        .collect();
     let ended = asked.tasks.iter().filter(|task| task.order.is_none());
     let mut old = ended.count().saturating_sub(MOST_ENDED_TASKS);
     let left_out = match old {
@@ -355,8 +363,9 @@ fn prompt(asked: &Asked) -> String {
         sections("본 대화", main, MOST_CHARS_OF_MAIN)
     });
     format!(
-        "# 프로젝트\n{}\n\n# 작업\n{left_out}{}\n\n# 채널 에이전트\n{}\n\n# 보낸 글\n{}\n\n{main}{}마지막 말에 답하세요.",
+        "# 프로젝트\n{}\n\n# 봇\n{}\n\n# 작업\n{left_out}{}\n\n# 채널 에이전트\n{}\n\n# 보낸 글\n{}\n\n{main}{}마지막 말에 답하세요.",
         json!(projects),
+        json!(bots),
         json!(tasks),
         json!(asked.agents),
         json!(asked.sends),
@@ -440,6 +449,7 @@ mod tests {
                 main,
                 tasks: vec![],
                 projects: vec![],
+                bots: vec![],
                 agents: vec![],
                 sends: vec![],
             })
@@ -505,6 +515,7 @@ mod tests {
             main: None,
             tasks,
             projects: vec![],
+            bots: vec![],
             agents: vec![],
             sends: vec![],
         });

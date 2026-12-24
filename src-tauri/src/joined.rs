@@ -703,6 +703,7 @@ mod tests {
             check: String::new(),
             tidy: false,
             review: false,
+            bot: None,
             x: 0.0,
             y: 0.0,
         };

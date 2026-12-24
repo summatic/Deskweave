@@ -1,3 +1,4 @@
+import type { Bot } from "../bots/model.ts";
 import type { Mode } from "../panes/agents-model.ts";
 import { AGENT_NAMES } from "../panes/agents-model.ts";
 import { ChoicePicker } from "./ChoicePicker.tsx";
@@ -13,21 +14,26 @@ import {
   SUGGESTED_LEVELS,
 } from "./model.ts";
 
+/** In front of a bot's ID in the list of who can do the work. */
+const BOT = "bot:";
+
 interface NodeEditorProps {
   space: string;
   node: FlowNode;
   nodes: FlowNode[];
   levels: Levels;
+  bots: Bot[];
   onChange(change: Partial<FlowNode>): void;
   onOpenLevels(): void;
   onFillLevels(): void;
   onRemove(): void;
 }
 
-export function NodeEditor({ space, node, nodes, levels, onChange, onOpenLevels, onFillLevels, onRemove }: NodeEditorProps) {
+export function NodeEditor({ space, node, nodes, levels, bots, onChange, onOpenLevels, onFillLevels, onRemove }: NodeEditorProps) {
   const agents = agentsFor(space, node.mode);
   const { worker } = node;
-  const chosen = worker.by === "level" ? levels[worker.level] : worker;
+  const bot = worker.by === "bot" ? bots.find(({ id }) => id === worker.bot) : undefined;
+  const chosen = worker.by === "choice" ? worker : (bot?.choice ?? levels[worker.level]);
   const others = nodes.filter((other) => other.id !== node.id);
 
   return (
@@ -54,11 +60,19 @@ export function NodeEditor({ space, node, nodes, levels, onChange, onOpenLevels,
         </select>
       </label>
       <label>
-        맡길 모델
+        누가 할지
         <select
-          value={worker.by === "level" ? worker.level : ""}
+          value={worker.by === "level" ? worker.level : worker.by === "bot" ? BOT + worker.bot : ""}
           onChange={(event) => {
-            const level = event.target.value as Level | "";
+            const { value } = event.target;
+            if (value.startsWith(BOT)) {
+              const id = value.slice(BOT.length);
+              const readsOnly = bots.some((other) => other.id === id && other.mode === "ask");
+              const level = worker.by === "choice" ? "med" : worker.level;
+              onChange({ worker: { by: "bot", bot: id, level }, ...(readsOnly && { mode: "ask" }) });
+              return;
+            }
+            const level = value as Level | "";
             const start = chosen ?? { agent: "claude" as const, model: "", effort: "" };
             onChange({
               worker: level
@@ -72,9 +86,29 @@ export function NodeEditor({ space, node, nodes, levels, onChange, onOpenLevels,
               난이도 {LEVEL_NAMES[level]}
             </option>
           ))}
-          <option value="">직접 지정</option>
+          <option value="">모델 직접 지정</option>
+          {worker.by === "bot" && !bot && <option value={BOT + worker.bot}>삭제된 봇</option>}
+          {bots.map(({ id, name }) => (
+            <option key={id} value={BOT + id}>
+              봇 {name}
+            </option>
+          ))}
         </select>
       </label>
+      {worker.by === "bot" && !bot && <p className="flow-error">맡은 봇을 찾지 못했습니다. 다시 골라 주세요.</p>}
+      {worker.by === "bot" && bot && !bot.choice && (
+        <label>
+          난이도
+          <select value={worker.level} onChange={(event) => onChange({ worker: { ...worker, level: event.target.value as Level } })}>
+            {LEVELS.map((level) => (
+              <option key={level} value={level}>
+                {LEVEL_NAMES[level]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {bot?.mode === "ask" && node.mode === "change" && <p className="flow-error">이 봇은 읽기만 할 수 있습니다.</p>}
       {worker.by === "choice" ? (
         <ChoicePicker
           label="노드"
@@ -86,9 +120,11 @@ export function NodeEditor({ space, node, nodes, levels, onChange, onOpenLevels,
       ) : chosen ? (
         <div className="flow-row">
           <span className="flow-hint">{describeChoice(chosen, AGENT_NAMES)}</span>
-          <button type="button" onClick={onOpenLevels}>
-            바꾸기
-          </button>
+          {!bot?.choice && (
+            <button type="button" onClick={onOpenLevels}>
+              바꾸기
+            </button>
+          )}
         </div>
       ) : (
         <div className="flow-unset" role="status">
@@ -127,8 +163,13 @@ export function NodeEditor({ space, node, nodes, levels, onChange, onOpenLevels,
         </label>
       )}
       <label className="flow-check">
-        <input type="checkbox" checked={node.review ?? false} onChange={(event) => onChange({ review: event.target.checked })} />
-        결과를 내가 승인하면 다음으로
+        <input
+          type="checkbox"
+          checked={bot?.review || (node.review ?? false)}
+          disabled={bot?.review}
+          onChange={(event) => onChange({ review: event.target.checked })}
+        />
+        결과를 내가 승인하면 다음으로{bot?.review && " (봇 설정)"}
       </label>
       {others.length > 0 && (
         <fieldset>

@@ -169,3 +169,16 @@
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
+
+.bot-head {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* However many bots there are, the work below stays in reach. */
+.bot-list {
+  flex: none;
+  max-height: 40%;
+  overflow-y: auto;
+}

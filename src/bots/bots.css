@@ -1,0 +1,103 @@
+.bot-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px 0;
+  overflow-y: auto;
+}
+
+.bot-form > * {
+  width: 100%;
+  max-width: 720px;
+}
+
+.bot-form section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bot-form :is(h3, p) {
+  margin: 0;
+}
+
+.bot-form h3 {
+  font-size: 13px;
+}
+
+.bot-form :is(p, small) {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bot-form label:not(.bot-check) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bot-form textarea {
+  resize: vertical;
+}
+
+.bot-form section > button {
+  align-self: flex-start;
+}
+
+.bot-form .bot-error {
+  color: var(--error);
+  white-space: pre-wrap;
+}
+
+.bot-form .flow-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bot-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bot-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.bot-hook {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bot-hook > input {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+
+.bot-hook > .bot-command {
+  flex: 3 1 220px;
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+/* In view while the form scrolls. */
+.bot-form > footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.bot-form > footer > .bot-error {
+  width: 100%;
+}

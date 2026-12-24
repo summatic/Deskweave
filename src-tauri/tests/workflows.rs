@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use deskweave_lib::attention::Turn;
+use deskweave_lib::bots::{Bot, Limits};
 use deskweave_lib::chain::Verdict;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
 use deskweave_lib::history::{Query, Recorder};
@@ -106,6 +107,7 @@ fn node(id: &str, mode: Mode, prompt: &str, after: &[&str]) -> Node {
         check: String::new(),
         tidy: false,
         review: false,
+        bot: None,
         x: 0.0,
         y: 0.0,
     }
@@ -285,6 +287,52 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         detail["mission"]["workspace"],
         step(&detail, "both")["workspace"]
     );
+
+    // A node of a bot follows the bot's changes, and keeps the bot from being deleted.
+    let mut bot = Bot {
+        id: "bot1".into(),
+        name: "검토자".into(),
+        description: "검토".into(),
+        instructions: "꼼꼼히 {{읽는다}}".into(),
+        choice: Some(claude("haiku", "")),
+        mode: Mode::Ask,
+        review: false,
+        limits: Limits::default(),
+        hooks: Vec::new(),
+        max_minutes: None,
+        ignored: Vec::new(),
+    };
+    assert_eq!(flows.save_bot(&bot).unwrap(), None);
+    let mut by_bot = node("own", Mode::Ask, "일", &[]);
+    by_bot.worker = Worker::Bot {
+        bot: "bot1".into(),
+        level: Level::Easy,
+    };
+    let mut staffed = Workflow {
+        id: "flow5".into(),
+        name: "봇".into(),
+        nodes: vec![by_bot],
+        given: Vec::new(),
+    };
+    assert_eq!(flows.save(&staffed).unwrap(), None);
+    bot.limits.files = vec![".env".into()];
+    assert_eq!(flows.save_bot(&bot).unwrap(), None);
+    let run = start(&flows, "flow5", &repo, "");
+    let detail = wait(&engine, &run, finished);
+    assert_eq!(detail["mission"]["workflow_ver"], 2);
+    let own = output(&engine, &detail, "own");
+    for part in [
+        "--model haiku",
+        "Read(.env)",
+        "당신은 ‘검토자’입니다.\n꼼꼼히 {{읽는다}}",
+    ] {
+        assert!(own.contains(part), "{part}: {own}");
+    }
+    assert!(flows.delete_bot("bot1").unwrap_err().contains("‘봇’"));
+    staffed.nodes[0].mode = Mode::Change;
+    assert!(flows.save(&staffed).unwrap().unwrap().contains("읽기만"));
+    flows.delete("flow5").unwrap();
+    flows.delete_bot("bot1").unwrap();
 
     // A node that fails is not started again, and the ones after it do not run.
     let broken = Workflow {
