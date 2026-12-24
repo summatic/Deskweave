@@ -11,8 +11,9 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::WebviewWindow;
+use tauri::{State, WebviewWindow};
 
+use crate::desk::Desks;
 use crate::evoroute::checked;
 use crate::workflows::{workflows_for, Node, Rest, Workflow, Workflows, OWN_PREFIX};
 
@@ -542,17 +543,24 @@ pub fn workflow_run_detail(window: WebviewWindow, id: String) -> Result<Value, S
 #[tauri::command(async)]
 pub fn workflow_review(
     window: WebviewWindow,
+    desks: State<'_, Desks>,
     run: String,
     attempt: String,
     verdict: Verdict,
     note: String,
 ) -> Result<(), String> {
-    workflows_for(&window)?.review(checked(&run)?, &attempt, verdict, &note)
+    workflows_for(&window)?.review(checked(&run)?, &attempt, verdict, &note)?;
+    desks.of(&window)?.rejoin(&run)
 }
 
 #[tauri::command(async)]
-pub fn workflow_resume(window: WebviewWindow, run: String) -> Result<(), String> {
-    workflows_for(&window)?.resume(checked(&run)?)
+pub fn workflow_resume(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    run: String,
+) -> Result<(), String> {
+    workflows_for(&window)?.resume(checked(&run)?)?;
+    desks.of(&window)?.rejoin(&run)
 }
 
 #[tauri::command(async)]

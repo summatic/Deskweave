@@ -52,8 +52,10 @@ impl Assistant for Echo {
         }
         if request.schema["properties"]["status"].is_object() {
             let read = request.prompt.contains("답 a7");
+            let failed = request.prompt.contains("전체: 실패");
+            let status = if failed { "failed" } else { "done" };
             return Ok(
-                json!({ "status": "done", "conclusion": format!("읽음: {read}"), "verification": [],
+                json!({ "status": status, "conclusion": format!("읽음: {read}"), "verification": [],
                 "artifact": { "title": "보고", "body": "본문" }, "feedback": null, "next": "없음",
                 "limits": [] }),
             );
@@ -229,4 +231,43 @@ fn a_task_goes_through_its_steps_and_a_broken_engine_ends_it_at_once() {
     let task = settled(2);
     assert_eq!(task.state, TaskState::Failed);
     assert_eq!(task.error.as_deref(), Some("설정이 깨짐"));
+}
+
+#[test]
+fn a_task_follows_its_run_when_the_user_lets_it_go_on() {
+    let plans = Plans(Arc::new(Mutex::new([0.0, 0.0])));
+    let script = Script::default();
+    let ended = |succeeded| {
+        Ok(RunState::Ended(Ended {
+            succeeded,
+            workspace: None,
+            steps: vec![],
+        }))
+    };
+    *script.looks.lock().unwrap() = vec![ended(false)];
+    let (_home, desk) = desk("rejoin", &plans, &script);
+    let settled = |state: TaskState| {
+        eventually("the end of a task", || {
+            let task = desk.chat().unwrap().tasks.pop()?;
+            (task.state == state && task.result.is_some()).then_some(task)
+        })
+    };
+    desk.say("r1", "맡겨").unwrap();
+    let task = settled(TaskState::Failed);
+    assert_eq!(task.versions, 1);
+
+    // Nothing follows a run that did not go on, or one that is not the task's.
+    *script.looks.lock().unwrap() = vec![ended(false)];
+    desk.rejoin("m1").unwrap();
+    desk.rejoin("other").unwrap();
+    assert_eq!(settled(TaskState::Failed).versions, 1);
+
+    script.asked.lock().unwrap().clear();
+    *script.looks.lock().unwrap() = vec![Ok(RunState::Working), ended(true)];
+    desk.rejoin("m1").unwrap();
+    let task = settled(TaskState::Done);
+    assert_eq!((task.versions, task.error), (2, None));
+    // The same run, without another plan or start.
+    let asked = script.asked.lock().unwrap().clone();
+    assert_eq!(asked, ["look m1", "reach", "look m1"]);
 }

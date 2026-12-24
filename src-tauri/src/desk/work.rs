@@ -17,7 +17,7 @@ use crate::balance::{Handover, Hold};
 use crate::changes::{Changed, Patch};
 use crate::core::ports::{Answer, Ended, RunState};
 use crate::core::task::STOPPED;
-use crate::core::task::{Action, Remark, Stage, Task, TaskState};
+use crate::core::task::{Action, Pass, Remark, Stage, Task, TaskState};
 use crate::lead::{self, Lead, Outcome, Report, Round, Status};
 use crate::review;
 use crate::space::SpaceDirs;
@@ -154,13 +154,7 @@ impl Desk {
             }
             let pass = task.pass_mut();
             if pass.report.is_some() || pass.cancelled {
-                // A remark the user already made says more than the button.
-                pass.remark.get_or_insert_with(|| Remark {
-                    action: Action::Retry,
-                    comment: String::new(),
-                    at: now(),
-                });
-                task.next_pass();
+                begin_again(task);
             }
             let pass = task.pass_mut();
             pass.confirmed = pass.handovers.len();
@@ -170,6 +164,47 @@ impl Desk {
             Ok(())
         })?;
         self.start(id);
+        Ok(())
+    }
+
+    /// Follows a run that had ended with its task, once the user has let it go on in the workflow.
+    pub fn rejoin(&self, run: &str) -> Result<(), String> {
+        let ended = |task: &Task| {
+            let pass = task.pass();
+            let over = match task.state {
+                TaskState::Failed => true,
+                TaskState::Feedback => pass.report.is_some(),
+                _ => false,
+            };
+            over && pass.run.as_deref() == Some(run)
+        };
+        let Some(Task { id, .. }) = self.0.records.tasks()?.into_iter().find(ended) else {
+            return Ok(());
+        };
+        let state = self.0.runs.look(run)?.state;
+        if matches!(state, RunState::Ended(_) | RunState::Cancelled) {
+            return Ok(());
+        }
+        self.update(&id, |task| {
+            if !ended(task) {
+                return Ok(());
+            }
+            let pass = task.pass().clone();
+            if pass.report.is_some() || pass.cancelled {
+                begin_again(task);
+                *task.pass_mut() = Pass {
+                    plan: pass.plan,
+                    workflow: pass.workflow,
+                    run: pass.run,
+                    ..Pass::default()
+                };
+            }
+            task.state = TaskState::Waiting;
+            task.stage = None;
+            task.error = None;
+            Ok(())
+        })?;
+        self.start(&id);
         Ok(())
     }
 
@@ -558,6 +593,17 @@ impl Desk {
             Ok(())
         })
     }
+}
+
+/// Adds a pass for the work that the user wants done again.
+fn begin_again(task: &mut Task) {
+    // A remark the user already made says more than the button.
+    task.pass_mut().remark.get_or_insert_with(|| Remark {
+        action: Action::Retry,
+        comment: String::new(),
+        at: now(),
+    });
+    task.next_pass();
 }
 
 /// Writes the result where the Artifacts pane shows it. Each pass gets a new file, so the earlier
