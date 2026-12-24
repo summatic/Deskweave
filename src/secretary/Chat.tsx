@@ -1,8 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { AgentIcon, CloseIcon, PlusIcon, SendIcon } from "../icons.tsx";
 import type { Item } from "../inbox/items.ts";
 import { markSeen } from "../inbox/store.ts";
 import { StateMark, StateName } from "../state.tsx";
+import { SEND_NAMES, SEND_STATES, type Send, sendsOfTurn } from "../slack/model.ts";
 import { MemoryPanel, turnElement, useMemory } from "./Memory.tsx";
 import { canBeginTopic, canCancel, choiceName, handoverText, type Hold, holdText, type Side, STAGE_NAMES, type Task, type Turn, turnsOf } from "./model.ts";
 import { adopt, beginSide, beginTopic, cancelTask, closeSide, lookAgain, retryTask, retryTurn, send, useChat } from "./store.ts";
@@ -27,7 +29,7 @@ const NEW_SIDE = "new";
 /** The conversation with the secretary. It stays mounted, whatever else is open. */
 export function Chat(props: ChatProps) {
   const chat = useChat();
-  const { secretary, tasks, sides, topics } = chat;
+  const { secretary, tasks, sends, sides, topics } = chat;
   /** A side chat's ID, or null for the main conversation. */
   const [place, setPlace] = useState<string | null>(null);
   const [remembering, setRemembering] = useState(false);
@@ -121,6 +123,7 @@ export function Chat(props: ChatProps) {
               <TurnView
                 turn={turn}
                 task={tasks.find(({ id }) => id === turn.task)}
+                sends={sendsOfTurn(sends, turn.id)}
                 adopted={sides.find(({ id }) => id === turn.adopted)}
                 hold={secretary.hold}
                 onPlace={setPlace}
@@ -258,6 +261,8 @@ function LookNow({ waiting, failed, onOpen, onFeedback }: ChatProps) {
 interface TurnViewProps extends ChatProps {
   turn: Turn;
   task?: Task;
+  /** What it wrote to agents outside. */
+  sends: Send[];
   /** The side chat that the user took this from. */
   adopted?: Side;
   /** Why the secretary cannot answer now. */
@@ -265,7 +270,7 @@ interface TurnViewProps extends ChatProps {
   onPlace(side: string): void;
 }
 
-function TurnView({ turn, task, adopted, hold, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
+function TurnView({ turn, task, sends, adopted, hold, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
   const run = (action: Promise<void>) => void action.catch((error) => notify(String(error)));
   return (
     <article className="turn" data-from={turn.from}>
@@ -330,6 +335,24 @@ function TurnView({ turn, task, adopted, hold, onPlace, onOpen, onFeedback, noti
           </div>
         </div>
       )}
+      {sends.map((send) => (
+        <div key={send.id} className="task-card" data-state={SEND_STATES[send.state]}>
+          <div>
+            <StateMark state={SEND_STATES[send.state]} />
+            <strong>{send.agent_name}에게</strong>
+            <span>
+              {SEND_NAMES[send.state]}
+              {send.automatic && " · 자동"}
+            </span>
+          </div>
+          <p className="send-text">{send.text}</p>
+          {send.reason && send.state !== "dropped" && <p>{send.reason}</p>}
+          <div>
+            {["feedback", "failed", "unknown"].includes(send.state) && <button onClick={onFeedback}>확인하기</button>}
+            {send.link && <button onClick={() => run(invoke("open_link", { url: send.link }))}>Slack에서 보기</button>}
+          </div>
+        </div>
+      ))}
     </article>
   );
 }

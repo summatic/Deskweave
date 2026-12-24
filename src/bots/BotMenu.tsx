@@ -1,14 +1,15 @@
-import { AgentIcon, ChannelIcon, PlusIcon } from "../icons.tsx";
+import { AgentIcon, PlusIcon } from "../icons.tsx";
 import { AGENT_NAMES } from "../panes/agents-model.ts";
 import { Popover } from "../popover.tsx";
 import type { Secretary } from "../secretary/model.ts";
-import type { SlackState } from "../work/use-work.ts";
+import { ChannelBots } from "../slack/ChannelBots.tsx";
+import type { Settings } from "../slack/model.ts";
 import { newId } from "../workflows/model.ts";
 import { useBots } from "./store.ts";
 
 interface BotMenuProps {
   secretary: Secretary;
-  slack: SlackState | null;
+  slack: Settings | null;
   onOpen(kind: string, params?: object): void;
   /** Goes to the chat. */
   onSecretary(): void;
@@ -49,11 +50,7 @@ export function BotMenu({ secretary, slack, onOpen, onSecretary }: BotMenuProps)
             <span className="work-meta">{bot.choice ? bot.choice.model || AGENT_NAMES[bot.choice.agent] : "난이도별"}</span>
           </button>
         ))}
-        <button className="work-row" onClick={() => onOpen("slack")}>
-          <ChannelIcon />
-          <span className="work-title">Slack</span>
-          <span className="work-meta">{describeSlack(slack)}</span>
-        </button>
+        <ChannelBots slack={slack} onOpen={onOpen} />
         {problems.map((problem) => (
           <p key={problem} className="work-note" role="alert">
             봇 파일을 읽지 못했습니다. {problem}
@@ -62,9 +59,4 @@ export function BotMenu({ secretary, slack, onOpen, onSecretary }: BotMenuProps)
       </div>
     </>
   );
-}
-
-function describeSlack(slack: SlackState | null): string {
-  if (!slack?.team) return "연결 안 됨";
-  return slack.enabled ? `채널 ${slack.channels.length}개` : "꺼짐";
 }

@@ -12,26 +12,28 @@ import {
   useViewportStore,
 } from "@xyflow/react";
 import { useEffect, useState } from "react";
-import { canConnect, type FlowNode } from "./model.ts";
+import { canConnect, type Drawn } from "./model.ts";
 import { StateName } from "../state.tsx";
 import type { State } from "../states.ts";
 import "@xyflow/react/dist/base.css";
 
 type Card = Node<{ name: string; who: string; review: boolean; phase?: State }, "card">;
 
-interface GraphProps {
-  nodes: FlowNode[];
+interface GraphProps<N extends Drawn> {
+  nodes: N[];
   selected: string;
   /** Who does the node's work, as shown on it. */
-  who(node: FlowNode): string;
+  who(node: N): string;
   /** Whether the person approves the result first. Without it, what the node itself says. */
-  reviewed?(node: FlowNode): boolean;
+  reviewed?(node: N): boolean;
   /** Set for a run. */
-  phase?(node: FlowNode): State;
+  phase?(node: N): State;
   onSelect(id: string): void;
   /** Left out for a run, which cannot be edited. */
   edit?: {
     move(moved: Map<string, { x: number; y: number }>): void;
+    /** Left out where a link that cannot be made is not worth a word. */
+    canConnect?(from: string, to: string): boolean;
     connect(from: string, to: string): void;
     disconnect(edges: { from: string; to: string }[]): void;
     remove(ids: string[]): void;
@@ -73,7 +75,7 @@ function Refit() {
 }
 
 /** The workflow drawn as connected cards. The library keeps sizes and selection, the caller the rest. */
-export function Graph({ nodes, selected, who, reviewed = (node) => node.review ?? false, phase, onSelect, edit }: GraphProps) {
+export function Graph<N extends Drawn>({ nodes, selected, who, reviewed = (node) => node.review ?? false, phase, onSelect, edit }: GraphProps<N>) {
   const [cards, setCards] = useState<Card[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   // What the cards show, so that a poll without news does not redraw them.
@@ -118,7 +120,7 @@ export function Graph({ nodes, selected, who, reviewed = (node) => node.review ?
       onPaneClick={() => onSelect("")}
       onNodeDragStop={(_, __, dragged) => edit?.move(new Map(dragged.map((card) => [card.id, card.position])))}
       onConnect={({ source, target }) => edit?.connect(source, target)}
-      isValidConnection={({ source, target }) => canConnect(nodes, source, target)}
+      isValidConnection={({ source, target }) => (edit?.canConnect ? edit.canConnect(source, target) : canConnect(nodes, source, target))}
       onDelete={({ nodes: gone, edges: cut }) => {
         if (gone.length > 0) edit?.remove(gone.map((card) => card.id));
         else edit?.disconnect(cut.map((edge) => ({ from: edge.source, to: edge.target })));

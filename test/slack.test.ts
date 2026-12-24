@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Feed, withNewest, withOlder } from "../src/slack/feed.ts";
+import { type ChannelAgent, describeLast, reachOf, type Send, sendsOfTurn, sendsToReview, type Settings } from "../src/slack/model.ts";
 import { parseSlackText } from "../src/slack/text.ts";
 
 test("names, links and escaped characters are readable", () => {
@@ -50,4 +51,38 @@ test("edited and deleted messages are corrected", () => {
 
 test("a missed stretch is not hidden", () => {
   assert.deepEqual(withNewest(feed(false, "1", "2"), feed(true, "8", "9")), feed(true, "8", "9"));
+});
+
+const agent: ChannelAgent = { id: "U1", name: "Pickle", channel: "C1", automatic: false };
+const settings = (status: Partial<Settings["status"]>): Settings => ({
+  enabled: true,
+  team: "팀",
+  channels: [{ id: "C1", name: "agents" }],
+  agents: [agent],
+  sender: null,
+  status: { connection: "connected", problem: null, channels: {}, ...status },
+});
+
+test("a lost channel shows as lost although Slack itself answers", () => {
+  const reach = (status: Partial<Settings["status"]>) => reachOf(settings(status), "C1").state;
+  assert.equal(reach({ channels: { C1: { problem: null, last: {} } } }), "connected");
+  assert.equal(reach({ channels: { C1: { problem: "앱이 없습니다", last: {} } } }), "lost");
+  assert.equal(reach({}), "checking");
+  assert.equal(reach({ connection: "lost", channels: { C1: { problem: null, last: {} } } }), "lost");
+});
+
+test("a turn shows the version of its message that took its place last", () => {
+  const send = (id: string, state: Send["state"], turn: string | null, replaces: string | null = null): Send => ({
+    ...{ id, state, turn, replaces, author: turn ? "secretary" : "user", channel: "C1", channel_name: "agents" },
+    ...{ agent: "U1", agent_name: "Pickle", text: id, at: 1, automatic: false, reason: null, link: null },
+  });
+  const sends = [send("a", "dropped", "t1"), send("b", "dropped", null, "a"), send("c", "unknown", null, "b"), send("d", "feedback", "t2")];
+  assert.deepEqual(sendsOfTurn(sends, "t1").map(({ id }) => id), ["c"]);
+  assert.deepEqual(sendsToReview(sends).map(({ id }) => id), ["c", "d"]);
+});
+
+test("the time of a bot's last message is told in words", () => {
+  assert.equal(describeLast("", 0), "최근 글 없음");
+  assert.equal(describeLast("60.000100", 70_000), "방금");
+  assert.equal(describeLast("60.000100", 60_000 * 6), "4분 전");
 });

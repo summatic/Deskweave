@@ -2,6 +2,7 @@
 
 import { whenText } from "../accounts.ts";
 import { AGENT_NAMES } from "../panes/agents-model.ts";
+import type { Send } from "../slack/model.ts";
 import type { State } from "../states.ts";
 import type { Choice } from "../workflows/model.ts";
 
@@ -141,6 +142,8 @@ export interface Chat {
   secretary: Secretary;
   turns: Turn[];
   tasks: Task[];
+  /** To agents outside, by the secretary and by the user. */
+  sends: Send[];
   sides: Side[];
   topics: Topic[];
 }
