@@ -9,13 +9,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use serde_json::{json, Value};
 
 use super::{lock, now, Desk};
 use crate::agents::readable;
 use crate::apply::{Applied, Work};
 use crate::balance::{Handover, Hold};
 use crate::changes::{Changed, Patch};
+use crate::core::ports::{Answer, Ended, RunState};
 use crate::core::task::STOPPED;
 use crate::core::task::{Action, Remark, Stage, Task, TaskState};
 use crate::lead::{self, Lead, Outcome, Report, Round, Status};
@@ -363,14 +363,14 @@ impl Desk {
                 Ok(())
             })?;
         } else {
-            self.reach_engine()?;
+            self.0.runs.reach()?;
         }
 
         if self.task(id)?.pass().report.is_none() {
-            let detail = self.follow(id, stopped)?;
+            let ended = self.follow(id, stopped)?;
             let task = self.task(id)?;
-            let outcomes = self.outcomes(&task, &detail)?;
-            let changed = detail["mission"]["workspace"].as_str();
+            let outcomes = self.outcomes(&task, &ended)?;
+            let changed = ended.workspace.as_deref();
             // Fixed now, so that what the user sees and approves cannot change afterwards.
             self.update(id, |task| {
                 task.pass_mut().workspace = changed.map(str::to_string);
@@ -378,7 +378,6 @@ impl Desk {
             })?;
             let commit = self.commit(id)?;
             let folder = changed.map_or(folder, |changed| readable(changed, &dirs));
-            let succeeded = detail["mission"]["status"] == "succeeded";
             let report = self.as_lead(id, Stage::Reporting, stopped, |choice| {
                 Lead {
                     caller: &*self.0.assistant,
@@ -388,7 +387,7 @@ impl Desk {
                     folder: &folder,
                     stopped,
                 }
-                .report(&outcomes, succeeded)
+                .report(&outcomes, ended.succeeded)
             })?;
             let artifact = write_artifact(&dirs, &task, &report)?;
             self.update(id, |task| {
@@ -444,7 +443,7 @@ impl Desk {
         lead: &Choice,
         folder: &Path,
     ) -> Result<String, String> {
-        self.reach_engine()?;
+        self.0.runs.reach()?;
         let task = self.task(id)?;
         let plan = task.pass().plan.as_ref().ok_or("계획이 없습니다.")?;
         let flow_id = format!("{id}r{}", task.passes.len());
@@ -458,76 +457,46 @@ impl Desk {
             }
             request = "할 일 아래의 ‘지시’를 보세요.".to_string();
         }
-        if let Some(run) = flows.runs(&flow_id)?["missions"][0]["id"].as_str() {
-            return Ok(run.to_string());
+        let runs = &self.0.runs;
+        if let Some(run) = runs.find(&flow_id)? {
+            return Ok(run);
         }
-        if let Some(problem) = flows.save(&flow)? {
+        if let Some(problem) = runs.save(&flow)? {
             return Err(format!("계획을 실행할 수 없습니다. {problem}"));
         }
         self.update(id, |task| {
             task.pass_mut().workflow = Some(flow_id.clone());
             Ok(())
         })?;
-        let started = flows.run(&flow_id, &folder.display().to_string(), &request)?;
-        let run = started["id"].as_str().ok_or("실행 ID를 받지 못했습니다.")?;
-        Ok(run.to_string())
+        runs.start(&flow_id, folder, &request)
     }
 
-    /// Waits until the run has ended and returns its details.
-    pub(super) fn follow(&self, id: &str, stopped: &AtomicBool) -> Result<Value, String> {
-        let engine = self.engine()?;
+    /// Waits until the run has ended and returns what it came to.
+    fn follow(&self, id: &str, stopped: &AtomicBool) -> Result<Ended, String> {
+        let runs = &self.0.runs;
         let run = self.task(id)?.pass().run.clone().unwrap_or_default();
-        // The Evoroute run it stands at. Edits during a pause lead to a new one.
         let mut part = run.clone();
         self.enter(id, Stage::Running)?;
         let mut reached = Instant::now();
         let mut cancelled: Option<Instant> = None;
         loop {
-            let detail = match self.workflows()?.run_detail(&run) {
-                Ok(detail) => {
-                    if let Some(last) = detail["mission"]["id"].as_str() {
-                        part = last.to_string();
-                    }
-                    reached = Instant::now();
-                    Some(detail)
+            let seen = runs.look(&run)?;
+            part = seen.part.unwrap_or(part);
+            if !matches!(seen.state, RunState::OutOfReach(_)) {
+                reached = Instant::now();
+            }
+            let since = cancelled.map(|at| at.elapsed());
+            let state = match next(seen.state, reached.elapsed(), since) {
+                Next::Finish(ended) => return Ok(ended),
+                Next::GiveUp(reason) => return Err(reason),
+                Next::Stop(reason) => {
+                    self.update(id, |task| {
+                        task.pass_mut().cancelled = true;
+                        Ok(())
+                    })?;
+                    return Err(reason.into());
                 }
-                Err(error) if reached.elapsed() > PATIENCE => return Err(error),
-                Err(_) => None,
-            };
-            let status = detail
-                .as_ref()
-                .and_then(|detail| detail["mission"]["status"].as_str())
-                .unwrap_or_default()
-                .to_string();
-            let status = status.as_str();
-            let ended = [
-                "succeeded",
-                "failed",
-                "canceled",
-                "aborted_limit",
-                "rejected",
-            ];
-            let ended = ended.contains(&status);
-            let gave_up = cancelled.is_some_and(|at| at.elapsed() > CANCEL_TIMEOUT);
-            if status == "canceled" || (cancelled.is_some() && (ended || gave_up)) {
-                self.update(id, |task| {
-                    task.pass_mut().cancelled = true;
-                    Ok(())
-                })?;
-                return Err(if gave_up && !ended {
-                    "중단을 요청했지만 끝났는지 확인하지 못했습니다.".into()
-                } else {
-                    STOPPED.into()
-                });
-            }
-            if let Some(detail) = detail.filter(|_| ended) {
-                return Ok(detail);
-            }
-            let state = match status {
-                "waiting_input" | "waiting_review" => Some(TaskState::Feedback),
-                "waiting_quota" => Some(TaskState::Waiting),
-                "" => None,
-                _ => Some(TaskState::Running),
+                Next::GoOn(state) => state,
             };
             if let Some(state) =
                 state.filter(|state| self.task(id).is_ok_and(|t| t.state != *state))
@@ -542,9 +511,7 @@ impl Desk {
                     Ok(())
                 })?;
             }
-            if stopped.load(Ordering::Relaxed)
-                && cancelled.is_none()
-                && engine.cancel(&part).is_ok()
+            if stopped.load(Ordering::Relaxed) && cancelled.is_none() && runs.cancel(&part).is_ok()
             {
                 cancelled = Some(Instant::now());
                 continue;
@@ -554,33 +521,21 @@ impl Desk {
     }
 
     /// What each node said last.
-    fn outcomes(&self, task: &Task, detail: &Value) -> Result<Vec<Outcome>, String> {
-        let engine = self.engine()?;
+    fn outcomes(&self, task: &Task, ended: &Ended) -> Result<Vec<Outcome>, String> {
         let plan = task.pass().plan.as_ref().ok_or("계획이 없습니다.")?;
-        let steps = detail["steps"].as_array().cloned().unwrap_or_default();
         plan.nodes
             .iter()
             .map(|node| {
-                let step = steps
-                    .iter()
-                    .find(|step| step["step_id"] == node.id.as_str());
-                let step = step.cloned().unwrap_or_default();
-                let last = step["attempts"].as_array().and_then(|all| all.last());
-                let attempt = match last.and_then(|last| last["id"].as_str()) {
-                    Some(attempt) => engine.attempt(attempt)?,
-                    None => Value::Null,
+                let step = ended.steps.iter().find(|step| step.id == node.id);
+                let answer = match step.and_then(|step| step.attempt.as_deref()) {
+                    Some(attempt) => self.0.runs.answer(attempt)?,
+                    None => Answer::default(),
                 };
                 Ok(Outcome {
                     name: node.name.clone(),
-                    status: step["status"].as_str().unwrap_or("unknown").to_string(),
-                    output: attempt["final_output"]["text"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string(),
-                    checks: json!({
-                        "fail_class": attempt["attempt"]["fail_class"],
-                        "verifications": attempt["verifications"],
-                    }),
+                    status: step.map_or("unknown", |step| &step.status).to_string(),
+                    output: answer.text,
+                    checks: answer.checks,
                 })
             })
             .collect()
@@ -650,4 +605,75 @@ fn write_artifact(dirs: &SpaceDirs, task: &Task, report: &Report) -> Result<Stri
         }
     }
     Ok(name)
+}
+
+#[derive(Debug, PartialEq)]
+enum Next {
+    Finish(Ended),
+    GiveUp(String),
+    /// The user ended it.
+    Stop(&'static str),
+    /// The task's state changes to this, if it is known.
+    GoOn(Option<TaskState>),
+}
+
+/// What follows from how a run looks. `silent` is how long it has been out of reach, and
+/// `cancelled` how long ago it was told to stop.
+fn next(state: RunState, silent: Duration, cancelled: Option<Duration>) -> Next {
+    match state {
+        RunState::OutOfReach(reason) if silent > PATIENCE => Next::GiveUp(reason),
+        RunState::Cancelled => Next::Stop(STOPPED),
+        RunState::Ended(_) if cancelled.is_some() => Next::Stop(STOPPED),
+        RunState::Ended(ended) => Next::Finish(ended),
+        _ if cancelled.is_some_and(|since| since > CANCEL_TIMEOUT) => {
+            Next::Stop("중단을 요청했지만 끝났는지 확인하지 못했습니다.")
+        }
+        RunState::Asking => Next::GoOn(Some(TaskState::Feedback)),
+        RunState::Spent => Next::GoOn(Some(TaskState::Waiting)),
+        RunState::Working => Next::GoOn(Some(TaskState::Running)),
+        RunState::OutOfReach(_) | RunState::Unknown => Next::GoOn(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_is_followed_until_it_ends_or_is_lost() {
+        let soon = Duration::from_secs(1);
+        let lost = || RunState::OutOfReach("없음".into());
+        assert_eq!(next(lost(), PATIENCE, None), Next::GoOn(None));
+        let late = PATIENCE + soon;
+        assert_eq!(next(lost(), late, None), Next::GiveUp("없음".into()));
+
+        let now = Duration::ZERO;
+        assert_eq!(next(RunState::Unknown, now, None), Next::GoOn(None));
+        for (state, shown) in [
+            (RunState::Working, TaskState::Running),
+            (RunState::Asking, TaskState::Feedback),
+            (RunState::Spent, TaskState::Waiting),
+        ] {
+            assert_eq!(next(state, now, None), Next::GoOn(Some(shown)));
+        }
+
+        let ended = Ended {
+            succeeded: false,
+            workspace: None,
+            steps: vec![],
+        };
+        let state = || RunState::Ended(ended.clone());
+        assert_eq!(next(state(), now, None), Next::Finish(ended.clone()));
+        assert_eq!(next(state(), now, Some(soon)), Next::Stop(STOPPED));
+        assert_eq!(next(RunState::Cancelled, now, None), Next::Stop(STOPPED));
+
+        // It gets time to stop, and is not called stopped if nobody knows.
+        let working = || RunState::Working;
+        let running = Next::GoOn(Some(TaskState::Running));
+        assert_eq!(next(working(), now, Some(CANCEL_TIMEOUT)), running);
+        let Next::Stop(reason) = next(working(), now, Some(CANCEL_TIMEOUT + soon)) else {
+            panic!("it goes on forever");
+        };
+        assert_ne!(reason, STOPPED);
+    }
 }

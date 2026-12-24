@@ -2,6 +2,8 @@
 //! process behind an HTTP address, so work goes on when the app closes and the instance can later
 //! live on another machine behind an SSH tunnel.
 
+pub mod runs;
+
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io;

@@ -21,11 +21,12 @@ use crate::attention::{Item, Open, Turn as Whose};
 use crate::balance::Accounts;
 use crate::changes::Projects;
 pub use crate::core::ports::Records;
-use crate::core::ports::{Allowances, Assistant};
+use crate::core::ports::{Allowances, Assistant, Runs};
 pub use crate::core::talk::{From, Turn, TurnState};
 use crate::core::task::STOPPED;
 pub use crate::core::task::{Action, Pass, Remark, Stage, Task, TaskState};
-use crate::evoroute::{Agent, Evoroute, Status as EngineStatus};
+use crate::evoroute::runs::Engine;
+use crate::evoroute::{Agent, Evoroute};
 use crate::kakao;
 use crate::records::{Send, SendState};
 use crate::space::{Space, SpaceDirs};
@@ -103,6 +104,7 @@ struct Inner {
     records: Arc<dyn Records>,
     assistant: Box<dyn Assistant>,
     allowances: Box<dyn Allowances>,
+    runs: Box<dyn Runs>,
     /// What came in on KakaoTalk.
     rooms: Arc<kakao::Seen>,
     changed: Box<dyn Fn() + std::marker::Send + Sync>,
@@ -142,6 +144,7 @@ pub struct News {
 pub struct Ports {
     pub assistant: Box<dyn Assistant>,
     pub allowances: Box<dyn Allowances>,
+    pub runs: Box<dyn Runs>,
 }
 
 #[derive(Clone)]
@@ -159,6 +162,10 @@ impl Desk {
         let ports = Ports {
             assistant: Box::new(Caller::new(home, space)),
             allowances: Box::new(Plans(SpaceDirs::new(home, space))),
+            runs: Box::new(Engine {
+                home: home.to_path_buf(),
+                space,
+            }),
         };
         Self::open_with(home, space, records, ports, changed)
     }
@@ -177,6 +184,7 @@ impl Desk {
             records,
             assistant: ports.assistant,
             allowances: ports.allowances,
+            runs: ports.runs,
             rooms: Arc::default(),
             changed: Box::new(changed),
             talking: Mutex::default(),
@@ -304,24 +312,8 @@ impl Desk {
         Projects::new(&self.0.home, self.0.space)
     }
 
-    fn engine(&self) -> Result<Evoroute, String> {
-        Evoroute::new(&self.0.home, self.0.space)
-    }
-
-    fn reach_engine(&self) -> Result<(), String> {
-        match self.engine()?.start()? {
-            EngineStatus::Running { .. } => Ok(()),
-            EngineStatus::Stopped { address, .. } => {
-                Err(format!("Evoroute에 연결하지 못했습니다: {address}"))
-            }
-            EngineStatus::Outdated { version } => Err(format!(
-                "실행 중인 Evoroute {version}이 오래됐습니다. 새 버전으로 다시 시작해 주세요."
-            )),
-        }
-    }
-
     fn workflows(&self) -> Result<Workflows, String> {
-        Ok(Workflows::new(self.engine()?))
+        Ok(Workflows::new(Evoroute::new(&self.0.home, self.0.space)?))
     }
 }
 
