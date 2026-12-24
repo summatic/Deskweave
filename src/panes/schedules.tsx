@@ -27,18 +27,25 @@ interface Answer {
   workflows: WorkflowRow[];
 }
 
-function save(draft: Draft): Promise<Answer> {
+function save(draft: Draft, workflows: WorkflowRow[]): Promise<Answer> {
   const timing = timingOf(draft);
   if (!timing) return Promise.reject("실행할 요일과 시각을 골라 주세요.");
   if (draft.enabled && "run_at" in timing && timing.run_at <= Date.now()) return Promise.reject("이미 지난 시각입니다.");
   const { id, workflow, agent, folder, prompt, enabled } = draft;
   const name = draft.name.trim() || (prompt.trim().split("\n")[0] ?? "").slice(0, 80);
   return invoke<Answer>("save_schedule", {
-    schedule: { id, name: name || workflow, workflow, agent, folder: folder.trim(), prompt, timing, enabled },
+    schedule: { id, name: name || workflowName(workflow, workflows), workflow, agent, folder: folder.trim(), prompt, timing, enabled },
   });
 }
 
-function SchedulesPane({ space, visible, open, notify }: PaneProps) {
+interface Params {
+  /** Opens the form for a new schedule of this workflow, once. */
+  workflow: string;
+  folder: string;
+  prompt: string;
+}
+
+function SchedulesPane({ space, visible, params, setParams, open, notify }: PaneProps<Params>) {
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -59,8 +66,17 @@ function SchedulesPane({ space, visible, open, notify }: PaneProps) {
     }
   };
   useEffect(() => void connect(), []);
+  useEffect(() => {
+    const { workflow, folder, prompt } = params;
+    if (!workflow) return;
+    setDraft({ ...newDraft(folder || space.root, new Date()), workflow, prompt: prompt ?? "" });
+    setParams({ workflow: "", folder: "", prompt: "" });
+    // The list may be older than the workflow.
+    setAnswer(null);
+    changes.current += 1;
+  }, [params.workflow]);
 
-  usePolling(running && visible, "", async (isCurrent) => {
+  usePolling(running && visible, String(answer === null), async (isCurrent) => {
     const before = changes.current;
     try {
       const next = await invoke<Answer>("schedules");
@@ -103,7 +119,7 @@ function SchedulesPane({ space, visible, open, notify }: PaneProps) {
           setDraft={setDraft}
           onCancel={() => setDraft(null)}
           onSave={async () => {
-            const reason = await change(() => save(draft));
+            const reason = await change(() => save(draft, answer.workflows));
             if (!reason) setDraft(null);
             return reason;
           }}
@@ -167,7 +183,7 @@ function ScheduleItem({ row, workflows, onEdit, onChange, onShow }: ItemProps) {
               type="checkbox"
               checked={row.enabled}
               disabled={busy}
-              onChange={() => request(() => save({ ...draft, enabled: !row.enabled }))}
+              onChange={() => request(() => save({ ...draft, enabled: !row.enabled }, workflows))}
             />
             켜짐
           </label>
@@ -314,4 +330,4 @@ function ScheduleForm({ space, workflows, draft, setDraft, onCancel, onSave }: F
   );
 }
 
-export default definePane({ title: "예약 실행", component: SchedulesPane });
+export default definePane<Params>({ title: "예약 실행", component: SchedulesPane });

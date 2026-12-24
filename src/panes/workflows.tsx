@@ -29,6 +29,7 @@ import { NodeEditor } from "../workflows/NodeEditor.tsx";
 import { RunView } from "../workflows/RunView.tsx";
 import { WORKFLOW_RENAMED } from "../work/listing.ts";
 import { AGENT_NAMES, type EngineStatus } from "./agents-model.ts";
+import { describeSchedules, type ScheduleRow } from "./schedules-model.ts";
 import "../workflows/workflows.css";
 
 interface Params {
@@ -43,6 +44,9 @@ interface Params {
   prompt: string;
 }
 
+/** Schedules change seldom, and mostly in their own pane. */
+const SCHEDULES_MS = 10_000;
+
 function WorkflowsPane({ space, visible, params, setParams, setTitle, open, notify }: PaneProps<Params>) {
   const [saved, setSaved] = useState<Workflow[] | null>(null);
   const [joins, setJoins] = useState<Joined[]>([]);
@@ -53,6 +57,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
   const [node, setNode] = useState("");
   const bots = useBots().bots ?? [];
   const [asked, setAsked] = useState(0);
+  const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
 
   const load = async () => {
     try {
@@ -102,6 +107,17 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
       if (isCurrent()) setEngine(String(cause));
     }
   });
+
+  usePolling(
+    visible && engine === "",
+    "",
+    async (isCurrent) => {
+      // Says nothing when it fails: the questions above report an Evoroute that is gone.
+      const answer = await invoke<{ schedules: ScheduleRow[] }>("schedules").catch(() => null);
+      if (isCurrent() && answer) setSchedules(answer.schedules);
+    },
+    SCHEDULES_MS,
+  );
 
   const view = params.view ?? "edit";
   const showsJoined = view === "joined" || view === "joined-run";
@@ -185,6 +201,18 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
       await load();
     });
 
+  const schedule = () =>
+    guarded(async () => {
+      if (!flow) return;
+      // Also without changes, because only this tells whether it can run.
+      const problem = await invoke<string | null>("workflow_save", { workflow: flow });
+      await load();
+      setDraft(null);
+      setParams({ draft: null });
+      if (problem) notify(`아직 예약할 수 없습니다. ${problem}`);
+      else open("schedules", { workflow: `dw-${flow.id}`, folder: params.folder ?? "", prompt: params.prompt ?? "" });
+    });
+
   const elsewhere = questions.filter((question) => view !== "run" || question.run !== params.run);
   const openQuestion = () =>
     guarded(async () => {
@@ -194,6 +222,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
     });
 
   if (!saved) return <p className="flow-empty">불러오는 중입니다…</p>;
+  const scheduled = flow ? describeSchedules(schedules, `dw-${flow.id}`) : "";
   const listed = draft && !saved.some((other) => other.id === draft.id) ? [...saved, draft] : saved;
 
   return (
@@ -322,6 +351,14 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                   실행
                 </button>
               </div>
+              <button disabled={engine !== ""} onClick={schedule} title="정한 시각에 이 워크플로우를 시작합니다">
+                예약 추가
+              </button>
+              {scheduled && (
+                <button onClick={() => open("schedules")} title="예약 실행 창 열기">
+                  {scheduled}
+                </button>
+              )}
             </div>
             {view === "run" ? (
               <RunView

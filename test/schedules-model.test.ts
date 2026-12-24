@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeNext, describeTiming, type Draft, draftOf, newDraft, type ScheduleRow, timingOf, withoutScheduleTag } from "../src/panes/schedules-model.ts";
+import { describeNext, describeSchedules, describeTiming, type Draft, draftOf, newDraft, type ScheduleRow, timingOf, withoutScheduleTag } from "../src/panes/schedules-model.ts";
 
 const draft: Draft = { ...newDraft("/p", new Date(2026, 11, 31)), prompt: "정리" };
 
@@ -50,4 +50,13 @@ test("the next run", () => {
   assert.equal(describeNext({ ...row, next_run_at: new Date(2026, 11, 24, 9).getTime() }), "다음 실행 12월 24일(목) 09:00");
   assert.equal(describeNext({ ...row, enabled: false }), "꺼짐");
   assert.equal(withoutScheduleTag("[schedule:user_1 run:sr_2] 아침 정리"), "아침 정리");
+});
+
+test("a workflow says when it starts by itself next", () => {
+  const at = (day: number) => new Date(2026, 11, day, 9).getTime();
+  const row = (workflow: string, next_run_at: number | null) => ({ ...rowOf({ ...draft, workflow }), next_run_at });
+  const rows = [row("dw-a", at(26)), row("dw-a", at(25)), row("dw-b", at(24)), row("dw-c", null)];
+  assert.equal(describeSchedules(rows, "dw-a"), "다음 예약 12월 25일(금) 09:00");
+  assert.equal(describeSchedules(rows, "dw-c"), "앞으로 실행할 예약 없음");
+  assert.equal(describeSchedules(rows, "dw-d"), "");
 });
