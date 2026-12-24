@@ -5,6 +5,7 @@ import { elapsed, type Item } from "../inbox/items.ts";
 import type { Side, SideSection } from "../layout.ts";
 import { Resizer } from "../resizer.tsx";
 import type { Task } from "../secretary/model.ts";
+import type { Send } from "../slack/model.ts";
 import { artifactRows, brainRows, type DocumentFile, type DocumentRow, findRows } from "./documents.ts";
 import "./side.css";
 
@@ -19,6 +20,8 @@ interface SidePanelProps {
   tasks: Task[];
   /** Those of `tasks` that wait for the user's decision. */
   reviews: Task[];
+  /** Messages to agents outside that wait for it too. */
+  sends: Send[];
   artifacts: DocumentFile[];
   brain: DocumentFile[];
   onChange(change: Partial<Side>): void;
@@ -26,7 +29,7 @@ interface SidePanelProps {
 }
 
 /** What waits for the user, what agents made and what the user wrote down, in one place. */
-export function SidePanel({ side, questions, tasks, reviews, artifacts, brain, onChange, onOpen }: SidePanelProps) {
+export function SidePanel({ side, questions, tasks, reviews, sends, artifacts, brain, onChange, onOpen }: SidePanelProps) {
   const [search, setSearch] = useState("");
   const searching = search.trim() !== "";
   const sectionProps = (id: SideSection) => ({
@@ -71,8 +74,8 @@ export function SidePanel({ side, questions, tasks, reviews, artifacts, brain, o
         </button>
       </header>
       <div className="side-sections">
-        <Section title="피드백 대기" count={questions.length + reviews.length} urgent {...sectionProps("feedback")}>
-          <FeedbackList questions={questions} tasks={reviews} onOpen={onOpen} />
+        <Section title="피드백 대기" count={questions.length + reviews.length + sends.length} urgent {...sectionProps("feedback")}>
+          <FeedbackList questions={questions} tasks={reviews} sends={sends} onOpen={onOpen} />
         </Section>
         <Section title="Artifacts" {...sectionProps("artifacts")}>
           {documents("artifacts", artifactRows(tasks, artifacts), "에이전트가 만든 문서가 여기에 나타납니다.")}

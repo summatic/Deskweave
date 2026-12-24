@@ -1,0 +1,40 @@
+.bot-reach,
+.bot-unread {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bot-unread {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Filled, hollow or crossed out, so that it does not depend on the colour alone. */
+.bot-reach::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  margin-right: 4px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.bot-reach[data-reach="connected"]::before {
+  border-color: var(--state-done);
+  background: var(--state-done);
+}
+
+.bot-reach[data-reach="lost"] {
+  color: var(--error);
+}
+
+.bot-reach[data-reach="lost"]::before {
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(45deg, transparent 42%, currentColor 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, currentColor 42% 58%, transparent 58%);
+}

@@ -1,14 +1,11 @@
 use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
-use ureq::tls::{RootCerts, TlsConfig};
 
+use super::api::{self, escape, granted, list, text, Api, CallError};
 use super::SlackChannel;
 
-const API: &str = "https://slack.com/api";
-const TIMEOUT: Duration = Duration::from_secs(20);
 const PAGE: &str = "50";
 const SCOPES: [&str; 5] = [
     "channels:read",
@@ -45,52 +42,52 @@ struct User {
     is_bot: bool,
 }
 
+/// A bot or app that writes in a channel. `id` is that of its Slack user, or of the app if it posts
+/// under a person's name.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Poster {
+    pub id: String,
+    pub name: String,
+}
+
 pub struct Client {
-    api: String,
-    token: String,
-    agent: ureq::Agent,
+    api: Api,
     pub team: String,
+    pub team_id: String,
     team_url: String,
+    /// The user and the bot ID of this app itself.
+    own: [String; 2],
     users: HashMap<String, User>,
-    /// Slack limits each method separately.
-    blocked: HashMap<String, Instant>,
 }
 
 impl Client {
     pub fn connect(token: &str) -> Result<Self, String> {
-        Self::connect_to(API, token)
+        Self::connect_to(api::URL, token)
     }
 
-    pub fn connect_to(api: &str, token: &str) -> Result<Self, String> {
+    pub fn connect_to(url: &str, token: &str) -> Result<Self, String> {
         let token = token.trim();
         if !token.starts_with("xoxb-") {
             return Err("xoxb-로 시작하는 Bot User OAuth Token을 넣어 주세요.".to_string());
         }
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .tls_config(
-                TlsConfig::builder()
-                    .root_certs(RootCerts::PlatformVerifier)
-                    .build(),
-            )
-            .build()
-            .into();
-        let mut client = Self {
-            api: api.to_string(),
-            token: token.to_string(),
-            agent,
-            team: String::new(),
-            team_url: String::new(),
-            users: HashMap::new(),
-            blocked: HashMap::new(),
-        };
-        let (identity, scopes) = client.call("auth.test", &[])?;
+        let mut api = Api::new(url, token);
+        let (identity, scopes) = api.get("auth.test", &[])?;
         check_scopes(&scopes)?;
-        client.team = text(&identity, "team").to_string();
-        client.team_url = text(&identity, "url").to_string();
-        Ok(client)
+        let own = |key| text(&identity, key).to_string();
+        Ok(Self {
+            api,
+            team: own("team"),
+            team_id: own("team_id"),
+            team_url: own("url"),
+            own: [own("user_id"), own("bot_id")],
+            users: HashMap::new(),
+        })
+    }
+
+    /// Whether Slack still answers this token.
+    pub fn check(&mut self) -> Result<(), String> {
+        self.api.get("auth.test", &[])?;
+        Ok(())
     }
 
     /// The channels the user invited the app to.
@@ -98,7 +95,7 @@ impl Client {
         let mut channels = Vec::new();
         let mut cursor = String::new();
         loop {
-            let (body, _) = self.call(
+            let (body, _) = self.api.get(
                 "users.conversations",
                 &[
                     ("types", "public_channel,private_channel"),
@@ -122,7 +119,7 @@ impl Client {
     pub fn messages(&mut self, channel: &str, before: Option<&str>) -> Result<Page, String> {
         let mut query = vec![("channel", channel), ("limit", PAGE)];
         query.extend(before.map(|ts| ("latest", ts)));
-        let (body, _) = self.call("conversations.history", &query)?;
+        let (body, _) = self.api.get("conversations.history", &query)?;
         let mut page = self.page(channel, &body)?;
         page.messages.reverse();
         Ok(page)
@@ -132,7 +129,7 @@ impl Client {
         let mut messages = Vec::new();
         let mut cursor = String::new();
         loop {
-            let (body, _) = self.call(
+            let (body, _) = self.api.get(
                 "conversations.replies",
                 &[
                     ("channel", channel),
@@ -148,6 +145,74 @@ impl Client {
                 messages.retain(|message| message.ts != thread);
                 return Ok(messages);
             }
+        }
+    }
+
+    /// The bots in a channel and the apps that posted there lately, without this app.
+    pub fn posters(&mut self, channel: &str) -> Result<Vec<Poster>, String> {
+        // The first page is enough: channels for agents are small.
+        let (members, _) = self.api.get(
+            "conversations.members",
+            &[("channel", channel), ("limit", "100")],
+        )?;
+        let query = [("channel", channel), ("limit", PAGE)];
+        let (body, _) = self.api.get("conversations.history", &query)?;
+        let recent = list(&body, "messages");
+        let writers = recent.iter().filter_map(|message| message["user"].as_str());
+        let members = list(&members, "members").iter().filter_map(Value::as_str);
+        let mut posters: Vec<Poster> = Vec::new();
+        for id in members.chain(writers) {
+            self.load_user(id)?;
+            let user = &self.users[id];
+            if user.is_bot {
+                add(&mut posters, id, &user.name);
+            }
+        }
+        for message in recent {
+            let sender = self.sender(message);
+            if message["user"].as_str() != Some(sender) {
+                let name = app_name(message).unwrap_or(sender);
+                add(&mut posters, sender, name);
+            }
+        }
+        posters.retain(|poster| !poster.id.is_empty() && !self.own.contains(&poster.id));
+        Ok(posters)
+    }
+
+    /// When each poster last wrote among the newest messages, as Slack's `ts`. Who answered in a
+    /// thread counts with the time of the thread's last answer, which is all that this call tells.
+    pub fn last_written(&mut self, channel: &str) -> Result<HashMap<String, String>, String> {
+        let query = [("channel", channel), ("limit", PAGE)];
+        let (body, _) = self.api.get("conversations.history", &query)?;
+        let mut last: HashMap<String, String> = HashMap::new();
+        for message in list(&body, "messages") {
+            if let Some(id) = message["user"].as_str() {
+                self.load_user(id)?;
+            }
+            let answered = list(message, "reply_users")
+                .iter()
+                .filter_map(Value::as_str);
+            let answered = answered.map(|id| (id, text(message, "latest_reply")));
+            let wrote = (self.sender(message), text(message, "ts"));
+            for (id, ts) in answered.chain([wrote]) {
+                let known = last.entry(id.to_string()).or_default();
+                // The same number of digits, so the order of the texts is that of the times.
+                if ts > known.as_str() {
+                    *known = ts.to_string();
+                }
+            }
+        }
+        Ok(last)
+    }
+
+    /// The ID that tells who wrote a message: the bot's user, or the app that posted for a person.
+    fn sender<'a>(&self, message: &'a Value) -> &'a str {
+        let user = message["user"].as_str();
+        let is_bot = |id| self.users.get(id).is_some_and(|user: &User| user.is_bot);
+        match (user, message["bot_id"].as_str()) {
+            (Some(user), _) if is_bot(user) => user,
+            (_, Some(app)) => app,
+            (user, None) => user.unwrap_or_default(),
         }
     }
 
@@ -176,7 +241,7 @@ impl Client {
         if self.users.contains_key(id) {
             return Ok(());
         }
-        let user = match self.call("users.info", &[("user", id)]) {
+        let user = match self.api.get("users.info", &[("user", id)]) {
             Ok((body, _)) => {
                 let user = &body["user"];
                 User {
@@ -205,9 +270,7 @@ impl Client {
 
     fn message(&self, channel: &str, raw: &Value, body: &str) -> Message {
         let ts = text(raw, "ts");
-        let app = [text(raw, "username"), text(&raw["bot_profile"], "name")]
-            .into_iter()
-            .find(|name| !name.is_empty());
+        let app = app_name(raw);
         let user = raw["user"].as_str().and_then(|id| self.users.get(id));
         let (author, via) = match (user, app) {
             (Some(user), app) if !user.is_bot => (user.name.as_str(), app),
@@ -245,84 +308,10 @@ impl Client {
         }
         named
     }
-
-    /// Returns the response body and the scopes of the token.
-    fn call(&mut self, method: &str, query: &[(&str, &str)]) -> Result<(Value, String), CallError> {
-        if let Some(until) = self.blocked.get(method) {
-            let left = until.saturating_duration_since(Instant::now());
-            if !left.is_zero() {
-                return Err(CallError::Busy(left.as_secs() + 1));
-            }
-        }
-        let mut response = self
-            .agent
-            .get(format!("{}/{method}", self.api))
-            .query_pairs(query.iter().copied().filter(|(_, value)| !value.is_empty()))
-            .header("Authorization", format!("Bearer {}", self.token))
-            .call()
-            .map_err(|err| CallError::Network(err.to_string()))?;
-        let header = |name: &str| {
-            let value = response.headers().get(name)?;
-            Some(value.to_str().ok()?.to_string())
-        };
-        if response.status() == 429 {
-            let seconds = header("retry-after")
-                .and_then(|value| value.parse().ok())
-                .unwrap_or(60);
-            self.blocked.insert(
-                method.to_string(),
-                Instant::now() + Duration::from_secs(seconds),
-            );
-            return Err(CallError::Busy(seconds));
-        }
-        let scopes = header("x-oauth-scopes").unwrap_or_default();
-        let bytes = response
-            .body_mut()
-            .read_to_vec()
-            .map_err(|err| CallError::Network(err.to_string()))?;
-        let body: Value = serde_json::from_slice(&bytes)
-            .map_err(|_| CallError::Network(format!("HTTP {}", response.status())))?;
-        if body["ok"] != true {
-            return Err(CallError::Slack(text(&body, "error").to_string()));
-        }
-        Ok((body, scopes))
-    }
 }
 
-enum CallError {
-    Network(String),
-    Busy(u64),
-    Slack(String),
-}
-
-impl From<CallError> for String {
-    fn from(error: CallError) -> Self {
-        match error {
-            CallError::Network(reason) => format!("Slack에 연결하지 못했습니다: {reason}"),
-            CallError::Busy(seconds) => {
-                format!("Slack 요청 한도에 걸렸습니다. {seconds}초 뒤에 다시 읽습니다.")
-            }
-            CallError::Slack(code) => match code.as_str() {
-                "invalid_auth" | "not_authed" | "token_revoked" | "token_expired"
-                | "account_inactive" => {
-                    "Slack 토큰을 더는 쓸 수 없습니다. 연결을 끊고 새 토큰을 넣어 주세요."
-                        .to_string()
-                }
-                "not_in_channel" | "channel_not_found" => {
-                    "앱이 이 채널에 없습니다. Slack 채널에서 앱을 초대해 주세요.".to_string()
-                }
-                _ => format!("Slack 오류: {code}"),
-            },
-        }
-    }
-}
-
-fn check_scopes(granted: &str) -> Result<(), String> {
-    let granted: Vec<&str> = granted
-        .split(',')
-        .map(str::trim)
-        .filter(|scope| !scope.is_empty())
-        .collect();
+fn check_scopes(scopes: &str) -> Result<(), String> {
+    let granted = granted(scopes);
     let missing: Vec<&str> = SCOPES
         .into_iter()
         .filter(|scope| !granted.contains(scope))
@@ -341,6 +330,24 @@ fn check_scopes(granted: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+fn add(posters: &mut Vec<Poster>, id: &str, name: &str) {
+    if !posters.iter().any(|poster| poster.id == id) {
+        posters.push(Poster {
+            id: id.to_string(),
+            name: name.to_string(),
+        });
+    }
+}
+
+fn app_name(message: &Value) -> Option<&str> {
+    [
+        text(message, "username"),
+        text(&message["bot_profile"], "name"),
+    ]
+    .into_iter()
+    .find(|name| !name.is_empty())
 }
 
 /// Apps often put the full message in blocks or attachments and only a summary in `text`.
@@ -388,18 +395,4 @@ fn mentioned(text: &str) -> impl Iterator<Item = &str> {
     text.split("<@")
         .skip(1)
         .filter_map(|part| part.split(['>', '|']).next())
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
-fn text<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or_default()
-}
-
-fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
-    value[key].as_array().map_or(&[], Vec::as_slice)
 }

@@ -110,10 +110,10 @@ fn a_task_and_its_history_survive_a_restart() {
     let mut work = task("t1");
     let mut answer = turn("c2", From::Secretary, "맡겼습니다.", Some("t1"));
     answer.by = Some(Choice::default_of(Agent::Codex));
-    store.reply("c1", &answer, Some(&work)).unwrap();
+    store.reply("c1", &answer, Some(&work), &[]).unwrap();
     // A second answer to the same words would start the work twice.
     let second = turn("c3", From::Secretary, "맡겼습니다.", Some("t2"));
-    assert!(store.reply("c1", &second, Some(&task("t2"))).is_err());
+    assert!(store.reply("c1", &second, Some(&task("t2")), &[]).is_err());
 
     work.state = TaskState::Running;
     work.stage = Some(Stage::Planning);
@@ -215,7 +215,7 @@ fn what_was_written_stays_and_a_correction_names_it() {
     let mut work = task("t1");
     work.passes[0].report = Some(report("처음"));
     let answer = turn("c2", From::Secretary, "네", Some("t1"));
-    store.reply("c1", &answer, Some(&work)).unwrap();
+    store.reply("c1", &answer, Some(&work), &[]).unwrap();
 
     let refused = |change: &dyn Fn(&mut Task)| {
         let mut changed = work.clone();
