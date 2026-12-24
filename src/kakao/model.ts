@@ -22,6 +22,8 @@ export interface KakaoView {
   rooms: string[];
   /** Why nothing can be read now. */
   problem: string | null;
+  /** A room is open in the device, where everything that comes in counts as read. */
+  room_open: boolean;
   /** The rooms in view, to pick from. */
   seen: Room[];
   heard: Heard[];

@@ -11,26 +11,37 @@ use deskweave_lib::secretary::{Contacts, Message};
 use deskweave_lib::slack::Decision;
 use deskweave_lib::space::{Space, SpaceDirs};
 
-const TEXT: &str = "테스트 2";
-
 fn main() -> Result<(), String> {
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("no HOME")?);
-    let room = std::env::var("ROOM").map_err(|_| "no ROOM")?;
+    let named = |name: &str| std::env::var(name).map_err(|_| format!("no {name}"));
+    let words = Words {
+        room: named("ROOM")?,
+        last: named("LAST")?,
+        text: named("TEXT")?,
+    };
     let real = SpaceDirs::new(&home, Space::Personal);
     let scratch = std::env::temp_dir().join(format!("kakao-self-{}", std::process::id()));
     let dirs = SpaceDirs::new(&scratch, Space::Personal);
     std::fs::create_dir_all(&dirs.records).map_err(|err| err.to_string())?;
-    let result = run(home, room, real, &dirs);
+    let result = run(home, words, real, &dirs);
     std::fs::remove_dir_all(&scratch).map_err(|err| err.to_string())?;
     result
 }
 
-fn run(home: PathBuf, room: String, real: SpaceDirs, dirs: &SpaceDirs) -> Result<(), String> {
+struct Words {
+    room: String,
+    /// What the room ends with now, so that no other room is taken for it.
+    last: String,
+    /// What to send.
+    text: String,
+}
+
+fn run(home: PathBuf, words: Words, real: SpaceDirs, dirs: &SpaceDirs) -> Result<(), String> {
+    let Words { room, last, text } = words;
     let mut phone = VirtualPhone::new(&home, &real)?;
     let rooms = phone.screen()?.rooms();
     let same: Vec<_> = rooms.iter().filter(|it| it.name == room).collect();
-    // The room of the first test ends with its message.
-    if same.len() != 1 || same[0].last != "테스트" {
+    if same.len() != 1 || same[0].last != last {
         return Err(format!(
             "not surely the own room: {} with this name",
             same.len()
@@ -49,8 +60,8 @@ fn run(home: PathBuf, room: String, real: SpaceDirs, dirs: &SpaceDirs) -> Result
     println!("messages read: {}", messages.len());
     let first = messages
         .iter()
-        .filter(|it| it.text.lines().any(|line| line == "테스트"));
-    println!("the first test is there: {}", first.count());
+        .filter(|it| it.text.lines().any(|line| line == last));
+    println!("with the last message: {}", first.count());
     let closed = phone.screen()?.conversation().is_none();
     println!("the room was closed after reading: {closed}");
 
@@ -70,14 +81,14 @@ fn run(home: PathBuf, room: String, real: SpaceDirs, dirs: &SpaceDirs) -> Result
     let answer = turn("a", From::Secretary, TurnState::Done);
     let message = Message {
         to: format!("{CHANNEL}/{room}"),
-        text: TEXT.into(),
+        text: text.clone(),
     };
     let contacts = Contacts::load(&dirs.settings);
     let send = message
         .send(&contacts, &answer, true)
         .ok_or("no such room")??;
     store.reply("c", &answer, None, &[send.clone()])?;
-    let sent = service.decide(&send.id, Decision::Send, TEXT)?;
+    let sent = service.decide(&send.id, Decision::Send, &text)?;
     println!("state: {:?}, reason: {:?}", sent.state, sent.reason);
     let screen = phone.screen()?;
     println!(
@@ -87,7 +98,7 @@ fn run(home: PathBuf, room: String, real: SpaceDirs, dirs: &SpaceDirs) -> Result
     let last = screen.rooms().into_iter().find(|it| it.name == room);
     println!(
         "the list shows it: {}",
-        last.is_some_and(|it| it.last == TEXT)
+        last.is_some_and(|it| it.last == text)
     );
     Ok(())
 }

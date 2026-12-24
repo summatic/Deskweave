@@ -75,6 +75,9 @@ function KakaoPane({ space, visible, notify }: PaneProps) {
         </button>
       </nav>
       {view.problem && <p className="slack-error">{view.problem}</p>}
+      {view.room_open && !view.problem && (
+        <p className="slack-error">가상 기기에 대화방이 열려 있습니다. 그 방에 오는 글은 바로 읽음으로 표시되니 닫아 두세요.</p>
+      )}
       {choosingNow && (
         <section className="slack-manage">
           <p>비서에게 보여 줄 방만 고릅니다. 채팅 목록 위쪽에 보이는 방만 나오므로, 쓸 방은 카카오톡에서 고정해 두세요.</p>

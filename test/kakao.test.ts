@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { choices, describeKakao, type KakaoView } from "../src/kakao/model.ts";
 
 const room = (name: string, unread = "") => ({ name, unread, last: "", time: "" });
-const view = (change: Partial<KakaoView>): KakaoView => ({ enabled: true, rooms: [], problem: null, seen: [], heard: [], ...change });
+const view = (change: Partial<KakaoView>): KakaoView => ({ enabled: true, rooms: [], problem: null, room_open: false, seen: [], heard: [], ...change });
 
 test("only picked rooms count as unread", () => {
   const seen = [room("가족", "2"), room("비밀", "5")];
