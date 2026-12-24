@@ -18,8 +18,10 @@ use crate::workflows::{workflows_for, Node, Rest, Workflow, Workflows, OWN_PREFI
 
 /// Between the workflow and the first run in the id of the later parts' workflow. IDs have no dash.
 const LATER: &str = "-r-";
+/// Between the workflow and the run of joined workflows that started it.
+const JOINED: &str = "-l-";
 /// Evoroute reads a definition as a whole, and an agent gains nothing from more than this.
-const MOST_OF_A_RESULT: usize = 60_000;
+pub(crate) const MOST_OF_A_RESULT: usize = 60_000;
 
 /// Two clicks must not start the rest twice.
 static CONTINUING: Mutex<()> = Mutex::new(());
@@ -50,7 +52,12 @@ pub(crate) fn origin(mission: &Value) -> Option<(String, String)> {
         Some((workflow, first)) => (workflow, first),
         None => (workflow, mission["id"].as_str()?),
     };
+    let workflow = workflow.split_once(JOINED).map_or(workflow, |(own, _)| own);
     Some((workflow.to_string(), first.to_string()))
+}
+
+pub(crate) fn joined_id(workflow: &str, joined_run: &str) -> String {
+    format!("{OWN_PREFIX}{workflow}{JOINED}{joined_run}")
 }
 
 fn later_id(workflow: &str, first: &str) -> String {
@@ -408,12 +415,14 @@ impl Workflows {
         chain.decisions.insert(attempt.to_string(), decision);
         self.save_decisions(&chain)?;
         // Anything that failed waits for its own button.
-        if chain.status() == "held" {
+        let carried = if chain.status() == "held" {
             self.carry_on(&chain).map_err(|err| {
                 format!("결정은 저장했지만 이어서 시작하지 못했습니다. ‘이어서 실행’을 눌러 주세요. {err}")
-            })?;
-        }
-        Ok(())
+            })
+        } else {
+            Ok(())
+        };
+        carried.and(self.look_again(&chain.first))
     }
 
     /// Runs what is left, from the nodes that failed or never started.
@@ -424,7 +433,8 @@ impl Workflows {
             return Err("이미 실행하고 있습니다.".into());
         }
         self.save_decisions(&chain)?;
-        self.carry_on(&chain)
+        self.carry_on(&chain)?;
+        self.look_again(&chain.first)
     }
 
     /// Pauses a run, or lets it go on. Edits made during the pause need a new part, because a run
@@ -604,6 +614,7 @@ mod tests {
         let own = Some(("w1".to_string(), "m1".to_string()));
         assert_eq!(of("m1", "dw-w1"), own);
         assert_eq!(of("m9", &later_id("w1", "m1")), own);
+        assert_eq!(of("m1", &joined_id("w1", "j1")), own);
         assert_eq!(of("m1", "deskweave-ask"), None);
     }
 }

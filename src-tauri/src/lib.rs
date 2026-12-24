@@ -11,6 +11,7 @@ pub mod evoroute;
 pub mod github;
 pub mod guard;
 pub mod herdr;
+pub mod joined;
 pub mod layout;
 pub mod lead;
 pub mod links;
@@ -417,6 +418,14 @@ pub fn run() {
             chain::workflow_review,
             chain::workflow_resume,
             chain::workflow_pause,
+            joined::joined_library,
+            joined::joined_save,
+            joined::joined_delete,
+            joined::joined_start,
+            joined::joined_runs,
+            joined::joined_run,
+            joined::joined_hold,
+            joined::joined_retry,
             workflows::workflow_questions,
             workflows::workflow_answer,
             desk::chat_open,
@@ -494,6 +503,7 @@ pub fn run() {
                     }
                 });
             }
+            joined::watch(app.path().home_dir()?);
             attention::start(app.handle())?;
             Ok(())
         })

@@ -30,6 +30,10 @@ export interface FlowNode {
   y: number;
 }
 
+/** What the graph needs to draw a node or a workflow. */
+export type Drawn = Linked & Pick<FlowNode, "name" | "review" | "x" | "y">;
+type Linked = Pick<FlowNode, "id" | "after">;
+
 export interface Workflow {
   id: string;
   name: string;
@@ -175,7 +179,7 @@ export function newId(): string {
 }
 
 /** Whether `to` may get the result of `from`: no loops, and not twice. */
-export function canConnect(nodes: FlowNode[], from: string, to: string): boolean {
+export function canConnect(nodes: Linked[], from: string, to: string): boolean {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   if (byId.get(to)?.after.includes(from)) return false;
   const open = [from];
@@ -190,12 +194,20 @@ export function canConnect(nodes: FlowNode[], from: string, to: string): boolean
   return true;
 }
 
-export function connect(nodes: FlowNode[], from: string, to: string): FlowNode[] {
-  if (!canConnect(nodes, from, to)) return nodes;
+/** `anyway` leaves it to the caller to refuse a link that does not fit. */
+export function connect<N extends Linked>(nodes: N[], from: string, to: string, anyway = false): N[] {
+  if (!anyway && !canConnect(nodes, from, to)) return nodes;
   return nodes.map((node) => (node.id === to ? { ...node, after: [...node.after, from] } : node));
 }
 
-export function removeNodes(nodes: FlowNode[], ids: string[]): FlowNode[] {
+export function disconnect<N extends Linked>(nodes: N[], cut: { from: string; to: string }[]): N[] {
+  return nodes.map((node) => ({
+    ...node,
+    after: node.after.filter((id) => !cut.some(({ from, to }) => from === id && to === node.id)),
+  }));
+}
+
+export function removeNodes<N extends Linked>(nodes: N[], ids: string[]): N[] {
   return nodes
     .filter((node) => !ids.includes(node.id))
     .map((node) => ({ ...node, after: node.after.filter((id) => !ids.includes(id)) }));
@@ -353,3 +365,73 @@ export const TEMPLATES: { name: string; about: string; make(): Workflow }[] = [
       ]),
   },
 ];
+
+/** Workflows joined as src-tauri/src/joined.rs keeps them. */
+export interface Joined {
+  id: string;
+  name: string;
+  items: Member[];
+  /** Why it cannot run as it is. */
+  problem?: string | null;
+}
+
+/** `id` is the workflow's. */
+export type Member = Linked & Pick<FlowNode, "x" | "y">;
+
+export interface JoinedRun {
+  id: string;
+  prompt: string;
+  created_at: number;
+  held: boolean;
+  settled: boolean;
+  items: StartedMember[];
+}
+
+export type StartedMember = Member & {
+  name: string;
+  run: string | null;
+  error: { text: string; at: number } | null;
+  status?: string;
+};
+
+/** Below everything that is there. */
+export function addMember(items: Member[], id: string): Member[] {
+  const y = Math.max(-ROW, ...items.map((item) => item.y)) + ROW;
+  return [...items, { id, after: [], x: items.at(-1)?.x ?? 0, y }];
+}
+
+const MISSION_PHASES: Record<string, State> = {
+  queued: "waiting",
+  paused: "waiting",
+  running: "running",
+  waiting_input: "feedback",
+  waiting_review: "feedback",
+  held: "feedback",
+  succeeded: "done",
+};
+
+export function joinedPhase({ run, error, status }: StartedMember): State {
+  if (error) return "failed";
+  if (!run || !status) return "waiting";
+  return MISSION_PHASES[status] ?? "failed";
+}
+
+export function joinedStatus(run: JoinedRun): string {
+  const phases = run.items.map(joinedPhase);
+  if (phases.every((phase) => phase === "done")) return "완료";
+  if (phases.includes("feedback")) return "피드백 대기";
+  if (phases.includes("running")) return run.held ? "실행 · 끝나면 멈춥니다" : "실행";
+  if (run.held) return "멈춤";
+  return phases.includes("failed") ? "실패" : "대기";
+}
+
+/** Why a workflow stands where it is, in the user's words. */
+export function joinedWaitReason(item: StartedMember, run: JoinedRun): string {
+  const phase = joinedPhase(item);
+  if (phase === "feedback") return "답하거나 승인하면 이어집니다.";
+  if (phase === "failed") return item.error ? "" : "실행 화면에서 다시 이어 가면 다음 워크플로우도 이어집니다.";
+  if (item.run || phase !== "waiting") return "";
+  const open = run.items.filter((other) => item.after.includes(other.id) && joinedPhase(other) !== "done");
+  if (open.length > 0) return `${open.map((other) => `‘${other.name}’`).join(", ")}의 결과가 확정되면 시작합니다.`;
+  return run.held ? "‘계속’을 누르면 시작합니다." : "곧 시작합니다.";
+}
