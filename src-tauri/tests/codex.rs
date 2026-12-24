@@ -10,7 +10,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::thread;
 use std::time::Duration;
 
-use deskweave_lib::call::{Caller, Request};
+use deskweave_lib::agents::{Caller, Request};
 use deskweave_lib::evoroute::Agent;
 use deskweave_lib::space::{Space, SpaceDirs};
 use deskweave_lib::workflows::Choice;

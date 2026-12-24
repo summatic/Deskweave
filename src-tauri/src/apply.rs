@@ -8,8 +8,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path};
 
-use crate::call::shortened;
 use crate::changes::{Changed, Patch, Projects, TempDir, DIFF};
+use crate::core::talk::shortened;
 
 const MOST_CHARS: usize = 40_000;
 const LINK: &str = "120000";

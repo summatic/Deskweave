@@ -103,7 +103,7 @@ impl Desk {
             id: new_id('n')?,
             start: new.start,
             end: new.end,
-            passage: crate::call::shortened(passage, MOST_PASSAGE_CHARS),
+            passage: crate::core::talk::shortened(passage, MOST_PASSAGE_CHARS),
             text: text.to_string(),
             at: now(),
         };

@@ -1,0 +1,249 @@
+//! Asks a signed-in agent for one answer in a fixed format. The secretary and the lead work this
+//! way: each call gets everything it needs from the app's records and leaves nothing behind. This file
+//! runs the program inside the guard; the files beside it know one agent's program each.
+
+mod claude;
+mod codex;
+
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::accounts;
+use crate::attention::agent_name;
+use crate::core::task::STOPPED;
+use crate::evoroute::Agent;
+use crate::guard::Guard;
+use crate::space::{replace_file, Space, SpaceDirs};
+use crate::workflows::Choice;
+use claude::Claude;
+use codex::Codex;
+
+/// An answer that breaks the app's rules goes back this many times in total, with the reason.
+const TRIES: usize = 2;
+const POLL: Duration = Duration::from_millis(50);
+
+pub struct Request<'a> {
+    pub choice: &'a Choice,
+    /// What the agent is, and the rules it follows.
+    pub role: &'a str,
+    pub prompt: String,
+    /// JSON Schema of the answer.
+    pub schema: Value,
+    /// The only folder the agent can read.
+    pub folder: &'a Path,
+    pub timeout: Duration,
+    /// Set from outside to end the call early.
+    pub stopped: &'a AtomicBool,
+}
+
+pub struct Caller {
+    home: PathBuf,
+    own: SpaceDirs,
+    other: SpaceDirs,
+    /// Runs `reader` for Codex. The app itself, unless a test brings its own.
+    reader: Option<PathBuf>,
+    codex_extra: Vec<String>,
+}
+
+impl Caller {
+    pub fn new(home: &Path, space: Space) -> Self {
+        Self {
+            home: home.to_path_buf(),
+            own: SpaceDirs::new(home, space),
+            other: SpaceDirs::new(home, space.other()),
+            reader: None,
+            codex_extra: Vec::new(),
+        }
+    }
+
+    /// For tests of the real Codex: the program that runs `reader`, and arguments such as another
+    /// server for the model.
+    pub fn with_codex(mut self, reader: &Path, extra: &[String]) -> Self {
+        self.reader = Some(reader.to_path_buf());
+        self.codex_extra = extra.to_vec();
+        self
+    }
+
+    /// Returns the answer once `check` accepts it.
+    pub fn ask<T: DeserializeOwned>(
+        &self,
+        request: &Request,
+        check: impl Fn(&T) -> Result<(), String>,
+    ) -> Result<T, String> {
+        let mut prompt = request.prompt.clone();
+        let mut problem = String::new();
+        for _ in 0..TRIES {
+            let answer = self.once(request, &prompt)?;
+            let checked = serde_json::from_value::<T>(answer.clone())
+                .map_err(|err| err.to_string())
+                .and_then(|value| check(&value).map(|()| value));
+            match checked {
+                Ok(value) => return Ok(value),
+                Err(reason) => problem = reason,
+            }
+            prompt = format!(
+                "{}\n\n# 돌려받은 답\n앱이 아래 답을 받지 않았습니다. 이유: {problem}\n이유를 고친 전체 답을 다시 내세요.\n{answer}",
+                request.prompt
+            );
+        }
+        Err(format!(
+            "정해진 형식에 맞는 답을 받지 못했습니다. {problem}"
+        ))
+    }
+
+    fn once(&self, request: &Request, prompt: &str) -> Result<Value, String> {
+        let agent = request.choice.agent;
+        let name = agent_name(agent.id());
+        // Antigravity can neither be held to a format nor be kept from changing files.
+        let program: Box<dyn Program> = match agent {
+            Agent::Claude => Box::new(Claude { own: &self.own }),
+            Agent::Codex => Box::new(Codex {
+                home: &self.home,
+                own: &self.own,
+                reader: self.reader.as_deref(),
+                extra: &self.codex_extra,
+            }),
+            Agent::Auto | Agent::Agy => {
+                return Err(format!("{name}는 비서와 리드를 맡을 수 없습니다."))
+            }
+        };
+        let failed = |err| failed(agent, err);
+        let path = accounts::login_path(&self.own)?;
+        let file = std::env::split_paths(&path)
+            .map(|dir| dir.join(agent.id()))
+            .find(|file| file.is_file())
+            .ok_or_else(|| format!("{name}를 찾지 못했습니다. 먼저 설치해 주세요."))?;
+        let guard = Guard::new(&self.home, &self.own, &self.other).map_err(failed)?;
+        let start = program.start(request)?;
+        let guard = match &start.reach {
+            Reach::Accounts => guard.for_accounts(),
+            Reach::Reading(folder) => guard.for_reading(folder).map_err(failed)?,
+        };
+        let mut command = guard.command(file).map_err(failed)?;
+        command.args(&start.args);
+        self.own.apply_env(&mut command);
+        let mut child = command
+            .env("PATH", path)
+            .current_dir(request.folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            // So that everything it started can be ended with it.
+            .process_group(0)
+            .spawn()
+            .map_err(failed)?;
+        let stdout = read(child.stdout.take());
+        let stderr = read(child.stderr.take());
+        let mut stdin = child.stdin.take().expect("stdin is piped");
+        let text = prompt.to_string();
+        // An agent that has already quit shows up in its output.
+        thread::spawn(move || stdin.write_all(text.as_bytes()));
+
+        let deadline = Instant::now() + request.timeout;
+        let ended = loop {
+            if child.try_wait().map_err(failed)?.is_some() {
+                break Ok(());
+            }
+            if request.stopped.load(Ordering::Relaxed) {
+                break Err(STOPPED.to_string());
+            }
+            if Instant::now() >= deadline {
+                let minutes = request.timeout.as_secs().div_ceil(60);
+                break Err(format!("{minutes}분 안에 답이 없어 멈췄습니다."));
+            }
+            thread::sleep(POLL);
+        };
+        if let Err(reason) = ended {
+            end(&mut child);
+            return Err(reason);
+        }
+        drop(start.files);
+        let stdout = stdout.join().unwrap_or_default();
+        let stderr = stderr.join().unwrap_or_default();
+        program.answer(&stdout, &stderr)
+    }
+}
+
+/// One agent's own program: how it is started for a single answer, and how its output is read. It
+/// says what it has to reach and never starts itself, so none can run without the guard.
+trait Program {
+    fn start(&self, request: &Request) -> Result<Start, String>;
+    fn answer(&self, stdout: &str, stderr: &str) -> Result<Value, String>;
+}
+
+struct Start {
+    reach: Reach,
+    args: Vec<OsString>,
+    /// Deleted when the call is over.
+    files: Vec<Passing>,
+}
+
+/// What the guard leaves open.
+enum Reach {
+    /// What a signed-in agent needs of the space.
+    Accounts,
+    /// Everything of the space to read, and only this folder to write.
+    Reading(PathBuf),
+}
+
+/// A file that is needed only for one call.
+struct Passing(PathBuf);
+
+impl Passing {
+    /// Writes a file that the agents of the space can read and not change.
+    fn new(home: &Path, space: Space, name: &str, content: &str) -> io::Result<Self> {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let count = COUNT.fetch_add(1, Ordering::Relaxed);
+        let folder = home.join("Deskweave").join("profiles");
+        let file = folder.join(format!(
+            "{}.call-{}-{count}.{name}",
+            space.id(),
+            std::process::id()
+        ));
+        replace_file(&file, content.as_bytes())?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for Passing {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+fn read(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
+    let mut pipe = pipe.expect("the output is piped");
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
+fn failed(agent: Agent, err: io::Error) -> String {
+    format!("{}를 실행하지 못했습니다: {err}", agent_name(agent.id()))
+}
+
+fn end(child: &mut Child) {
+    // SAFETY: the process has not been waited for, so its ID, also that of its group, is still its own.
+    unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL) };
+    let _ = child.wait();
+}
+
+/// The folder if it is there, or else the space's own.
+pub fn readable(folder: &str, dirs: &SpaceDirs) -> PathBuf {
+    fs::canonicalize(folder)
+        .ok()
+        .filter(|path| path.is_dir())
+        .unwrap_or_else(|| dirs.root.clone())
+}
