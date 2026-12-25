@@ -14,7 +14,7 @@ export const SCREENS: [name: string, kind?: string, params?: object][] = [
   ["Second brain", "brain", { path: "요리/된장찌개.md" }],
   ["Artifacts", "artifacts", { path: "검색 속도 개선 t000001 v2.md" }],
   ["GitHub", "github"],
-  ["Google Drive", "drive"],
+  ["Google Drive", "drive", { file: "f2" }],
   ["Slack", "slack", { channel: "C1" }],
   ["Slack 봇 관리", "slack", { manage: true }],
   ["카카오톡", "kakao"],

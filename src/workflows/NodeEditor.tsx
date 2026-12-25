@@ -127,7 +127,7 @@ export function NodeEditor({ space, node, nodes, levels, bots, onChange, onOpenL
           )}
         </div>
       ) : (
-        <div className="flow-unset" role="status">
+        <div className="card" role="status">
           <p>
             난이도 {LEVEL_NAMES[worker.level]}에 맡길 모델을 아직 정하지 않았습니다. 추천값은{" "}
             {describeChoice(SUGGESTED_LEVELS[worker.level]!, AGENT_NAMES)}입니다.

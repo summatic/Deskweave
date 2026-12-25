@@ -31,7 +31,7 @@ export function SendReview({ send, onOpen }: SendReviewProps) {
     }
   };
   return (
-    <article>
+    <article className="card" data-state="feedback">
       <h3>{send.agent_name}에게 {TITLES[send.state as keyof typeof TITLES]}</h3>
       <p className="feedback-meta">
         {kakao ? "카카오톡 방" : `Slack #${send.channel_name}`}에 내 이름으로 올라가고, {kakao ? "방" : "채널"}에 있는 모두가 봅니다

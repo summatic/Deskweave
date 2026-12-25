@@ -37,7 +37,8 @@ export function ReviewForm({ run, attempt, name, rejected, blocked, onBefore, on
   };
   return (
     <form
-      className="flow-question"
+      className="card flow-question"
+      data-state="feedback"
       onSubmit={(event) => {
         event.preventDefault();
         void decide("revise");

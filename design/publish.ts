@@ -45,6 +45,8 @@ const USAGE: Record<string, string> = {
   "removed-ink": "지운 코드의 글자. removed-bg 위에 씁니다.",
   "added-bg": "더한 줄의 바탕.",
   "removed-bg": "지운 줄의 바탕.",
+  "added-mark": "한 줄 안에서 더한 글자의 바탕.",
+  "removed-mark": "한 줄 안에서 지운 글자의 바탕.",
   "font-small": "목록의 둘째 줄, 시각, 묶음 이름, 수.",
   "font-note": "설명, 코드.",
   "font-body": "화면의 기본 글.",
@@ -177,7 +179,7 @@ body {
   background: var(--bg);
 }
 
-.row {
+.line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -199,41 +201,41 @@ const PREVIEWS: Record<string, { group: string; height: number; html: string }> 
   Button: {
     group: "누르고 적기",
     height: 144,
-    html: `<div class="row">
+    html: `<div class="line">
   <button class="primary">승인하고 원본에 적용</button>
   <button>수정 지시</button>
   <button class="quiet">새 주제</button>
   <button class="quiet" aria-label="닫기">${icon("Close")}</button>
 </div>
-<div class="row" style="margin-top: var(--space-12)">
+<div class="line" style="margin-top: var(--space-12)">
   <button class="primary" disabled>답 보내기</button>
   <button disabled>저장됨</button>
 </div>
-<div class="row" data-window="work" style="margin-top: var(--space-12)">
+<div class="line" data-window="work" style="margin-top: var(--space-12)">
   <button class="primary">회사 창의 다음 할 일</button>
 </div>`,
   },
   Field: {
     group: "누르고 적기",
     height: 150,
-    html: `<div class="row">
+    html: `<div class="line">
   <input aria-label="작업 찾기" placeholder="작업 찾기">
   <select aria-label="상태"><option>모든 상태</option></select>
-  <label class="row"><input type="checkbox" checked>커서 깜박이기</label>
+  <label class="line"><input type="checkbox" checked>커서 깜박이기</label>
 </div>
 <textarea aria-label="답" rows="2" placeholder="직접 답하거나 고칠 점을 적어 주세요" style="box-sizing: border-box; width: 100%; max-width: 420px; margin-top: var(--space-12)"></textarea>`,
   },
   State: {
     group: "알리기",
     height: 60,
-    html: `<div class="row" style="gap: var(--space-24)">
-${STATES.map((state) => `  <span class="row">${mark(state, STATE_NAMES[state])}<span class="state" data-state="${state}">${STATE_NAMES[state]}</span></span>`).join("\n")}
+    html: `<div class="line" style="gap: var(--space-24)">
+${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}<span class="state" data-state="${state}">${STATE_NAMES[state]}</span></span>`).join("\n")}
 </div>`,
   },
   Count: {
     group: "알리기",
     height: 64,
-    html: `<div class="row" style="gap: var(--space-24)">
+    html: `<div class="line" style="gap: var(--space-24)">
   <button>오른쪽 패널 <span class="count">3</span></button>
   <button>작업면 <span class="unread" role="img" aria-label="새 출력"></span></button>
 </div>`,
@@ -244,6 +246,38 @@ ${STATES.map((state) => `  <span class="row">${mark(state, STATE_NAMES[state])}<
     html: `<p class="muted" style="margin: 0">Mac에 설치된 고정폭 글꼴의 이름을 적습니다.</p>
 <p class="error" style="margin: var(--space-8) 0 0">확인 명령이 실패했습니다: npm test</p>
 <div class="empty">아직 작업이 없습니다. +를 눌러 시작하세요.</div>`,
+  },
+  Row: {
+    group: "담기",
+    height: 150,
+    html: `<div style="width: 232px">
+  <button class="quiet row" aria-current="true">검색 속도 개선</button>
+  <button class="quiet row">이번 주 회의록 정리</button>
+  <button class="quiet row">장보기.md</button>
+</div>`,
+  },
+  Card: {
+    group: "담기",
+    height: 210,
+    html: `<div class="line" style="align-items: flex-start; gap: var(--space-12)">
+  <div class="card" data-state="feedback" style="width: 260px">
+    <strong>검색 속도 개선</strong>
+    <span>색인을 만드는 시점을 정해 주세요.</span>
+    <div class="line"><button class="primary">승인하고 원본에 적용</button></div>
+  </div>
+  <div class="card" style="width: 260px">
+    <strong>이번 주 회의록 정리</strong>
+    <span class="muted">회의록 세 개를 읽고 있습니다.</span>
+  </div>
+</div>
+<div class="note" style="margin-top: var(--space-12); max-width: 420px">Evoroute가 응답하지 않습니다. <button>다시 연결</button></div>`,
+  },
+  Code: {
+    group: "담기",
+    height: 110,
+    html: `<div>볼 채널에서 <code>/invite @Deskweave</code>를 입력합니다.</div>
+<pre class="code" style="max-width: 420px">$ npm test
+155 passed</pre>`,
   },
   Menu: {
     group: "띄우기",
@@ -261,7 +295,7 @@ ${STATES.map((state) => `  <span class="row">${mark(state, STATE_NAMES[state])}<
     html: `<dialog open style="position: static; margin: 0; width: 360px; padding: var(--space-20)">
   <strong class="font-title">작업을 목록에서 지울까요?</strong>
   <p style="margin: var(--space-8) 0 var(--space-16)">목록에서만 사라지고 기록은 지난 기록에 남습니다.</p>
-  <div class="row" style="justify-content: flex-end">
+  <div class="line" style="justify-content: flex-end">
     <button autofocus>취소</button>
     <button>목록에서 지우기</button>
   </div>

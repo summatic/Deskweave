@@ -61,22 +61,8 @@ body {
   align-self: stretch;
 }
 
-.titlebar > button,
-.popover > button {
-  border-color: transparent;
-  background: none;
-}
-
 .titlebar button:has(> .icon) {
   padding: var(--space-6) var(--space-6);
-}
-
-.titlebar > button:hover,
-.titlebar > button[aria-pressed="true"],
-.popover > button:hover,
-.popover > button[aria-expanded="true"] {
-  border-color: transparent;
-  background: var(--raised);
 }
 
 .notice {
@@ -94,17 +80,6 @@ main {
   flex: 1;
   min-height: 0;
   display: flex;
-}
-
-.group-actions button,
-.notice button {
-  border: 0;
-  background: none;
-  text-align: left;
-}
-
-.group-actions button:hover {
-  background: var(--raised);
 }
 
 /* The conversation, with the work zone under it. The side zone stays in full view beside what it is about. */
@@ -239,7 +214,7 @@ main {
   --dv-separator-border: var(--line);
   --dv-icon-hover-background-color: var(--raised);
   --dv-tabs-container-scrollbar-color: var(--line);
-  --dv-drag-over-background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  --dv-drag-over-background-color: var(--drop);
   --dv-edge-dock-indicator-color: var(--accent);
   --dv-active-sash-color: var(--accent);
   --dv-tabs-and-actions-container-font-size: var(--font-note);
@@ -290,12 +265,12 @@ main {
   padding-right: var(--space-4);
 }
 
-.group-actions button {
+:is(.group-actions, .group-actions > .popover) > button {
   padding: var(--space-4);
   color: var(--muted);
 }
 
-.group-actions button:hover {
+:is(.group-actions, .group-actions > .popover) > button:hover {
   color: var(--text);
 }
 
@@ -337,7 +312,7 @@ main {
   align-items: center;
   justify-content: center;
   gap: var(--space-8);
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  background: var(--veil);
 }
 
 .hangul-preview {

@@ -113,7 +113,7 @@ function ChangesPane({ space, visible, params, setParams, setTitle, notify }: Pa
         )}
       </header>
       {error && (
-        <p role="alert" className="changes-message">
+        <p role="alert" className="changes-message error">
           {error}
         </p>
       )}

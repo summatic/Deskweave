@@ -72,7 +72,7 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
       {failedCheck && (
         <>
           <h4>확인 명령 실패</h4>
-          <pre>{failedCheck.evidence}</pre>
+          <pre className="code">{failedCheck.evidence}</pre>
         </>
       )}
       {node.mode === "change" && step.workspace && onShowChanges && (
@@ -94,7 +94,7 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
               복사
             </button>
           </h4>
-          <pre>{answer.text}</pre>
+          <pre className="code">{answer.text}</pre>
           {answer.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
         </>
       )}
@@ -102,12 +102,12 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
       {log && (
         <details open={phase === "running"}>
           <summary>진행 기록</summary>
-          <pre>{log}</pre>
+          <pre className="code">{log}</pre>
         </details>
       )}
       <details>
         <summary>맡긴 일</summary>
-        <pre>{node.prompt}</pre>
+        <pre className="code">{node.prompt}</pre>
       </details>
     </div>
   );

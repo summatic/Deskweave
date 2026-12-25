@@ -49,7 +49,7 @@
 }
 
 .result-text [data-picked] {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: var(--picked);
 }
 
 .result aside {
@@ -98,23 +98,17 @@
 .result aside li {
   position: relative;
   margin-bottom: var(--space-8);
-  padding: var(--space-8);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--bg);
 }
 
 .result aside li .result-passage {
+  align-self: flex-start;
+  text-align: left;
   display: -webkit-box;
-  width: auto;
   max-width: 100%;
-  margin-bottom: var(--space-4);
   padding: 0 var(--space-20) 0 0;
   overflow: hidden;
-  background: none;
   color: var(--muted);
   font-size: var(--font-note);
-  text-align: left;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -128,7 +122,6 @@
   position: absolute;
   top: 4px;
   right: 4px;
-  width: auto;
   padding: var(--space-2);
 }
 
@@ -169,26 +162,6 @@
   overflow-wrap: anywhere;
 }
 
-.result aside textarea {
-  resize: vertical;
-}
-
-.result aside button {
-  border-color: var(--line);
-}
-
-.result aside :is(form, section) button:not(.result-passage, .result-remove) {
-  padding: var(--space-4) var(--space-10);
-  border-width: 1px;
-  border-style: solid;
-  border-radius: var(--radius-small);
-}
-
-.result aside button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .comparison {
   padding: var(--space-8) 0;
   font-size: var(--font-body);
@@ -226,13 +199,13 @@
 }
 
 .comparison mark {
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--added) 38%, var(--bg));
+  border-radius: var(--radius-small);
+  background: var(--added-mark);
   color: inherit;
 }
 
 .comparison [data-kind="removed"] mark {
-  background: color-mix(in srgb, var(--removed) 38%, var(--bg));
+  background: var(--removed-mark);
   text-decoration: line-through;
 }
 
@@ -241,5 +214,4 @@
   background: var(--chrome);
   color: var(--muted);
   font-size: var(--font-note);
-  cursor: pointer;
 }

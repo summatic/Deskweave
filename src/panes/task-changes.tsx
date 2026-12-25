@@ -22,7 +22,7 @@ function TaskChangesPane({ visible, params, setParams, setTitle }: PaneProps<Par
   return (
     <div className="changes">
       {error && (
-        <p role="alert" className="changes-message">
+        <p role="alert" className="changes-message error">
           {error}
         </p>
       )}

@@ -39,18 +39,6 @@
   margin-top: var(--space-16);
 }
 
-.github-item {
-  display: block;
-  width: 100%;
-  padding: var(--space-4) var(--space-6);
-  border-radius: var(--radius-small);
-  text-align: left;
-}
-
-.github-item:focus-visible {
-  background: var(--raised);
-}
-
 .github-title {
   display: block;
   overflow: hidden;

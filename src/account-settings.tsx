@@ -293,7 +293,7 @@ function LoginStep({ id, step, space, onCancel }: LoginStepProps) {
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />
-          <button disabled={code.trim() === ""}>확인</button>
+          <button disabled={code.trim() === ""}>코드로 로그인</button>
         </form>
       )}
       {message && <p className="muted">{message}</p>}

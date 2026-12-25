@@ -14,7 +14,7 @@
 |---|---|
 | 색, 테마 | `src/themes.ts`의 `THEMES`. 글자가 잘 읽히는 대비인지 `npm test`가 확인합니다 |
 | 글자 크기, 간격, 모서리, 겹치는 순서, 그림자 | `src/design/tokens.css` |
-| 버튼, 입력칸, 메뉴, 대화상자, 흐린 글과 오류 글 | `src/design/parts.css` |
+| 버튼, 입력칸, 목록의 줄, 카드, 코드, 메뉴, 대화상자, 흐린 글과 오류 글 | `src/design/parts.css` |
 | 아이콘 | `src/icons.tsx` |
 | 창 하나의 배치 | 그 창의 CSS |
 | 미리보기에 화면 더하기 | `design/preview/screens.ts`, 답은 `answers.ts` |

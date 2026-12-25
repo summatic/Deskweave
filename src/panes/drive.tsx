@@ -44,7 +44,7 @@ function DrivePane({ space, visible, params, setParams, open, notify }: PaneProp
     [notify],
   );
 
-  if (!status) return <p className="empty">{error || "불러오는 중…"}</p>;
+  if (!status) return <p className={error ? "empty error" : "empty"}>{error || "불러오는 중…"}</p>;
   if (status.account === null) {
     return (
       <div className="drive">
@@ -171,20 +171,20 @@ function Browser({ account, params, setParams, onOpen, onLink, onSignedOut, noti
             />
           </form>
           <div className="drive-places">
-            <button aria-pressed={folders.length === 0} onClick={() => go([])}>
+            <button className="quiet" aria-pressed={folders.length === 0} onClick={() => go([])}>
               최근
             </button>
-            <button aria-pressed={folders.length === 1} onClick={() => go([MY_DRIVE])}>
+            <button className="quiet" aria-pressed={folders.length === 1} onClick={() => go([MY_DRIVE])}>
               내 드라이브
             </button>
-            {folders.length > 1 && <button onClick={() => go(folders.slice(0, -1))}>↑ 위로</button>}
+            {folders.length > 1 && <button className="quiet" onClick={() => go(folders.slice(0, -1))}>위 폴더로</button>}
           </div>
           <p className="muted">{listing ? place : "불러오는 중…"}</p>
           {listing?.files.length === 0 && <p>파일이 없습니다.</p>}
           <ul>
             {listing?.files.map((file) => (
               <li key={file.id}>
-                <button aria-current={file.id === params.file} title={file.name} onClick={() => choose(file)}>
+                <button className="quiet row" aria-current={file.id === params.file} title={file.name} onClick={() => choose(file)}>
                   <span className="documents-name">
                     {file.name} <small>{kindOf(file)}</small>
                   </span>

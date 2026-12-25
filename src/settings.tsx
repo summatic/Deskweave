@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AccountSettings } from "./account-settings.tsx";
+import { CloseIcon } from "./icons.tsx";
 import type { SpaceInfo } from "./pane.ts";
 import { AgentSettings } from "./settings/Agents.tsx";
 import { Connections } from "./settings/Connections.tsx";
@@ -63,14 +64,14 @@ export function Settings({ first, space, accounts, onRename, tracing, onTrace, o
     <dialog ref={dialog} className="settings" aria-label="환경설정" onClose={onClose}>
       <header>
         <h2>환경설정</h2>
-        <button aria-label="환경설정 닫기" onClick={() => dialog.current!.close()}>
-          ×
+        <button className="quiet" aria-label="환경설정 닫기" onClick={() => dialog.current!.close()}>
+          <CloseIcon />
         </button>
       </header>
       <div className="settings-body">
         <nav aria-label="환경설정 종류">
           {TABS.map(([id, name]) => (
-            <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
+            <button key={id} className="quiet row" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
               {name}
             </button>
           ))}

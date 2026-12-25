@@ -9,7 +9,9 @@
 }
 
 .documents nav {
+  display: flex;
   flex: 0 0 200px;
+  flex-direction: column;
   overflow: auto;
   border-right: 1px solid var(--line);
 }
@@ -40,17 +42,16 @@
   overflow-wrap: anywhere;
 }
 
-.documents input {
-  position: sticky;
-  top: 0;
+.documents nav > input,
+.documents nav > form {
+  box-sizing: border-box;
+  width: calc(100% - 2 * var(--space-8));
+  margin: var(--space-8) var(--space-8) 0;
+}
+
+.documents form > input {
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-6) var(--space-12);
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: var(--chrome);
-  color: inherit;
-  font: inherit;
 }
 
 .documents ul {
@@ -59,29 +60,12 @@
   list-style: none;
 }
 
-.documents button {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.documents li button {
-  display: block;
-  width: 100%;
-  padding: var(--space-4) var(--space-12);
-  text-align: left;
-}
-
-.documents button:hover {
-  background: var(--raised);
-}
-
-.documents button[aria-current="true"],
-.documents button[aria-pressed="true"] {
-  background: var(--raised);
-  color: var(--accent);
+/* The list scrolls by itself, so that the search stays in view. */
+.documents nav ul {
+  flex: 1;
+  min-height: 100px;
+  padding: var(--space-4);
+  overflow-y: auto;
 }
 
 .documents-name {
@@ -109,8 +93,6 @@
 
 .documents section > header button {
   flex: none;
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-small);
 }
 
 .documents-content {
@@ -218,16 +200,16 @@
 .documents-sync summary {
   padding: var(--space-6) var(--space-12);
   color: var(--muted);
-  cursor: pointer;
 }
 
-.documents-sync input {
-  position: static;
+.documents-sync form {
+  padding: 0 var(--space-12);
+}
+
+.documents-sync form > * {
+  margin: var(--space-6) 0 0;
 }
 
 .documents-sync button {
   margin: var(--space-6) 0 var(--space-6) var(--space-12);
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-small);
-  background: var(--raised);
 }

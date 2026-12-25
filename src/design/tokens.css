@@ -12,6 +12,12 @@
   --removed-ink: color-mix(in srgb, var(--removed) 45%, var(--text));
   --added-bg: color-mix(in srgb, var(--added) 14%, var(--bg));
   --removed-bg: color-mix(in srgb, var(--removed) 14%, var(--bg));
+  --added-mark: color-mix(in srgb, var(--added) 38%, var(--bg));
+  --removed-mark: color-mix(in srgb, var(--removed) 38%, var(--bg));
+  /* Text that a comment is being written about, where a dragged tab would land, and what covers a pane that has ended. */
+  --picked: color-mix(in srgb, var(--accent) 16%, transparent);
+  --drop: color-mix(in srgb, var(--accent) 22%, transparent);
+  --veil: color-mix(in srgb, var(--bg) 85%, transparent);
 
   /* Text. The user sets --reading-size, for the conversation and documents. */
   --font-small: 11px;

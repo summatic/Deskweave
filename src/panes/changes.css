@@ -80,27 +80,9 @@
 }
 
 .changes ul {
+  padding: var(--space-4);
   margin: 0;
-  padding: var(--space-4) 0;
   list-style: none;
-}
-
-.changes li button {
-  display: block;
-  width: 100%;
-  padding: var(--space-4) var(--space-12);
-  border: 0;
-  border-radius: 0;
-  background: none;
-  text-align: left;
-}
-
-.changes li button:is(:hover, [aria-current="true"]) {
-  background: var(--raised);
-}
-
-.changes li button[aria-current="true"] .changes-name {
-  color: var(--accent);
 }
 
 .changes-name {

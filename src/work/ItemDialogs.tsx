@@ -91,7 +91,7 @@ export function RemoveDialog({ item, onOpen, onRemoved, onClose }: RemoveDialogP
         <strong>{item.title}</strong>
       </p>
       <p>{text}</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div>
         <button autoFocus onClick={onClose}>
           취소

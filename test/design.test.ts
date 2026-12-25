@@ -53,3 +53,21 @@ test("every variable that is used is set somewhere, and every token is used", ()
   assert.deepEqual([...used].filter((name) => !known.has(name)), []);
   assert.deepEqual(tokens.filter((name) => !used.has(name)), []);
 });
+
+test("the parts, and not the panes, say how a chosen or focused button looks", () => {
+  assert.deepEqual(found(/color-mix\(/), []);
+  const panes = styles.filter(({ file }) => !file.startsWith("design/"));
+  const chosen = panes.flatMap(({ file, css }) =>
+    [...css.matchAll(/([^{}]*\[aria-(?:pressed|current|expanded)[^{}]*)\{([^}]*)\}/g)]
+      .filter(([, , body]) => /\b(background|border|outline)/.test(body))
+      .map(([, selector]) => `${file} ${selector.trim()}`),
+  );
+  assert.deepEqual(chosen, []);
+});
+
+test("what is said at once because it went wrong looks like an error", () => {
+  const plain = pages.flatMap(({ file, text }) =>
+    [...text.matchAll(/<p\b[^>]*role="alert"[^>]*>/g)].filter(([tag]) => !/className="[^"]*\berror\b/.test(tag)).map(([tag]) => `${file} ${tag}`),
+  );
+  assert.deepEqual(plain, []);
+});

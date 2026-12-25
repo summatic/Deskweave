@@ -38,10 +38,6 @@
   gap: var(--space-4);
 }
 
-.bot-form textarea {
-  resize: vertical;
-}
-
 .bot-form section > button {
   align-self: flex-start;
 }

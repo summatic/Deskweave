@@ -16,11 +16,6 @@
   white-space: pre-wrap;
 }
 
-.schedules :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .schedules-row {
   display: flex;
   flex-wrap: wrap;
@@ -57,10 +52,6 @@
 .schedules-form > .schedules-row > label {
   display: grid;
   gap: var(--space-4);
-}
-
-.schedules-form textarea {
-  resize: vertical;
 }
 
 .schedules-form fieldset {

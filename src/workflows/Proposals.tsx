@@ -54,7 +54,7 @@ export function Proposals({ onTaken }: ProposalsProps) {
           </button>
         </div>
       ))}
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </section>
   );
 }

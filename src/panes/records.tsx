@@ -165,7 +165,7 @@ function RecordsPane({ visible, params, setParams, open, notify }: PaneProps<Rec
         </button>
       </header>
       {error && (
-        <p className="records-message" role="alert">
+        <p className="records-message error" role="alert">
           {error}
         </p>
       )}
@@ -217,7 +217,7 @@ function RecordsPane({ visible, params, setParams, open, notify }: PaneProps<Rec
 
 function Row({ item, selected, onSelect }: { item: Entry; selected: boolean; onSelect(): void }) {
   return (
-    <button aria-pressed={selected} title={item.title} onClick={onSelect}>
+    <button className="quiet row" aria-pressed={selected} title={item.title} onClick={onSelect}>
       <span className="records-title">
         {item.title}
         <small>{[item.pass && `${item.pass}회차`, when.format(item.begun)].filter(Boolean).join(" · ")}</small>
@@ -255,7 +255,7 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
     },
     REFRESH_MS,
   );
-  if (!past) return <p className="records-message">{error || "불러오는 중입니다…"}</p>;
+  if (!past) return <p className={error ? "records-message error" : "records-message"}>{error || "불러오는 중입니다…"}</p>;
 
   const { entry, order, run, report, artifact, remark, applied } = past;
   const place = placeOf(past);
