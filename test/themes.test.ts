@@ -49,7 +49,7 @@ for (const theme of THEMES) {
   test(`${name} keeps changed lines readable`, () => {
     const [, red, green] = ansi.split(" ");
     for (const tint of [red, green]) {
-      // The shares are those in src/panes/changes.css.
+      // The shares are those in src/design/tokens.css.
       assert.ok(contrast(colors.text, mix(tint, colors.bg, 0.14)) >= 4.5, `text on ${tint}`);
       for (const ground of [colors.bg, colors.raised]) {
         const ratio = contrast(mix(tint, colors.text, 0.45), ground);

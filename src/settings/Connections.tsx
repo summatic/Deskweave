@@ -163,7 +163,7 @@ function Row({ service, visible, onOpen }: { service: Service; visible: boolean;
         </div>
       )}
       {error && (
-        <p className="account-warning" role="alert">
+        <p className="error" role="alert">
           {error}
         </p>
       )}

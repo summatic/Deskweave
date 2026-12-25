@@ -1,0 +1,59 @@
+/*
+ * The measures and the colours that are made of a theme's colours. The themes themselves are in src/themes.ts.
+ * All other CSS takes them from here, which test/design.test.ts checks.
+ */
+:root {
+  --accent: var(--personal);
+  /* A running stitch, on whatever is selected. */
+  --stitch: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 11px);
+
+  /* Changed lines. Some themes' own red and green are too faint for small text. */
+  --added-ink: color-mix(in srgb, var(--added) 45%, var(--text));
+  --removed-ink: color-mix(in srgb, var(--removed) 45%, var(--text));
+  --added-bg: color-mix(in srgb, var(--added) 14%, var(--bg));
+  --removed-bg: color-mix(in srgb, var(--removed) 14%, var(--bg));
+
+  /* Text. The user sets --reading-size, for the conversation and documents. */
+  --font-small: 11px;
+  --font-note: 12px;
+  --font-body: 13px;
+  --font-title: 15px;
+  --font-large: 18px;
+  --mono: ui-monospace, Menlo, monospace;
+
+  /* Room around and between things. 1px only moves a mark into line. */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+
+  /* Corners, from marks in the text to dialogs. */
+  --radius-small: 4px;
+  --radius-control: 5px;
+  --radius-card: 6px;
+  --radius-float: 8px;
+  --radius-dialog: 10px;
+  /* Fully round at the height of a count. */
+  --radius-round: 9px;
+
+  /* What lies over the whole window, from back to front. */
+  --layer-large: 200;
+  --layer-backdrop: 1000;
+  --layer-menu: 1001;
+
+  --shadow-menu: 0 8px 24px rgb(0 0 0 / 22%);
+  --backdrop: rgb(0 0 0 / 40%);
+  /* The same in every theme: pages that agents made expect white, and a device's screen is black. */
+  --paper: #ffffff;
+  --screen: #000000;
+  font: var(--font-body) / 1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
+}
+
+:root[data-space="work"] {
+  --accent: var(--work);
+}

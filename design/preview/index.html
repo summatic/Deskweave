@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Deskweave 디자인 미리보기</title>
+    <style>
+      body {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        margin: 0;
+        font: 13px/1.5 system-ui, sans-serif;
+        color-scheme: light dark;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        padding: 8px 14px;
+      }
+      #pages {
+        flex: 1;
+        display: grid;
+        min-height: 0;
+        overflow: auto;
+      }
+      #pages.all {
+        grid-template-columns: repeat(auto-fill, 640px);
+        grid-auto-rows: 420px;
+        gap: 10px;
+        padding: 0 10px 10px;
+      }
+      /* As large as the app's window, and drawn at half the size. */
+      #pages.all iframe {
+        width: 1280px;
+        height: 840px;
+        transform: scale(0.5);
+        transform-origin: 0 0;
+      }
+      iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <form>
+      <label>화면 <select name="screen"></select></label>
+      <label>테마 <select name="theme"></select></label>
+      <label>
+        창
+        <select name="space">
+          <option value="personal">개인</option>
+          <option value="work">회사</option>
+        </select>
+      </label>
+      <a id="alone" target="_blank">이 화면만 열기</a>
+    </form>
+    <div id="pages"></div>
+    <script type="module" src="./index.ts"></script>
+  </body>
+</html>

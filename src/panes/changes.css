@@ -3,17 +3,14 @@
   flex-direction: column;
   height: 100%;
   container-type: inline-size;
-  /* Some themes' own red and green are too faint for small text. */
-  --added-ink: color-mix(in srgb, var(--added) 45%, var(--text));
-  --removed-ink: color-mix(in srgb, var(--removed) 45%, var(--text));
 }
 
 .changes > header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  padding: 6px 12px;
+  gap: var(--space-6) var(--space-8);
+  padding: var(--space-6) var(--space-12);
   border-bottom: 1px solid var(--line);
 }
 
@@ -24,7 +21,7 @@
 .changes-summary {
   display: flex;
   flex: 1;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
   color: var(--muted);
   white-space: nowrap;
@@ -36,12 +33,12 @@
 }
 
 .changes-message {
-  margin: 12px;
+  margin: var(--space-12);
   overflow-wrap: anywhere;
 }
 
 .changes-message button {
-  margin-left: 8px;
+  margin-left: var(--space-8);
 }
 
 .changes-body {
@@ -57,7 +54,7 @@
 }
 
 .changes nav p {
-  margin: 8px 12px;
+  margin: var(--space-8) var(--space-12);
   color: var(--muted);
 }
 
@@ -84,14 +81,14 @@
 
 .changes ul {
   margin: 0;
-  padding: 4px 0;
+  padding: var(--space-4) 0;
   list-style: none;
 }
 
 .changes li button {
   display: block;
   width: 100%;
-  padding: 4px 12px;
+  padding: var(--space-4) var(--space-12);
   border: 0;
   border-radius: 0;
   background: none;
@@ -114,7 +111,7 @@
 .changes-name small,
 .changes-meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-note);
 }
 
 .changes-counts {
@@ -130,7 +127,7 @@
 }
 
 .changes-file {
-  padding: 5px 12px;
+  padding: var(--space-6) var(--space-12);
   border-bottom: 1px solid var(--line);
 }
 
@@ -143,11 +140,11 @@
 .changes-rows {
   min-width: 100%;
   border-collapse: collapse;
-  font: 12px/1.6 ui-monospace, Menlo, monospace;
+  font: var(--font-note) / 1.6 var(--mono);
 }
 
 .changes-rows td {
-  padding: 0 6px;
+  padding: 0 var(--space-6);
   white-space: pre;
   tab-size: 4;
   user-select: text;
@@ -163,11 +160,11 @@
 }
 
 .changes-rows tr[data-kind="added"] {
-  background: color-mix(in srgb, var(--added) 14%, var(--bg));
+  background: var(--added-bg);
 }
 
 .changes-rows tr[data-kind="removed"] {
-  background: color-mix(in srgb, var(--removed) 14%, var(--bg));
+  background: var(--removed-bg);
 }
 
 .changes-rows [data-kind="added"] td:nth-child(3) {

@@ -39,7 +39,7 @@ export default function WorkflowAnswer({ item }: { item: Item }) {
       .catch((cause) => setStatus(String(cause)));
   }, [item.id]);
 
-  if (status || !asked) return <p className="inbox-error">{status || item.detail}</p>;
+  if (status || !asked) return <p className="error">{status || item.detail}</p>;
   if (asked.kind === "question") {
     return <QuestionForm question={asked.question} onAnswered={() => setStatus("답을 보냈습니다.")} />;
   }

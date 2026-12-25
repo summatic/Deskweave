@@ -78,12 +78,12 @@ export function AccountSettings({ space, accounts }: { space: SpaceInfo; account
         />
       ))}
       {status?.warnings.map((warning) => (
-        <p key={warning} className="account-warning">
+        <p key={warning} className="error">
           {warning}
         </p>
       ))}
       {[accounts.error, error].filter(Boolean).map((message) => (
-        <p key={message} className="account-warning">
+        <p key={message} className="error">
           {message}
         </p>
       ))}
@@ -211,7 +211,7 @@ function AgentRow({ row: { id, name, state, detail }, space, shared, onChange }:
           </>
         )}
       </div>
-      {shared && <p className="account-warning">다른 창과 같은 계정입니다. 계정을 나누려면 계정 바꾸기를 누르세요.</p>}
+      {shared && <p className="error">다른 창과 같은 계정입니다. 계정을 나누려면 계정 바꾸기를 누르세요.</p>}
       {asking && (
         <div className="account-step">
           <p>
@@ -227,7 +227,7 @@ function AgentRow({ row: { id, name, state, detail }, space, shared, onChange }:
       )}
       {step && <LoginStep id={id} step={step} space={space} onCancel={cancel} />}
       {error && (
-        <p className="account-warning" role="alert">
+        <p className="error" role="alert">
           {error}
         </p>
       )}

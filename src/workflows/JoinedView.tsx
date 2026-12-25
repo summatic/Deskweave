@@ -101,10 +101,10 @@ function Editor({ joined, workflows, onSave, onRemove, onOpen }: JoinedViewProps
           ))}
         </select>
         <button onClick={onRemove}>연결 삭제</button>
-        <span className="flow-hint">아래쪽 점을 끌어 다음 워크플로우에 이으면, 앞의 결과가 확정된 뒤에 시작합니다. 바로 저장됩니다.</span>
+        <span className="muted">아래쪽 점을 끌어 다음 워크플로우에 이으면, 앞의 결과가 확정된 뒤에 시작합니다. 바로 저장됩니다.</span>
       </div>
       {reason && (
-        <p className="flow-error" role="alert">
+        <p className="error" role="alert">
           {refused ? "잇지 않았습니다. " : "지금은 실행할 수 없습니다. "}
           {reason}
         </p>
@@ -127,7 +127,7 @@ function Editor({ joined, workflows, onSave, onRemove, onOpen }: JoinedViewProps
         {selected && (
           <aside className="flow-form">
             <h3>{selected.name}</h3>
-            <p className="flow-hint">
+            <p className="muted">
               {selected.after.length > 0
                 ? `${selected.after.map((id) => `‘${names.get(id)?.name ?? id}’`).join(", ")}의 결과를 받습니다.`
                 : "앞 워크플로우가 없어서 바로 시작합니다."}
@@ -223,7 +223,7 @@ function Runs(props: JoinedViewProps) {
           </div>
         </form>
       )}
-      {error && <p className="flow-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {run ? <Run key={run} {...props} /> : <p className="flow-empty">아직 실행한 적이 없습니다.</p>}
     </div>
   );
@@ -275,7 +275,7 @@ function Run({ run: id, visible, workflows, onOpen, notify }: JoinedViewProps) {
           </button>
         )}
       </div>
-      {error && <p className="flow-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="flow-canvas">
         <Graph
           nodes={run.items}
@@ -288,8 +288,8 @@ function Run({ run: id, visible, workflows, onOpen, notify }: JoinedViewProps) {
           <aside className="flow-form">
             <h3>{selected.name}</h3>
             <StateName state={phases.get(selected.id)!} />
-            {selected.error && <p className="flow-error">시작하지 못했습니다. {selected.error.text}</p>}
-            <p className="flow-hint">{joinedWaitReason(selected, run)}</p>
+            {selected.error && <p className="error">시작하지 못했습니다. {selected.error.text}</p>}
+            <p className="muted">{joinedWaitReason(selected, run)}</p>
             <div className="flow-row">
               {selected.run && <button onClick={() => onOpen(selected.id, selected.run!)}>실행과 결과 보기</button>}
               {selected.error && (

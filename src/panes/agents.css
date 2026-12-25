@@ -3,8 +3,8 @@
   grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
   height: 100%;
   box-sizing: border-box;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--space-12);
+  padding: var(--space-12);
   background: var(--bg);
   color: var(--text);
 }
@@ -32,14 +32,14 @@
 .agents-side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 0;
 }
 
 .agents-form {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .agents :is(textarea, input, select, button) {
@@ -47,8 +47,8 @@
   color: inherit;
   background: var(--chrome);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 5px 8px;
+  border-radius: var(--radius-card);
+  padding: var(--space-6) var(--space-8);
 }
 
 .agents textarea {
@@ -68,7 +68,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .agents-row > :is(select, input) {
@@ -77,8 +77,8 @@
 }
 
 .agents-blocked {
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-card);
   background: var(--raised);
 }
 
@@ -115,17 +115,8 @@
   white-space: nowrap;
 }
 
-.agents-meta,
-.agents-empty {
-  color: var(--muted);
-}
-
 .agents .state {
-  margin-right: 6px;
-}
-
-.agents-error {
-  color: var(--error);
+  margin-right: var(--space-6);
 }
 
 .agents-detail {
@@ -135,31 +126,30 @@
 }
 
 .agents-detail h3 {
-  margin: 12px 0 4px;
+  margin: var(--space-12) 0 var(--space-4);
   font-size: inherit;
 }
 
-.agents-prompt,
-.agents-error {
+.agents-prompt {
   white-space: pre-wrap;
 }
 
-.agents-detail :is(.agents-prompt, .agents-meta) {
-  margin: 6px 0;
+.agents-detail :is(.agents-prompt, .muted) {
+  margin: var(--space-6) 0;
   overflow-wrap: anywhere;
 }
 
 .agents-attempts {
-  margin: 6px 0;
-  padding-left: 20px;
+  margin: var(--space-6) 0;
+  padding-left: var(--space-20);
 }
 
 .agents-detail pre {
-  margin: 4px 0;
-  padding: 8px;
-  border-radius: 6px;
+  margin: var(--space-4) 0;
+  padding: var(--space-8);
+  border-radius: var(--radius-card);
   background: var(--chrome);
-  font: 12px/1.5 ui-monospace, Menlo, monospace;
+  font: var(--font-note) / 1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

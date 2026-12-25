@@ -1,17 +1,7 @@
 @import "@xterm/xterm/css/xterm.css";
 @import "dockview-react/dist/styles/dockview.css";
-
-/* The colours come from src/themes.ts. Panes use these variables and never fixed colours. */
-:root {
-  --accent: var(--personal);
-  /* A running stitch, on whatever is selected. */
-  --stitch: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 11px);
-  font: 13px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
-}
-
-:root[data-space="work"] {
-  --accent: var(--work);
-}
+@import "./design/tokens.css";
+@import "./design/parts.css";
 
 body {
   margin: 0;
@@ -25,69 +15,6 @@ body {
   color: var(--text);
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-button {
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--raised);
-}
-
-button:hover:not(:disabled) {
-  border-color: var(--muted);
-}
-
-button:disabled {
-  opacity: 0.5;
-}
-
-form button:not([type="button"]) {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--bg);
-  font-weight: 600;
-}
-
-input:not([type="checkbox"]),
-select,
-textarea {
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--bg);
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: var(--muted);
-}
-
-input[type="checkbox"] {
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-:is(button, input, select, textarea, summary, a):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-}
-
-.icon {
-  display: block;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
-}
-
 .logo {
   display: block;
   flex: none;
@@ -98,11 +25,11 @@ input[type="checkbox"] {
 .titlebar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   height: 40px;
   box-sizing: border-box;
   flex: none;
-  padding: 0 8px 0 14px;
+  padding: 0 var(--space-8) 0 var(--space-12);
   border-bottom: 1px solid var(--line);
   background: var(--chrome);
   white-space: nowrap;
@@ -141,7 +68,7 @@ input[type="checkbox"] {
 }
 
 .titlebar button:has(> .icon) {
-  padding: 5px 6px;
+  padding: var(--space-6) var(--space-6);
 }
 
 .titlebar > button:hover,
@@ -156,7 +83,7 @@ input[type="checkbox"] {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 7px 14px;
+  padding: var(--space-8) var(--space-12);
   border-bottom: 1px solid var(--line);
   background: var(--raised);
   white-space: pre-wrap;
@@ -169,7 +96,6 @@ main {
   display: flex;
 }
 
-.menu button,
 .group-actions button,
 .notice button {
   border: 0;
@@ -177,7 +103,6 @@ main {
   text-align: left;
 }
 
-.menu button:hover:not(:disabled),
 .group-actions button:hover {
   background: var(--raised);
 }
@@ -228,7 +153,7 @@ main {
   position: absolute;
   inset: 0;
   /* Above the lines between groups of tabs. */
-  z-index: 200;
+  z-index: var(--layer-large);
   grid-area: 1 / 1 / -1 / -1;
   width: auto;
 }
@@ -277,40 +202,17 @@ main {
 .close-dialog {
   width: 420px;
   box-sizing: border-box;
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--chrome);
-  color: var(--text);
-}
-
-.close-dialog::backdrop {
-  background: rgb(0 0 0 / 40%);
+  padding: var(--space-16) var(--space-20);
 }
 
 .close-dialog p {
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-16);
 }
 
 .close-dialog div {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
-}
-
-.count {
-  display: inline-block;
-  min-width: 18px;
-  box-sizing: border-box;
-  margin-left: 4px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--state-feedback);
-  color: var(--bg);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 18px;
-  text-align: center;
+  gap: var(--space-6);
 }
 
 .workbench {
@@ -340,7 +242,7 @@ main {
   --dv-drag-over-background-color: color-mix(in srgb, var(--accent) 22%, transparent);
   --dv-edge-dock-indicator-color: var(--accent);
   --dv-active-sash-color: var(--accent);
-  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tabs-and-actions-container-font-size: var(--font-note);
   --dv-tabs-and-actions-container-height: 32px;
 }
 
@@ -367,16 +269,7 @@ main {
 
 .tab > :is(.count, .unread, .state-mark) {
   flex: none;
-  margin: 0 5px 0 4px;
-}
-
-.unread {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: var(--accent);
+  margin: 0 var(--space-6) 0 var(--space-4);
 }
 
 /* Out of the tab strip, which cuts off what is outside it. */
@@ -394,64 +287,16 @@ main {
   display: flex;
   align-items: center;
   height: 100%;
-  padding-right: 4px;
+  padding-right: var(--space-4);
 }
 
 .group-actions button {
-  padding: 4px;
+  padding: var(--space-4);
   color: var(--muted);
 }
 
 .group-actions button:hover {
   color: var(--text);
-}
-
-.empty {
-  padding: 12px;
-  color: var(--muted);
-}
-
-.popover {
-  position: relative;
-}
-
-.menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-}
-
-.menu {
-  position: absolute;
-  right: 0;
-  z-index: 1001;
-  min-width: 200px;
-  max-height: calc(100vh - 60px);
-  box-sizing: border-box;
-  margin-top: 6px;
-  padding: 5px;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--chrome);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
-}
-
-.menu button {
-  padding: 4px 9px;
-}
-
-.menu-title {
-  padding: 10px 9px 3px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.menu-row {
-  display: flex;
-  justify-content: space-between;
 }
 
 .terminal {
@@ -472,7 +317,7 @@ main {
 .terminal-tools {
   position: absolute;
   display: flex;
-  gap: 4px;
+  gap: var(--space-4);
   top: 6px;
   right: 8px;
   z-index: 6;
@@ -491,7 +336,7 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   background: color-mix(in srgb, var(--bg) 85%, transparent);
 }
 

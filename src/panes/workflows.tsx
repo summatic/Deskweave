@@ -246,7 +246,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                 }}
               >
                 {template.name}
-                <span className="flow-hint">{template.about}</span>
+                <span className="muted">{template.about}</span>
               </button>
             ))
           }
@@ -409,7 +409,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                     {draft ? "저장" : "저장됨"}
                   </button>
                   <button onClick={remove}>워크플로우 삭제</button>
-                  <span className="flow-hint">노드를 고르면 할 일과 모델을 정하고, 아래쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
+                  <span className="muted">노드를 고르면 할 일과 모델을 정하고, 아래쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
                 </div>
                 <div className="flow-canvas">
                   <Graph

@@ -102,7 +102,7 @@ export function ResultView({ task: id, version, base, onChange, onOpen, notify }
             )}
           </>
         )}
-        {task?.state === "running" && <span className="result-muted">새 버전을 만들고 있습니다</span>}
+        {task?.state === "running" && <span className="muted">새 버전을 만들고 있습니다</span>}
       </header>
       <Body
         key={shown.number}
@@ -213,7 +213,7 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
                     {done ? "반영함" : "반영 안 함"}
                   </span>
                   <p>{before.notes[number - 1]?.text}</p>
-                  <p className="result-muted">{how}</p>
+                  <p className="muted">{how}</p>
                 </li>
               ))}
             </ul>
@@ -247,9 +247,9 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
               </li>
             ))}
           </ul>
-          {!open && notes.length === 0 && <p className="result-muted">이 버전에 단 코멘트가 없습니다.</p>}
+          {!open && notes.length === 0 && <p className="muted">이 버전에 단 코멘트가 없습니다.</p>}
           {open && !picked && (
-            <p className="result-muted">
+            <p className="muted">
               {compared ? "비교를 끄면 코멘트를 달 수 있습니다." : "글에서 부분을 끌어서 고르면 코멘트를 달 수 있습니다."}
             </p>
           )}
@@ -285,7 +285,7 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
             </form>
           )}
           {open && notes.length > 0 && state === "feedback" && (
-            <p className="result-muted">오른쪽 피드백에서 수정 지시를 누르면 코멘트가 함께 전달됩니다.</p>
+            <p className="muted">오른쪽 피드백에서 수정 지시를 누르면 코멘트가 함께 전달됩니다.</p>
           )}
           {open && notes.length > 0 && state !== "feedback" && (
             <button className="primary" disabled={busy} onClick={() => act(() => giveFeedback(task, "revise", ""))}>
@@ -298,7 +298,7 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
             <h3>내 결정</h3>
             <p>
               <strong>{ACTION_NAMES[version.remark.action]}</strong>{" "}
-              <span className="result-muted">{time.format(version.remark.at)}</span>
+              <span className="muted">{time.format(version.remark.at)}</span>
             </p>
             {version.remark.comment && <p>{version.remark.comment}</p>}
           </section>

@@ -81,9 +81,9 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
           끄기
         </button>
       </nav>
-      {view.problem && <p className="slack-error">{view.problem}</p>}
+      {view.problem && <p className="error">{view.problem}</p>}
       {view.room_open && !view.problem && (
-        <p className="slack-error">가상 기기에 대화방이 열려 있습니다. 그 방에 오는 글은 바로 읽음으로 표시되니 닫아 두세요.</p>
+        <p className="error">가상 기기에 대화방이 열려 있습니다. 그 방에 오는 글은 바로 읽음으로 표시되니 닫아 두세요.</p>
       )}
       {choosingNow && (
         <section className="slack-manage">

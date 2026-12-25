@@ -39,13 +39,13 @@ export function BotMenu({ secretary, slack, onOpen, onSecretary }: BotMenuProps)
         </Popover>
       </div>
       <div className="bot-list">
-        <button className="work-row" onClick={onSecretary}>
+        <button className="quiet work-row" onClick={onSecretary}>
           <AgentIcon />
           <span className="work-title">비서</span>
           <span className="work-meta">{secretary.ready ? (secretary.model ?? "준비됨") : "연결 안 됨"}</span>
         </button>
         {bots?.map((bot) => (
-          <button key={bot.id} className="work-row" title={bot.description} onClick={() => onOpen("bot", { bot: bot.id })}>
+          <button key={bot.id} className="quiet work-row" title={bot.description} onClick={() => onOpen("bot", { bot: bot.id })}>
             <AgentIcon />
             <span className="work-title">{bot.name}</span>
             <span className="work-meta">{bot.choice ? bot.choice.model || AGENT_NAMES[bot.choice.agent] : "난이도별"}</span>

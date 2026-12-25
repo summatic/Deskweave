@@ -20,7 +20,7 @@ export function ChannelBots({ slack, onOpen }: ChannelBotsProps) {
         return (
           <button
             key={`${agent.channel}/${agent.id}`}
-            className="work-row"
+            className="quiet work-row"
             title={reach.problem ?? "Slack 채널과의 연결 상태입니다. 봇이 켜져 있는지는 Slack이 알려 주지 않습니다."}
             onClick={() => onOpen("slack", { channel: agent.channel, manage: false })}
           >
@@ -37,7 +37,7 @@ export function ChannelBots({ slack, onOpen }: ChannelBotsProps) {
           </button>
         );
       })}
-      <button className="work-row" onClick={() => onOpen("slack", slack?.agents.length ? undefined : { manage: true })}>
+      <button className="quiet work-row" onClick={() => onOpen("slack", slack?.agents.length ? undefined : { manage: true })}>
         <ChannelIcon />
         <span className="work-title">Slack</span>
         <span className="work-meta">{describe(slack)}</span>

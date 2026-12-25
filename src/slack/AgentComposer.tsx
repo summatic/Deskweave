@@ -79,12 +79,12 @@ export function AgentComposer({ settings, channel, agents, onConnect }: AgentCom
         </p>
       )}
       {settings.sender && reach.state !== "connected" && (
-        <p className="slack-error" role="alert">
+        <p className="error" role="alert">
           채널 연결: {reach.label}. 지금은 보낼 수 없습니다. {reach.problem}
         </p>
       )}
       {error && (
-        <p className="slack-error" role="alert">
+        <p className="error" role="alert">
           {error}
         </p>
       )}
