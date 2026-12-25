@@ -468,7 +468,7 @@ export const answers: Record<string, Answer> = {
   slack_posters: is([{ id: "B1", name: "도우미" }, { id: "B2", name: "기록 봇" }]),
   slack_messages: is<Feed>({ messages: slackMessages, hasMore: false }),
   drive_status: is<DriveStatus>({ known: false, account: null }),
-  kakao_view: is<KakaoView>({ enabled: false, rooms: [], problem: null, room_open: false, seen: [], heard: [] }),
+  kakao_view: is<KakaoView>({ enabled: false, rooms: [], all: null, problem: null, room_open: false, seen: [], heard: [] }),
   device_view: is<DeviceView>({ state: "off", problem: null, size: [1080, 2400], busy: false }),
   general: is({ awake: "off" }),
   login_item: is(false),
