@@ -96,7 +96,6 @@ main {
   display: flex;
 }
 
-.menu button,
 .group-actions button,
 .notice button {
   border: 0;
@@ -104,7 +103,6 @@ main {
   text-align: left;
 }
 
-.menu button:hover:not(:disabled),
 .group-actions button:hover {
   background: var(--raised);
 }

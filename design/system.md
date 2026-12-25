@@ -28,7 +28,7 @@
 
 - 한 덩어리 안은 `space-4`에서 `space-8`, 덩어리 사이는 `space-10`에서 `space-16`, 창 가장자리는 `space-12`가 기본입니다.
 - 모서리는 클수록 위에 떠 있습니다. 글 속의 코드 `radius-small`, 버튼과 입력칸 `radius-control`, 카드 `radius-card`, 메뉴와 말풍선 `radius-float`, 대화상자 `radius-dialog`입니다.
-- 층은 선(`line`)으로 나눕니다. 그림자는 메뉴에만 있습니다.
+- 층은 선(`line`)으로 나눕니다. 그림자(`shadow-menu`)는 메뉴에만 있습니다.
 
 ## 말
 
