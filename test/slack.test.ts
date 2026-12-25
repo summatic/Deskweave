@@ -37,7 +37,7 @@ const feed = (hasMore: boolean, ...entries: string[]): Feed => ({
   hasMore,
   messages: entries.map((entry) => {
     const [ts, text = ""] = entry.split(":");
-    return { ts, text, author: "", via: null, files: [], replies: 0, link: "" };
+    return { ts, text, author: "", photo: null, via: null, files: [], replies: 0, link: "" };
   }),
 });
 

@@ -150,6 +150,22 @@ const chat: Chat = {
       reason: null,
       link: null,
     },
+    {
+      id: "m2",
+      author: "secretary",
+      turn: null,
+      replaces: null,
+      channel: "kakaotalk",
+      channel_name: "카카오톡",
+      agent: "주말 등산",
+      agent_name: "주말 등산",
+      text: "네, 8시에 갈게요",
+      at: now - 12 * MINUTE,
+      state: "sent",
+      automatic: false,
+      reason: null,
+      link: null,
+    },
   ],
   answers: [],
   sides: [{ id: "side1", title: "여행 짐 목록", at: now - HOUR, closed: false }],
@@ -345,10 +361,50 @@ const slack: Slack = {
   },
 };
 
-const slackMessages: Feed["messages"] = [
-  { ts: String((now - 24 * MINUTE) / 1000), author: "me", via: null, text: "내일 비 와?", files: [], replies: 0, link: "https://example.com" },
-  { ts: String((now - 20 * MINUTE) / 1000), author: "도우미", via: null, text: "오후 3시부터 옵니다. `우산`을 챙기세요.", files: [], replies: 2, link: "https://example.com" },
+/** A drawing in place of a photo, because the real ones come from Slack. */
+const photo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><rect width="72" height="72" fill="#5b8c7a"/><circle cx="36" cy="28" r="13" fill="#f3e3cf"/><path d="M10 72a26 24 0 0 1 52 0z" fill="#f3e3cf"/></svg>')}`;
+const slackMessage = (minutes: number, author: string, text: string, more: Partial<Feed["messages"][number]> = {}): Feed["messages"][number] => ({
+  ...{ ts: String((now - minutes * MINUTE) / 1000), author, text, photo: author === "me" ? photo : null },
+  ...{ via: null, files: [], replies: 0, link: "https://example.com", ...more },
+});
+const slackMessages = [
+  slackMessage(26 * 60, "도우미", "이번 주 장보기 목록을 정리했습니다.", { files: ["장보기.pdf"] }),
+  slackMessage(24, "me", "<@B1|도우미> 내일 비 와?"),
+  slackMessage(23, "me", "빨래해도 되는지도 알려 줘"),
+  slackMessage(20, "도우미", "오후 3시부터 옵니다. `우산`을 챙기세요.\n빨래는 *오전* 에 하면 됩니다.", { replies: 2 }),
+  slackMessage(12, "me", "표로 정리해 줘", { via: "Muse" }),
+  slackMessage(8, "도우미", "```\n06시  맑음  4도\n15시  비    7도\n```"),
 ];
+
+const seenAt = (minutes: number) => {
+  const at = new Date(now - minutes * MINUTE);
+  const two = (part: number) => String(part).padStart(2, "0");
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
+};
+const kakao: KakaoView = {
+  enabled: true,
+  rooms: ["다라", "주말 등산"],
+  all: null,
+  problem: null,
+  room_open: false,
+  seen: [
+    { name: "주말 등산", last: "저는 김밥 싸 갈게요", time: "오후 2:10", unread: "2" },
+    { name: "다라", last: "좋아 7시에 봐", time: "오후 1:42", unread: "" },
+  ],
+  heard: [
+    {
+      room: "주말 등산",
+      messages: [
+        { by: null, text: "이번 주 토요일 어때요?", time: "어제", seen: seenAt(26 * 60) },
+        { by: "마바", text: "토요일 아침 8시에 입구에서 만나요.\n비 오면 일요일로 미뤄요.", time: "", seen: seenAt(16) },
+        { by: "마바", text: "물은 각자 챙겨 오세요", time: "", seen: seenAt(15) },
+        { by: null, text: "네, 8시에 갈게요", time: "", seen: seenAt(12) },
+        { by: "사아", text: "저는 김밥 싸 갈게요", time: "", seen: seenAt(9) },
+      ],
+    },
+    { room: "다라", messages: [{ by: "다라", text: "좋아 7시에 봐", time: "", seen: seenAt(40) }] },
+  ],
+};
 
 const bot: Bot = {
   id: "b1",
@@ -498,11 +554,14 @@ export const answers: Record<string, Answer> = {
   slack_invited_channels: is(slack.channels),
   slack_posters: is([{ id: "B1", name: "도우미" }, { id: "B2", name: "기록 봇" }]),
   slack_messages: is<Feed>({ messages: slackMessages, hasMore: false }),
+  slack_replies: is([slackMessage(18, "me", "고마워"), slackMessage(17, "도우미", "우산은 현관에 있습니다.")]),
   // Connected in the work window only, so that both can be seen.
   drive_status: ({ space }): DriveStatus => (space === "work" ? { known: true, account: "me@example.com" } : { known: false, account: null }),
   drive_list: is<{ files: DriveFile[]; more: boolean }>({ files: driveFiles, more: true }),
   drive_read: is<{ file: DriveFile; text: string }>({ file: driveFiles[1], text: "# 된장찌개\n\n`된장` 두 숟가락을 풉니다." }),
-  kakao_view: is<KakaoView>({ enabled: false, rooms: [], all: null, problem: null, room_open: false, seen: [], heard: [] }),
+  // Turned off in the preview by its own button.
+  kakao_view: is(kakao),
+  kakao_enable: is<KakaoView>({ ...kakao, enabled: false }),
   device_view: is<DeviceView>({ state: "off", problem: null, size: [1080, 2400], busy: false }),
   general: is({ awake: "off" }),
   login_item: is(false),

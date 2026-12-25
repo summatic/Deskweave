@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useRef, useState } from "react";
+import { SendIcon } from "../icons.tsx";
 import { sendToAgent, useChat } from "../secretary/store.ts";
 import { StateMark } from "../state.tsx";
 import { type Channel, type ChannelAgent, reachOf, SEND_NAMES, SEND_STATES, type Send, type Settings } from "./model.ts";
@@ -45,21 +46,6 @@ export function AgentComposer({ settings, channel, agents, onConnect }: AgentCom
       <SendLog sends={sends.filter((send) => send.channel === channel.id)} />
       {settings.sender ? (
         <form onSubmit={submit}>
-          <select
-            aria-label="받는 봇"
-            value={agent.id}
-            disabled={sending}
-            onChange={(event) => {
-              request.current = "";
-              setChosen(event.target.value);
-            }}
-          >
-            {agents.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}에게
-              </option>
-            ))}
-          </select>
           <textarea
             aria-label={`${agent.name}에게 보낼 글`}
             placeholder={`${agent.name}에게 시킬 일이나 할 말`}
@@ -71,7 +57,30 @@ export function AgentComposer({ settings, channel, agents, onConnect }: AgentCom
               setText(event.target.value);
             }}
           />
-          <button disabled={sending || text.trim() === "" || reach.state !== "connected"}>{sending ? "보내는 중…" : "보내기"}</button>
+          <div>
+            <select
+              aria-label="받는 봇"
+              value={agent.id}
+              disabled={sending}
+              onChange={(event) => {
+                request.current = "";
+                setChosen(event.target.value);
+              }}
+            >
+              {agents.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}에게
+                </option>
+              ))}
+            </select>
+            <button
+              aria-label="보내기"
+              title={sending ? "보내는 중…" : "보내기"}
+              disabled={sending || text.trim() === "" || reach.state !== "connected"}
+            >
+              <SendIcon />
+            </button>
+          </div>
         </form>
       ) : (
         <p>

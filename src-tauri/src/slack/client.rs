@@ -23,6 +23,8 @@ pub struct Message {
     #[serde(skip)]
     pub(super) from: String,
     author: String,
+    /// Where Slack keeps the picture of the author.
+    photo: Option<String>,
     /// The app that posted for a person, for example an agent signed in to that person's account.
     via: Option<String>,
     /// Slack's own markup, with names filled in: `<@U1|name>`.
@@ -42,6 +44,7 @@ pub struct Page {
 
 struct User {
     name: String,
+    photo: Option<String>,
     is_bot: bool,
 }
 
@@ -258,11 +261,13 @@ impl Client {
                     .find(|name| !name.is_empty())
                     .unwrap_or(id)
                     .to_string(),
+                    photo: photo(&user["profile"]),
                     is_bot: user["is_bot"].as_bool().unwrap_or(false),
                 }
             }
             Err(CallError::Slack(code)) if code == "user_not_found" => User {
                 name: id.to_string(),
+                photo: None,
                 is_bot: false,
             },
             Err(err) => return Err(err.into()),
@@ -281,10 +286,16 @@ impl Client {
             (Some(user), None) => (user.name.as_str(), None),
             (None, None) => ("알 수 없음", None),
         };
+        let own = user.and_then(|user| user.photo.clone());
+        let photo = match user {
+            Some(user) if !user.is_bot => own,
+            _ => photo(&raw["bot_profile"]["icons"]).or(own),
+        };
         Message {
             ts: ts.to_string(),
             from: self.sender(raw).to_string(),
             author: author.to_string(),
+            photo,
             via: via.map(str::to_string),
             text: self.name_mentions(body),
             files: list(raw, "files")
@@ -340,6 +351,15 @@ fn add(posters: &mut Vec<Poster>, id: &str, name: &str) {
             name: name.to_string(),
         });
     }
+}
+
+/// The page may load pictures only from here (`tauri.conf.json`). Slack's drawings for people without a
+/// picture are elsewhere.
+const PHOTOS: &str = "https://avatars.slack-edge.com/";
+
+fn photo(sizes: &Value) -> Option<String> {
+    let photo = text(sizes, "image_72");
+    photo.starts_with(PHOTOS).then(|| photo.to_string())
 }
 
 fn app_name(message: &Value) -> Option<&str> {

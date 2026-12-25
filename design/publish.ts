@@ -272,6 +272,24 @@ ${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}
 </div>
 <div class="note" style="margin-top: var(--space-12); max-width: 420px">Evoroute가 응답하지 않습니다. <button>다시 연결</button></div>`,
   },
+  Avatar: {
+    group: "담기",
+    height: 64,
+    html: `<div class="line">
+  <span class="avatar" aria-hidden="true">다</span>
+  <strong>다라</strong>
+  <span class="muted font-small">오후 2:10</span>
+</div>`,
+  },
+  Bubble: {
+    group: "담기",
+    height: 160,
+    html: `<div style="display: grid; gap: var(--space-4); max-width: 420px">
+  <div class="day">12월 25일 금요일</div>
+  <div class="bubble">토요일 아침 8시에 입구에서 만나요.</div>
+  <div class="bubble" data-mine style="justify-self: end">네, 8시에 갈게요</div>
+</div>`,
+  },
   Code: {
     group: "담기",
     height: 110,

@@ -188,6 +188,9 @@ pub struct Message {
     pub time: String,
     /// When the app saw it, in the Mac's own time.
     pub seen: String,
+    /// Known only of what a notification told. Agents get the name in `text`, if the room is a group.
+    #[serde(skip)]
+    pub by: Option<String>,
 }
 
 /// What a room of KakaoTalk that the user picked said, the newest last.

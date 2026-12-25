@@ -2,6 +2,7 @@ import "./fake.ts";
 import type { CSSProperties, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import tokens from "../../src/design/tokens.css?raw";
+import { Avatar } from "../../src/avatar.tsx";
 import * as icons from "../../src/icons.tsx";
 import { StateMark, StateName } from "../../src/state.tsx";
 import { STATES } from "../../src/states.ts";
@@ -107,6 +108,14 @@ function Parts() {
         <span>
           글 속의 <code>코드</code>
         </span>
+      </Part>
+      <Part title="말풍선 · Avatar, .bubble, .day">
+        <Avatar name="다라" />
+        <div className="bubble">다른 사람이 쓴 글</div>
+        <div className="bubble" data-mine>
+          내가 쓴 글
+        </div>
+        <div className="day">12월 25일 금요일</div>
       </Part>
       <Part title="메뉴 · .menu">
         <div className="menu">

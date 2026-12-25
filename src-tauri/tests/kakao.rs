@@ -426,6 +426,11 @@ fn every_notification_is_kept_once() {
     notify("가족", "7시", 1);
     notices();
     notices();
+    // Who wrote what only the list showed is not known: it may be the user.
+    let shown = serde_json::to_value(setup.service.view().unwrap()).unwrap();
+    let messages = shown["heard"][0]["messages"].as_array().unwrap();
+    let written: Vec<_> = messages.iter().map(|it| (&it["by"], &it["text"])).collect();
+    assert_eq!(json!(written), json!([[null, "저녁?"], ["가족", "7시"]]));
     notify("가족", "아니 8시", 2);
     notices();
     list("아니 8시", "2");

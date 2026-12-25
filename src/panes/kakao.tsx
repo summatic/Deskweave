@@ -1,8 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useState } from "react";
-import { choices, type KakaoView } from "../kakao/model.ts";
+import { Fragment, useCallback, useState } from "react";
+import { Avatar } from "../avatar.tsx";
+import { clockOf, dayOf, follows } from "../days.ts";
+import { choices, type KakaoView, type Line, talks } from "../kakao/model.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { usePolling } from "../polling.ts";
+import { useChat } from "../secretary/store.ts";
 import "../slack/slack.css";
 
 const REFRESH_MS = 5000;
@@ -10,6 +13,8 @@ const REFRESH_MS = 5000;
 function KakaoPane({ space, visible, open, notify }: PaneProps) {
   const here = space.id === "personal";
   const [view, setView] = useState<KakaoView>();
+  const [chosen, setChosen] = useState("");
+  const { sends } = useChat();
   const [choosing, setChoosing] = useState(false);
   const [forgetting, setForgetting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,109 +67,139 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
       </div>
     );
   }
+  const rooms = talks(view, sends);
+  const room = rooms.find(({ name }) => name === chosen) ?? rooms[0];
   const choosingNow = choosing || view.rooms.length === 0;
   return (
-    <div className="slack">
-      <nav>
-        <button
-          disabled={busy}
-          onClick={() => {
-            open("device");
-            void run("kakao_open");
-          }}
-        >
-          가상 기기에서 열기
-        </button>
-        <button aria-expanded={choosingNow} onClick={() => setChoosing(!choosing)}>
-          방 고르기
-        </button>
-        <button disabled={busy} onClick={() => run("kakao_enable", { enabled: false })}>
-          끄기
-        </button>
-      </nav>
-      {view.problem && <p className="error">{view.problem}</p>}
-      {view.room_open && !view.problem && (
-        <p className="error">가상 기기에 대화방이 열려 있습니다. 그 방에 오는 글은 바로 읽음으로 표시되니 닫아 두세요.</p>
+    <div className="slack-window">
+      {rooms.length > 0 && (
+        <nav>
+          {rooms.map(({ name, last, time, unread }) => (
+            <button key={name} className="quiet row kakao-room" aria-current={name === room?.name} onClick={() => setChosen(name)}>
+              <Avatar name={name} />
+              <span>{name}</span>
+              <time>{time}</time>
+              <small>{last}</small>
+              {unread && <span className="count">{unread}</span>}
+            </button>
+          ))}
+        </nav>
       )}
-      {choosingNow && (
-        <section className="slack-manage">
-          <label>
-            <input
-              type="checkbox"
-              checked={view.all !== null}
-              disabled={busy}
-              onChange={() => run("kakao_set_all", { all: view.all === null })}
-            />
-            <strong>모든 방 보기</strong>
-          </label>
-          {view.all && (
-            <p>
-              채팅 목록에 보이는 방을 모두 비서에게 보여 줍니다. 새 글이 온 방도 저절로 더해집니다. 방 이름은 비서와 말할 때마다, 글은 카카오톡 이야기를 할
-              때 AI 회사로 전달됩니다. 뺄 방은 아래에서 체크를 푸세요.
-            </p>
-          )}
-          <p hidden={view.all !== null}>비서에게 보여 줄 방만 고릅니다. 채팅 목록 위쪽에 보이는 방만 나오므로, 쓸 방은 카카오톡에서 고정해 두세요.</p>
-          {choices(view).map(({ name, picked, twice }) => (
-            <label key={name}>
+      <div className="slack">
+        <header className="slack-bar">
+          <h2>{room?.name ?? "카카오톡"}</h2>
+          <button className="quiet" aria-expanded={choosingNow} onClick={() => setChoosing(!choosing)}>
+            방 고르기
+          </button>
+          <button
+            className="quiet"
+            disabled={busy}
+            onClick={() => {
+              open("device");
+              void run("kakao_open");
+            }}
+          >
+            가상 기기에서 열기
+          </button>
+          <button className="quiet" disabled={busy} onClick={() => run("kakao_enable", { enabled: false })}>
+            끄기
+          </button>
+        </header>
+        {view.problem && <p className="error">{view.problem}</p>}
+        {view.room_open && !view.problem && (
+          <p className="error">가상 기기에 대화방이 열려 있습니다. 그 방에 오는 글은 바로 읽음으로 표시되니 닫아 두세요.</p>
+        )}
+        {choosingNow && (
+          <section className="slack-manage">
+            <label>
               <input
                 type="checkbox"
-                checked={picked}
-                disabled={busy || (twice && !picked)}
-                onChange={() => run("kakao_set_room", { room: name, picked: !picked })}
+                checked={view.all !== null}
+                disabled={busy}
+                onChange={() => run("kakao_set_all", { all: view.all === null })}
               />
-              {name}
-              {twice && " (이름이 같은 방이 있어 쓸 수 없습니다)"}
+              <strong>모든 방 보기</strong>
             </label>
-          ))}
-          <footer>
-            <span>
-              {forgetting
-                ? "모든 방의 저장한 글을 지웁니다. 되돌릴 수 없습니다. 카카오톡의 글은 그대로이고, 지금 목록에 보이는 마지막 글은 다시 저장됩니다."
-                : "읽은 글은 이 창의 기록에 저장됩니다. 뺀 방의 글도 남지만 비서에게는 보이지 않습니다."}
-            </span>
-            {forgetting && <button onClick={() => setForgetting(false)}>취소</button>}
-            <button
-              disabled={busy}
-              onClick={() => {
-                if (forgetting) void run("kakao_forget");
-                setForgetting(!forgetting);
-              }}
-            >
-              {forgetting ? "모두 지우기" : "저장한 글 지우기"}
+            {view.all && (
+              <p>
+                채팅 목록에 보이는 방을 모두 비서에게 보여 줍니다. 새 글이 온 방도 저절로 더해집니다. 방 이름은 비서와 말할 때마다, 글은 카카오톡 이야기를 할
+                때 AI 회사로 전달됩니다. 뺄 방은 아래에서 체크를 푸세요.
+              </p>
+            )}
+            <p hidden={view.all !== null}>비서에게 보여 줄 방만 고릅니다. 채팅 목록 위쪽에 보이는 방만 나오므로, 쓸 방은 카카오톡에서 고정해 두세요.</p>
+            {choices(view).map(({ name, picked, twice }) => (
+              <label key={name}>
+                <input
+                  type="checkbox"
+                  checked={picked}
+                  disabled={busy || (twice && !picked)}
+                  onChange={() => run("kakao_set_room", { room: name, picked: !picked })}
+                />
+                {name}
+                {twice && " (이름이 같은 방이 있어 쓸 수 없습니다)"}
+              </label>
+            ))}
+            <footer>
+              <span>
+                {forgetting
+                  ? "모든 방의 저장한 글을 지웁니다. 되돌릴 수 없습니다. 카카오톡의 글은 그대로이고, 지금 목록에 보이는 마지막 글은 다시 저장됩니다."
+                  : "읽은 글은 이 창의 기록에 저장됩니다. 뺀 방의 글도 남지만 비서에게는 보이지 않습니다."}
+              </span>
+              {forgetting && <button onClick={() => setForgetting(false)}>취소</button>}
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (forgetting) void run("kakao_forget");
+                  setForgetting(!forgetting);
+                }}
+              >
+                {forgetting ? "모두 지우기" : "저장한 글 지우기"}
+              </button>
+            </footer>
+          </section>
+        )}
+        {room && (
+          // A room of its own, so that another one starts at its newest message.
+          <div key={room.name} className="slack-scroll">
+            <div>
+              <Lines lines={room.lines} />
+              {room.lines.length === 0 && <p className="empty">아직 읽은 글이 없습니다.</p>}
+            </div>
+          </div>
+        )}
+        {room && (
+          <footer className="kakao-more">
+            <button disabled={busy} onClick={() => run("kakao_read", { room: room.name })}>
+              방을 열어 읽기
             </button>
+            <span>알림과 채팅 목록에 나온 글만 보입니다. 방을 열면 빠진 글도 읽고, 상대에게 읽음으로 표시됩니다.</span>
           </footer>
-        </section>
-      )}
-      <div className="slack-scroll">
-        <div>
-          {view.rooms.map((name) => {
-            const messages = view.heard.find(({ room }) => room === name)?.messages ?? [];
-            return (
-              <article key={name}>
-                <header>
-                  <strong>{name}</strong>
-                  <button
-                    className="slack-link"
-                    disabled={busy}
-                    title="방을 열기 때문에 상대에게 읽음으로 표시됩니다"
-                    onClick={() => run("kakao_read", { room: name })}
-                  >
-                    방을 열어 읽기 (읽음 표시됨)
-                  </button>
-                </header>
-                {messages.map(({ text, time }, index) => (
-                  <div key={index} className="slack-text">
-                    {text} {time && <small>{time}</small>}
-                  </div>
-                ))}
-                {messages.length === 0 && <p>아직 읽은 글이 없습니다.</p>}
-              </article>
-            );
-          })}
-        </div>
+        )}
       </div>
     </div>
   );
+}
+
+/** As in KakaoTalk: bubbles, with the user's own at the right. */
+function Lines({ lines }: { lines: Line[] }) {
+  const said = lines.map(({ by, mine, at }) => ({ by: mine ? "mine" : `by ${by ?? ""}`, at }));
+  return lines.map(({ by, mine, text, time, at }, index) => {
+    const { newDay, goesOn } = follows(said[index - 1], said[index]);
+    const named = !mine && !goesOn;
+    return (
+      <Fragment key={index}>
+        {newDay && <div className="day">{dayOf(at)}에 읽음</div>}
+        <article className="kakao-line" data-mine={mine || undefined}>
+          {named && by && <Avatar name={by} />}
+          {named && <header>{by ?? "보낸 사람 모름"}</header>}
+          <div className="bubble" data-mine={mine || undefined}>
+            {text}
+          </div>
+          <time>{time || clockOf(at)}</time>
+        </article>
+      </Fragment>
+    );
+  });
 }
 
 export default definePane({ title: "카카오톡", component: KakaoPane });
