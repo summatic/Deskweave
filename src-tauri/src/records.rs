@@ -4,6 +4,7 @@
 //! Every change is saved in one transaction with the event that tells of it. The database itself
 //! refuses to change or delete what was written, so it also holds if this code has a mistake.
 
+mod answers;
 mod sends;
 
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
@@ -19,6 +20,8 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
+use crate::core::agent::Choice;
+use crate::core::talk::ChannelAnswer;
 use crate::desk::{From as Speaker, Pass, Records, Task, Turn, TurnState};
 use crate::memory::{Digest, Side, Topic};
 use crate::space::SpaceDirs;
@@ -31,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("records-3.sql"),
     include_str!("records/sends.sql"),
     include_str!("history.sql"),
+    include_str!("records/answers.sql"),
 ];
 const MAX_EVENTS: usize = 500;
 /// The fields of a `Pass` that are written once. The others can change, and each change is an event.
@@ -283,6 +287,22 @@ impl Records for Store {
 
     fn sends(&self) -> Result<Vec<Send>, String> {
         Store::sends(self)
+    }
+
+    fn answers(&self) -> Result<Vec<ChannelAnswer>, String> {
+        self.read(answers::answers)
+    }
+
+    fn add_answer(&self, answer: &ChannelAnswer) -> Result<(), String> {
+        self.write(|db| answers::add(db, answer))
+    }
+
+    fn set_answer(&self, id: &str, state: TurnState, error: Option<&str>) -> Result<(), String> {
+        self.write(|db| answers::set(db, id, state, error))
+    }
+
+    fn report(&self, id: &str, report: &str, by: &Choice, sends: &[Send]) -> Result<(), String> {
+        self.write(|db| answers::report(db, id, report, by, sends))
     }
 
     fn tasks(&self) -> Result<Vec<Task>, String> {

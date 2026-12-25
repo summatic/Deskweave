@@ -58,6 +58,19 @@ export interface Send {
   link: string | null;
 }
 
+/** What an agent wrote below a message of the secretary, and what the secretary told of it. */
+export interface Answer {
+  id: string;
+  send: string;
+  /** In Slack's own markup. */
+  text: string;
+  at: number;
+  /** Waits until the secretary has read it. */
+  state: "waiting" | "done" | "failed";
+  error: string | null;
+  report: string | null;
+}
+
 export const SEND_NAMES: Record<Send["state"], string> = {
   new: "확인 중",
   feedback: "승인 대기",

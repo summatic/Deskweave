@@ -19,6 +19,7 @@ pub mod history;
 pub mod joined;
 pub mod kakao;
 pub mod layout;
+pub mod learn;
 pub mod links;
 pub mod login;
 pub mod models;
@@ -458,6 +459,8 @@ pub fn run() {
             workflows::workflow_save,
             workflows::workflow_delete,
             workflows::workflow_levels,
+            learn::workflow_proposals,
+            learn::workflow_take_proposal,
             workflows::workflow_run,
             workflows::workflow_runs,
             chain::workflow_run_detail,
@@ -477,6 +480,7 @@ pub fn run() {
             desk::commands::chat_open,
             desk::commands::chat_send,
             desk::commands::chat_retry,
+            desk::commands::chat_hear_again,
             desk::commands::chat_topic,
             desk::commands::chat_side,
             desk::commands::chat_close_side,

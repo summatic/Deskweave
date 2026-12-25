@@ -97,6 +97,29 @@ export interface Question {
 }
 
 export const LEVEL_NAMES: Record<Level, string> = { high: "상", med: "중", easy: "하" };
+/** How the nodes went that a model did: `well` passed at the first try and were not sent back. */
+interface Tally {
+  choice: Choice;
+  nodes: number;
+  well: number;
+}
+
+/** Another model for a difficulty, because of how finished work went. */
+export interface Proposal {
+  level: Level;
+  now: Tally;
+  other: Tally;
+  /** The other one was the choice before, and did better. */
+  back: boolean;
+}
+
+export function proposalText({ now, other, back }: Proposal): string {
+  const share = ({ nodes, well }: Tally) => `${nodes}개 중 ${well}개`;
+  return back
+    ? `한 번에 끝나고 수정 지시도 없던 노드가 바꾸기 전에는 ${share(other)}, 바꾼 뒤에는 ${share(now)}입니다.`
+    : `한 번에 끝나고 수정 지시도 없던 노드가 지금 모델은 ${share(now)}, 제안하는 모델은 ${share(other)}입니다.`;
+}
+
 export const LEVELS: Level[] = ["high", "med", "easy"];
 
 export interface Model {

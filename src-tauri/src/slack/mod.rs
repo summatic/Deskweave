@@ -1,7 +1,9 @@
 //! The optional connection to Slack and the agents that the user reaches there. Reading and writing
 //! have a token each, and a token that is allowed to do more is refused when it is connected.
-//! What comes in from Slack is only shown. Nothing in it starts or approves anything.
+//! What comes in from Slack is shown, and the secretary tells of answers to its own messages. Nothing
+//! in it starts or approves anything.
 
+mod answers;
 mod api;
 mod client;
 mod post;
@@ -20,10 +22,11 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
-use crate::desk::Desks;
+use crate::desk::{now, Desks, Records};
 use crate::records::{Send, Store};
 use crate::secrets;
 use crate::space::{replace_file, Space, SpaceDirs};
+pub use answers::{Answers, Found};
 pub use client::{Client, Message, Page, Poster};
 pub(crate) use post::{approve, record_end, OPEN};
 pub use post::{Decision, Post};
@@ -214,6 +217,29 @@ impl Link {
     }
 }
 
+impl Link {
+    /// Hands the secretary what came back to its messages.
+    fn listen(&self, app: &AppHandle, answers: &mut Answers) -> Result<(), String> {
+        let (Some(store), Some(desks)) = (&self.store, app.try_state::<Desks>()) else {
+            return Ok(());
+        };
+        let (sends, known) = (store.sends()?, store.answers()?);
+        let found = {
+            let mut client = self.lock();
+            let settings = Settings::load(&self.folder)?;
+            if settings.team.is_none() || !settings.enabled {
+                return Ok(());
+            }
+            let client = self.connected(&mut client)?;
+            answers.look(client, &settings, &sends, &known, now(), Instant::now())
+        };
+        for Found { send, ts, text } in found {
+            desks.hear(self.space, &send, &ts, &text)?;
+        }
+        Ok(())
+    }
+}
+
 fn connect_sender(space: Space, folder: &Path) -> Result<Sender, String> {
     let token = secrets::get(space, SEND_TOKEN)?.ok_or("Slack 보내기가 연결되지 않았습니다.")?;
     let sender = Sender::connect(&token)?;
@@ -282,6 +308,7 @@ impl Links {
 fn keep_looking(app: &AppHandle, link: &Link, woken: &mpsc::Receiver<()>) {
     let mut pause = LOOK_EVERY;
     let mut next = Instant::now();
+    let mut answers = Answers::default();
     loop {
         // The connection was changed, so what was known of it is gone.
         if link.watch.status().connection == Connection::Checking {
@@ -292,7 +319,12 @@ fn keep_looking(app: &AppHandle, link: &Link, woken: &mpsc::Receiver<()>) {
             Ok(()) => while woken.try_recv().is_ok() {},
             Err(RecvTimeoutError::Timeout) => {
                 pause = match link.look() {
-                    true => LOOK_EVERY,
+                    true => {
+                        if let Err(err) = link.listen(app, &mut answers) {
+                            eprintln!("could not look for answers: {err}");
+                        }
+                        LOOK_EVERY
+                    }
                     false => (pause * 2).min(LOOK_AT_LEAST),
                 };
                 next = Instant::now() + pause;

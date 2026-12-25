@@ -18,12 +18,15 @@ const SCOPES: [&str; 5] = [
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
-    ts: String,
+    pub(super) ts: String,
+    /// See `Poster`.
+    #[serde(skip)]
+    pub(super) from: String,
     author: String,
     /// The app that posted for a person, for example an agent signed in to that person's account.
     via: Option<String>,
     /// Slack's own markup, with names filled in: `<@U1|name>`.
-    text: String,
+    pub(super) text: String,
     files: Vec<String>,
     replies: u64,
     link: String,
@@ -280,6 +283,7 @@ impl Client {
         };
         Message {
             ts: ts.to_string(),
+            from: self.sender(raw).to_string(),
             author: author.to_string(),
             via: via.map(str::to_string),
             text: self.name_mentions(body),

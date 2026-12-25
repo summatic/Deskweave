@@ -5,6 +5,7 @@ use deskweave_lib::desk::{Action, From, Pass, Records, Remark, Task, TaskState, 
 use deskweave_lib::evoroute::Mode;
 use deskweave_lib::history::{Attempt, Query, Question, Run, RunNode};
 use deskweave_lib::lead::{Draft, Order, Plan, PlannedNode, Report, Status};
+use deskweave_lib::learn;
 use deskweave_lib::records::Store;
 use deskweave_lib::space::{Space, SpaceDirs};
 use deskweave_lib::workflows::Level;
@@ -334,4 +335,30 @@ fn names_and_hidden_items_change_the_list_and_not_the_records() {
     store.show("document:a.md").unwrap();
     store.rename("task:t1", " ").unwrap();
     assert!(store.listing().unwrap().is_empty());
+}
+
+#[test]
+fn the_models_of_finished_nodes_are_told_with_how_they_went() {
+    let home = Home::new("learn");
+    let store = home.open(Space::Personal);
+    hand_over(&store);
+    let tasks = store.tasks().unwrap();
+    let pass = &tasks[0].passes[0];
+    assert_eq!(pass.remark.as_ref().unwrap().action, Action::Revise);
+    let id = pass.run.clone().unwrap();
+    let planned = &pass.plan.as_ref().unwrap().nodes[0];
+    let mut done = node(&planned.id, "succeeded", &["a", "b"]);
+    // Out of its plan first, which is not the model's fault, and another one did it then.
+    done.attempts[0].model = Some("haiku".into());
+    done.attempts[0].status = "failed".into();
+    done.attempts[0].failure = Some("limited".into());
+    let other = node("unplanned", "succeeded", &["c"]);
+    let run = run(&id, pass.workflow.as_deref(), 100, vec![done, other]);
+    store.keep_run(&run).unwrap();
+
+    let went = learn::went(&store).unwrap();
+    assert_eq!(went.len(), 1);
+    assert_eq!(went[0].choice.model, "opus");
+    assert_eq!(went[0].level, planned.level);
+    assert!(!went[0].well, "the user sent it back");
 }

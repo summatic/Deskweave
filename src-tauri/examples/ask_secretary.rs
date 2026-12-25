@@ -74,6 +74,7 @@ fn main() -> Result<(), String> {
                 agents: vec![],
                 sends: vec![],
                 rooms: vec![],
+                arrived: None,
             };
             let answer = reply(&caller, &own.root, &assistants.secretary, &asked, &never)?;
             println!("\n[{:.1?}] {text}\n{answer:#?}", started.elapsed());
@@ -180,6 +181,7 @@ fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), St
         agents: vec![],
         sends: vec![],
         rooms: vec![],
+        arrived: None,
     };
     let started = Instant::now();
     let answer = reply(caller, &dirs.root, choice, &asked, &AtomicBool::new(false))?;

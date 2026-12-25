@@ -4,10 +4,11 @@ import { AgentIcon, CloseIcon, PlusIcon, SendIcon } from "../icons.tsx";
 import type { Item } from "../inbox/items.ts";
 import { markSeen } from "../inbox/store.ts";
 import { StateMark, StateName } from "../state.tsx";
-import { SEND_NAMES, SEND_STATES, type Send, sendsOfTurn } from "../slack/model.ts";
+import { SEND_NAMES, SEND_STATES, type Answer, type Send, sendsOfTurn } from "../slack/model.ts";
+import { plainText } from "../slack/text.ts";
 import { MemoryPanel, turnElement, useMemory } from "./Memory.tsx";
 import { canBeginTopic, canCancel, choiceName, handoverText, type Hold, holdText, type Side, STAGE_NAMES, type Task, type Turn, turnsOf } from "./model.ts";
-import { adopt, beginSide, beginTopic, cancelTask, closeSide, lookAgain, retryTask, retryTurn, send, useChat } from "./store.ts";
+import { adopt, beginSide, beginTopic, cancelTask, closeSide, hearAgain, lookAgain, retryTask, retryTurn, send, useChat } from "./store.ts";
 import "./chat.css";
 
 interface ChatProps {
@@ -29,7 +30,7 @@ const NEW_SIDE = "new";
 /** The conversation with the secretary. It stays mounted, whatever else is open. */
 export function Chat(props: ChatProps) {
   const chat = useChat();
-  const { secretary, tasks, sends, sides, topics } = chat;
+  const { secretary, tasks, sends, answers, sides, topics } = chat;
   /** A side chat's ID, or null for the main conversation. */
   const [place, setPlace] = useState<string | null>(null);
   const [remembering, setRemembering] = useState(false);
@@ -124,6 +125,7 @@ export function Chat(props: ChatProps) {
                 turn={turn}
                 task={tasks.find(({ id }) => id === turn.task)}
                 sends={sendsOfTurn(sends, turn.id)}
+                answers={answers}
                 adopted={sides.find(({ id }) => id === turn.adopted)}
                 hold={secretary.hold}
                 onPlace={setPlace}
@@ -263,6 +265,7 @@ interface TurnViewProps extends ChatProps {
   task?: Task;
   /** What it wrote to agents outside. */
   sends: Send[];
+  answers: Answer[];
   /** The side chat that the user took this from. */
   adopted?: Side;
   /** Why the secretary cannot answer now. */
@@ -270,7 +273,7 @@ interface TurnViewProps extends ChatProps {
   onPlace(side: string): void;
 }
 
-function TurnView({ turn, task, sends, adopted, hold, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
+function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
   const run = (action: Promise<void>) => void action.catch((error) => notify(String(error)));
   return (
     <article className="turn" data-from={turn.from}>
@@ -364,9 +367,34 @@ function TurnView({ turn, task, sends, adopted, hold, onPlace, onOpen, onFeedbac
             {["feedback", "failed", "unknown"].includes(send.state) && <button onClick={onFeedback}>확인하기</button>}
             {send.link && <button onClick={() => run(invoke("open_link", { url: send.link }))}>Slack에서 보기</button>}
           </div>
+          {answers
+            .filter((answer) => answer.send === send.id)
+            .map((answer) => (
+              <AnswerView key={answer.id} answer={answer} from={send.agent_name} run={run} />
+            ))}
         </div>
       ))}
     </article>
+  );
+}
+
+/** What an agent outside answered, in the secretary's words and in its own. */
+function AnswerView({ answer, from, run }: { answer: Answer; from: string; run(action: Promise<void>): void }) {
+  return (
+    <div className="send-answer">
+      <strong>{from}의 답</strong> <time>{clock.format(answer.at)}</time>
+      {answer.state === "waiting" && <p role="status">비서가 읽고 있습니다…</p>}
+      {answer.state === "failed" && (
+        <p role="alert">
+          비서가 읽지 못했습니다. {answer.error} <button onClick={() => run(hearAgain(answer.id))}>다시 읽기</button>
+        </p>
+      )}
+      {answer.report && <p>{answer.report}</p>}
+      <details open={answer.state === "failed"}>
+        <summary>원문</summary>
+        <p>{plainText(answer.text)}</p>
+      </details>
+    </div>
   );
 }
 

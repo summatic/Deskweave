@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::agent::Choice;
 use super::balance::Accounts;
-use super::talk::{Digest, Send, Side, Topic, Turn, TurnState};
+use super::talk::{ChannelAnswer, Digest, Send, Side, Topic, Turn, TurnState};
 use super::task::Task;
 use super::workflow::Workflow;
 
@@ -34,6 +34,12 @@ pub trait Records: std::marker::Send + Sync {
     ) -> Result<(), String>;
     /// All messages to agents in channels, in the order they were written.
     fn sends(&self) -> Result<Vec<Send>, String>;
+    /// All that agents in channels answered to the secretary, in the order it came.
+    fn answers(&self) -> Result<Vec<ChannelAnswer>, String>;
+    fn add_answer(&self, answer: &ChannelAnswer) -> Result<(), String>;
+    fn set_answer(&self, id: &str, state: TurnState, error: Option<&str>) -> Result<(), String>;
+    /// In one step: the secretary told the user of an answer, and `sends` wait.
+    fn report(&self, id: &str, report: &str, by: &Choice, sends: &[Send]) -> Result<(), String>;
     fn tasks(&self) -> Result<Vec<Task>, String>;
     /// Keeps the task as it now is. What it was before has to stay in the history.
     fn save_task(&self, task: &Task) -> Result<(), String>;
