@@ -38,6 +38,8 @@ struct Device {
     keyboard: bool,
     left_kakao: bool,
     fault: Fault,
+    /// Room, text, number.
+    notices: Vec<(String, String, i64)>,
     presses: usize,
     opened: usize,
 }
@@ -158,6 +160,22 @@ impl Phone for Fake {
         }
         device.left_kakao |= device.open.take().is_none();
         Ok(())
+    }
+
+    fn notices(&mut self) -> Result<Vec<String>, String> {
+        let shown = |(room, text, log): &(String, String, i64)| {
+            format!(
+                "NotificationRecord(0x0: pkg=com.kakao.talk user=UserHandle{{0}})
+      extras={{
+          android.title=String ({room})
+          android.text=String ({text})
+          android.bigText=null
+          chatLogId=Long ({log})
+          android.isGroupConversation=Boolean (false)
+      }}"
+            )
+        };
+        Ok(self.device(|it| it.notices.iter().map(shown).collect()))
     }
 
     fn rest(&mut self) {}
@@ -378,6 +396,88 @@ fn what_was_read_stays_until_the_user_deletes_it() {
             "still in the file"
         );
     }
+}
+
+#[test]
+fn every_notification_is_kept_once() {
+    let setup = setup("notices", &[("가족", "저녁?"), ("비밀", "몰래")]);
+    let texts = |room: &str| -> Vec<String> {
+        let heard = setup.store.heard(&[room.to_string()], "").unwrap();
+        let messages = heard.into_iter().flat_map(|it| it.messages);
+        messages.map(|it| it.text).collect()
+    };
+    let notify = |room: &str, text: &str, log| {
+        let notice = (room.to_string(), text.to_string(), log);
+        setup.fake.device(|it| {
+            it.notices.retain(|it| it.0 != room);
+            it.notices.push(notice);
+        });
+    };
+    let list = |last: &str, unread: &str| {
+        setup.fake.device(|it| {
+            it.rooms[0].1 = last.into();
+            it.rooms[0].2 = unread.into();
+        });
+        setup.service.look().unwrap();
+    };
+    let notices = || setup.service.look_at_notices().unwrap();
+
+    // The list shows only the last of them.
+    notify("가족", "7시", 1);
+    notices();
+    notices();
+    notify("가족", "아니 8시", 2);
+    notices();
+    list("아니 8시", "2");
+    list("아니 8시", "2");
+    let mut all = vec!["저녁?", "7시", "아니 8시"];
+    assert_eq!(texts("가족"), all);
+
+    // The same words again, and other words in the list.
+    notify("가족", "아니 8시", 3);
+    list("아니 8시", "3");
+    notify("가족", "사진을 보냈습니다.", 4);
+    list("사진", "4");
+    list("사진", "4");
+    all.extend(["아니 8시", "사진을 보냈습니다."]);
+    assert_eq!(texts("가족"), all);
+
+    // The list was quicker.
+    setup.fake.device(|it| it.notices.clear());
+    list("응", "5");
+    notify("가족", "응", 5);
+    list("응", "5");
+    all.push("응");
+    assert_eq!(texts("가족"), all);
+
+    // What stands in the room does not make a notification new.
+    setup
+        .fake
+        .device(|it| it.said = vec!["아니 8시".into(), "[사진]".into(), "응".into()]);
+    setup.service.read("가족").unwrap();
+    let count = texts("가족").len();
+    setup.reopened().look().unwrap();
+    assert_eq!(texts("가족").len(), count);
+
+    // A room that is neither picked nor in view is kept, but not for agents.
+    notify("먼 방", "안녕", 6);
+    notices();
+    assert_eq!(texts("먼 방"), ["안녕"]);
+    assert!(setup.heard("").iter().all(|it| it.room == "가족"));
+    setup.service.set_all(true).unwrap();
+    notices();
+    assert!(setup.heard("").iter().any(|it| it.room == "먼 방"));
+    setup.service.set_room("먼 방", false).unwrap();
+    notify("먼 방", "또 안녕", 7);
+    notices();
+    assert_eq!(texts("먼 방"), ["안녕"]);
+
+    // Also while the list is not on the screen.
+    setup.fake.device(|it| it.fault = Fault::OtherApp);
+    notify("가족", "어디?", 8);
+    setup.service.look().unwrap();
+    assert_eq!(texts("가족").last().unwrap(), "어디?");
+    assert_eq!(setup.fake.device(|it| (it.opened, it.presses)), (1, 0));
 }
 
 #[test]

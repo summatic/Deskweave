@@ -13,11 +13,14 @@ const MOST_IN_VIEW: usize = 100;
 /// not end the search for what is in view.
 const MOST_UNLIKE: usize = 2;
 
+/// The list of rooms may show a message right before its notification is read, not longer.
+const LISTED_BEFORE: i64 = 60_000;
+
 /// The newest messages of all given rooms, more of a room that `words` name, and older ones with one
 /// of the words. A message counts as seen on a day of this Mac's own time.
 const HEARD: &str = "
 WITH mine AS (
-  SELECT seq, room, text, time, at,
+  SELECT seq, room, coalesce(sender || ': ', '') || text AS text, time, at,
     row_number() OVER (PARTITION BY room ORDER BY seq DESC) AS back
   FROM room_messages WHERE room IN (SELECT value FROM json_each(?1))
 ), wanted AS (
@@ -84,10 +87,21 @@ pub(super) fn heard(
     Ok(heard)
 }
 
-fn add(db: &Transaction, room: &str, text: &str, time: &str, at: i64) -> Result<(), Failure> {
+/// One message as it is kept.
+#[derive(Default)]
+struct Row {
+    text: String,
+    time: String,
+    at: i64,
+    log: Option<i64>,
+    sender: Option<String>,
+}
+
+fn add(db: &Transaction, room: &str, row: &Row) -> Result<(), Failure> {
     db.execute(
-        "INSERT INTO room_messages (room, text, time, at) VALUES (?1, ?2, ?3, ?4)",
-        params![room, text, time, at],
+        "INSERT INTO room_messages (room, text, time, at, log, sender)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![room, row.text, row.time, row.at, row.log, row.sender],
     )?;
     Ok(())
 }
@@ -101,7 +115,57 @@ impl Store {
     }
 
     pub fn add_to_room(&self, room: &str, text: &str, time: &str) -> Result<(), String> {
-        self.write(|db| add(db, room, text, time, now()))
+        let row = Row {
+            text: text.into(),
+            time: time.into(),
+            at: now(),
+            ..Row::default()
+        };
+        self.write(|db| add(db, room, &row))
+    }
+
+    /// Keeps a message from a notification once. `same` says whether a kept text is this one, which
+    /// the list of rooms may have cut. Returns whether it was not kept in any way before.
+    pub fn notice_in_room(
+        &self,
+        room: &str,
+        sender: Option<&str>,
+        text: &str,
+        log: i64,
+        same: impl Fn(&str) -> bool,
+    ) -> Result<bool, String> {
+        let known = self.read(|db| {
+            let known = "SELECT EXISTS (SELECT 1 FROM room_messages WHERE room = ?1 AND log = ?2)";
+            Ok(db.query_row(known, params![room, log], |row| row.get(0))?)
+        })?;
+        if known {
+            return Ok(false);
+        }
+        self.write(|db| {
+            let last = "SELECT seq, text FROM
+                (SELECT * FROM room_messages WHERE room = ?1 ORDER BY seq DESC LIMIT 1)
+                WHERE log IS NULL AND at >= ?2";
+            let last = db
+                .query_row(last, params![room, now() - LISTED_BEFORE], |row| {
+                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+                })
+                .optional()?;
+            if let Some((seq, _)) = last.filter(|(_, kept)| same(kept)) {
+                db.execute(
+                    "UPDATE room_messages SET text = ?2, log = ?3, sender = ?4 WHERE seq = ?1",
+                    params![seq, text, log, sender],
+                )?;
+                return Ok(false);
+            }
+            let row = Row {
+                text: text.into(),
+                at: now(),
+                log: Some(log),
+                sender: sender.map(Into::into),
+                ..Row::default()
+            };
+            add(db, room, &row).map(|()| true)
+        })
     }
 
     /// Puts what is in view in an open room in place of the newest messages that are also in view.
@@ -115,25 +179,32 @@ impl Store {
         self.write(|db| {
             let kept = all(
                 db,
-                "SELECT seq, text, time, at FROM room_messages WHERE room = ?1
+                "SELECT seq, text, time, at, log, sender FROM room_messages WHERE room = ?1
                  ORDER BY seq DESC LIMIT ?2",
                 params![room, MOST_IN_VIEW as i64],
                 |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, i64>(3)?,
-                    ))
+                    let kept = Row {
+                        text: row.get(1)?,
+                        time: row.get(2)?,
+                        at: row.get(3)?,
+                        log: row.get(4)?,
+                        sender: row.get(5)?,
+                    };
+                    Ok((row.get::<_, i64>(0)?, kept))
                 },
             )?;
+            let new = |text: &String, at| Row {
+                text: text.clone(),
+                at,
+                ..Row::default()
+            };
             // Both from the newest back.
-            let mut rows: Vec<(&str, &str, i64)> = Vec::new();
+            let mut rows: Vec<Row> = Vec::new();
             let mut at = now();
             let mut left = view.len();
             let mut unlike = 0;
-            for (seq, text, time, seen) in &kept {
-                let Some(found) = view[..left].iter().rposition(|it| same(it, text)) else {
+            for (seq, kept) in kept {
+                let Some(found) = view[..left].iter().rposition(|it| same(it, &kept.text)) else {
                     unlike += 1;
                     if unlike > MOST_UNLIKE {
                         break;
@@ -141,20 +212,17 @@ impl Store {
                     continue;
                 };
                 unlike = 0;
-                rows.extend(
-                    view[found + 1..left]
-                        .iter()
-                        .rev()
-                        .map(|it| (it.as_str(), "", at)),
-                );
-                at = *seen;
-                rows.push((&view[found], time, at));
+                rows.extend(view[found + 1..left].iter().rev().map(|it| new(it, at)));
+                at = kept.at;
+                rows.push(Row {
+                    text: view[found].clone(),
+                    ..kept
+                });
                 left = found;
                 db.execute("DELETE FROM room_messages WHERE seq = ?1", [seq])?;
             }
-            rows.extend(view[..left].iter().rev().map(|it| (it.as_str(), "", at)));
-            let mut rows = rows.into_iter().rev();
-            rows.try_for_each(|(text, time, at)| add(db, room, text, time, at))
+            rows.extend(view[..left].iter().rev().map(|it| new(it, at)));
+            rows.iter().rev().try_for_each(|row| add(db, room, row))
         })
     }
 

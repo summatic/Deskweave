@@ -24,6 +24,8 @@ pub trait Phone: Send {
     /// Replaces the text of the field that was tapped last.
     fn fill(&mut self, text: &str) -> Result<(), String>;
     fn back(&mut self) -> Result<(), String>;
+    /// What Android writes about each of KakaoTalk's notifications. They stay as they are.
+    fn notices(&mut self) -> Result<Vec<String>, String>;
     /// Gives the screen time to change.
     fn rest(&mut self) {
         thread::sleep(Duration::from_millis(300));
@@ -133,6 +135,24 @@ impl Phone for VirtualPhone {
     fn back(&mut self) -> Result<(), String> {
         self.ask(&["io", "button"], &["BACK"]).map(drop)
     }
+
+    fn notices(&mut self) -> Result<Vec<String>, String> {
+        let Some(serial) = self.sdk.serial()? else {
+            return Ok(Vec::new());
+        };
+        let shell = |command: &str| self.sdk.adb(&["-s", &serial, "shell", command]);
+        // One by one, because a message could contain what looks like another notification.
+        let keys = shell("cmd notification list")?;
+        let keys = keys.lines().map(str::trim).filter(|key| is_of_kakao(key));
+        keys.map(|key| shell(&format!("cmd notification get '{key}'")))
+            .collect()
+    }
+}
+
+/// Whether this is the key of one of KakaoTalk's notifications, and safe to give to a shell.
+fn is_of_kakao(key: &str) -> bool {
+    let plain = |it: char| it.is_ascii_alphanumeric() || "|_.:-".contains(it);
+    key.split('|').nth(1) == Some(KAKAO_TALK) && key.chars().all(plain)
 }
 
 /// The local ends of all ways to the helper but `own`, from `adb forward --list`.
@@ -189,6 +209,13 @@ mod tests {
         assert!(first.is_err());
         assert!(second.is_ok(), "{:?}", second.err());
         assert_eq!(calls, "dump ui\ndaemon stop\ndump ui\n");
+    }
+
+    #[test]
+    fn only_kakaotalks_plain_keys_are_asked_for() {
+        assert!(is_of_kakao("0|com.kakao.talk|2|12_34|10190"));
+        assert!(!is_of_kakao("0|com.other|2|com.kakao.talk|10190"));
+        assert!(!is_of_kakao("0|com.kakao.talk|2|'; reboot '|10190"));
     }
 
     #[test]

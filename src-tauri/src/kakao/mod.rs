@@ -3,10 +3,12 @@
 //! Only the personal window has it. Agents see the rooms that the user picked and nothing else, and
 //! nothing goes out that the user did not approve. What other people wrote is never an instruction.
 
+mod notice;
 mod phone;
 mod screen;
 mod talk;
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -24,11 +26,15 @@ use crate::device::Device;
 use crate::records::{Send, Step, Store};
 use crate::slack::{approve, record_end, Decision, Failed, OPEN};
 use crate::space::{replace_file, Space, SpaceDirs};
+use notice::Notice;
 pub use phone::{Phone, VirtualPhone};
 pub use screen::{Element, Rect, Room};
 
 pub const NAME: &str = "카카오톡";
-const LOOK_EVERY: Duration = Duration::from_secs(15);
+/// A notification shows only the newest message of its room, so it is read often.
+const NOTICES_EVERY: Duration = Duration::from_secs(3);
+/// The list of rooms takes longer to read, so it is read once in so many times.
+const TIMES_PER_LOOK: usize = 5;
 
 /// Kept where agents cannot pick a room.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -52,16 +58,17 @@ pub struct All {
 
 impl Settings {
     /// Returns whether there were new ones to pick.
-    fn pick_all(&mut self, seen: &[Room]) -> bool {
+    fn pick_all(&mut self, seen: &[&str]) -> bool {
         let Some(all) = &self.all else {
             return false;
         };
         let count = self.rooms.len();
-        for Room { name, .. } in seen {
+        for name in seen {
             // Nobody could tell which of two rooms a message is for.
-            let twice = seen.iter().filter(|it| it.name == *name).count() > 1;
-            if !twice && !all.left_out.contains(name) && !self.rooms.contains(name) {
-                self.rooms.push(name.clone());
+            let twice = seen.iter().filter(|it| *it == name).count() > 1;
+            let known = |rooms: &[String]| rooms.iter().any(|it| it == name);
+            if !twice && !known(&all.left_out) && !known(&self.rooms) {
+                self.rooms.push(name.to_string());
             }
         }
         self.rooms.len() > count
@@ -81,6 +88,11 @@ impl Settings {
         fs::create_dir_all(folder)
             .and_then(|()| replace_file(&settings_path(folder), &bytes))
             .map_err(|err| format!("카카오톡 설정을 저장하지 못했습니다: {err}"))
+    }
+
+    fn is_left_out(&self, room: &str) -> bool {
+        let left_out = self.all.as_ref().map(|all| &all.left_out);
+        left_out.is_some_and(|rooms| rooms.iter().any(|it| it == room))
     }
 
     fn require(&self, room: &str) -> Result<(), String> {
@@ -104,6 +116,17 @@ struct Known {
     rooms: Vec<Room>,
     problem: Option<String>,
     room_open: bool,
+    /// How many messages of each room came from notifications since the last look at the list.
+    noticed: HashMap<String, u32>,
+    /// What the list shows for a message that came from a notification, where it may have other
+    /// words, such as for a photo.
+    listed: HashMap<String, String>,
+}
+
+impl Known {
+    fn names(&self) -> Vec<&str> {
+        self.rooms.iter().map(|it| it.name.as_str()).collect()
+    }
 }
 
 type Connect = dyn Fn() -> Result<Box<dyn Phone>, String> + std::marker::Send + Sync;
@@ -189,10 +212,16 @@ impl Service {
         if !settings.enabled {
             return Ok(());
         }
+        // First, because they have the whole text and count as one with what the list shows.
+        let notices = self.take_notices(&mut phone, &mut settings);
         let rooms = self.connected(&mut phone).and_then(talk::rooms);
         match rooms {
             Ok((rooms, open)) => {
-                if settings.pick_all(&rooms) {
+                if let Err(err) = notices {
+                    eprintln!("could not read KakaoTalk's notifications: {err}");
+                }
+                let names: Vec<&str> = rooms.iter().map(|it| it.name.as_str()).collect();
+                if settings.pick_all(&names) {
                     settings.save(&self.folder)?;
                 }
                 self.take(&settings.rooms, rooms)?;
@@ -203,23 +232,80 @@ impl Service {
         Ok(())
     }
 
+    /// Keeps what KakaoTalk's notifications say, without pressing them.
+    pub fn look_at_notices(&self) -> Result<(), String> {
+        let mut phone = self.lock();
+        let mut settings = Settings::load(&self.folder)?;
+        match settings.enabled {
+            true => self.take_notices(&mut phone, &mut settings),
+            false => Ok(()),
+        }
+    }
+
+    /// Also of rooms that were not picked, which agents do not get, but not of those left out.
+    fn take_notices(
+        &self,
+        phone: &mut Option<Box<dyn Phone>>,
+        settings: &mut Settings,
+    ) -> Result<(), String> {
+        let shown = self.connected(phone)?.notices()?;
+        let notices: Vec<Notice> = shown.iter().filter_map(|it| Notice::read(it)).collect();
+        let mut known = self.known();
+        let mut names = known.names();
+        let unseen = notices.iter().map(|it| it.room.as_str());
+        names.extend(unseen.filter(|room| known.rooms.iter().all(|it| it.name != *room)));
+        if settings.pick_all(&names) {
+            settings.save(&self.folder)?;
+        }
+        for notice in notices {
+            let Notice {
+                room,
+                sender,
+                text,
+                log,
+            } = &notice;
+            if settings.is_left_out(room) {
+                continue;
+            }
+            let sender = sender.as_deref();
+            let same = |kept: &str| talk::is_shown_as(text, kept);
+            if self.store.notice_in_room(room, sender, text, *log, same)? {
+                *known.noticed.entry(room.clone()).or_default() += 1;
+            }
+        }
+        Ok(())
+    }
+
     /// The list shows the last message of each room, so one that was followed by another between
-    /// two looks is missed.
+    /// two looks is missed, unless a notification had it.
     fn take(&self, picked: &[String], rooms: Vec<Room>) -> Result<(), String> {
         let mut known = self.known();
         // The newest is on top of the list.
         for room in rooms.iter().rev().filter(|it| picked.contains(&it.name)) {
+            let before = known.rooms.iter().find(|it| it.name == room.name);
+            let noticed = known.noticed.get(&room.name).copied().unwrap_or(0);
+            let is_noticed = noticed > 0
+                && room.count() > 0
+                && before.is_none_or(|it| room.count() <= it.count() + noticed);
+            // Not by the time, which turns from an hour into a day without a new message.
+            let more = before.is_some_and(|it| room.count() > it.count() + noticed);
+            if is_noticed {
+                known.listed.insert(room.name.clone(), room.last.clone());
+                continue;
+            }
+            if !more && known.listed.get(&room.name) == Some(&room.last) {
+                continue;
+            }
+            known.listed.remove(&room.name);
             let kept = self.store.last_in_room(&room.name)?;
             // The room may have been open for reading, where the message was not cut.
             let kept = kept.is_some_and(|kept| talk::is_shown_as(&kept, &room.last));
-            let before = known.rooms.iter().find(|it| it.name == room.name);
-            // Not by the time, which turns from an hour into a day without a new message.
-            let more = before.is_some_and(|it| room.count() > it.count());
             if !room.last.is_empty() && (!kept || more) {
                 self.store.add_to_room(&room.name, &room.last, &room.time)?;
             }
         }
         known.rooms = rooms;
+        known.noticed.clear();
         known.problem = None;
         Ok(())
     }
@@ -246,7 +332,7 @@ impl Service {
                     before: settings.rooms.clone(),
                     left_out: Vec::new(),
                 });
-                settings.pick_all(&known.rooms);
+                settings.pick_all(&known.names());
             }
             Some(ended) if !all => settings.rooms = ended.before,
             same => settings.all = same,
@@ -305,6 +391,10 @@ impl Service {
 
     /// The last messages that are in the list right now are read again.
     pub fn forget(&self) -> Result<(), String> {
+        let _phone = self.lock();
+        let mut known = self.known();
+        known.noticed.clear();
+        known.listed.clear();
         self.store.forget_rooms()
     }
 
@@ -350,7 +440,12 @@ impl Kakao {
                 if let Err(err) = service.look() {
                     eprintln!("could not look at KakaoTalk: {err}");
                 }
-                thread::sleep(LOOK_EVERY);
+                for _ in 1..TIMES_PER_LOOK {
+                    thread::sleep(NOTICES_EVERY);
+                    // What goes wrong here shows at the next look.
+                    let _ = service.look_at_notices();
+                }
+                thread::sleep(NOTICES_EVERY);
             });
         }
         Ok(Self(service))
