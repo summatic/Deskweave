@@ -57,33 +57,50 @@ impl VirtualPhone {
             .map(drop)
     }
 
+    fn mobilecli(&self) -> Result<Command, String> {
+        let program = std::env::split_paths(&self.path)
+            .map(|dir| dir.join("mobilecli"))
+            .find(|file| file.is_file())
+            .ok_or("mobilecli를 찾지 못했습니다. 터미널에서 npm install -g mobilecli@1.0.29로 설치해 주세요.")?;
+        let mut command = Command::new(program);
+        command
+            .env("PATH", &self.path)
+            .env("ANDROID_HOME", &self.sdk.folder);
+        Ok(command)
+    }
+
     /// Runs mobilecli. `words` are taken as they are, also when they look like options.
     fn ask(&mut self, args: &[&str], words: &[&str]) -> Result<Value, String> {
         let serial = self
             .sdk
             .serial()?
             .ok_or("카카오톡용 가상 기기가 꺼져 있습니다.")?;
-        let program = std::env::split_paths(&self.path)
-            .map(|dir| dir.join("mobilecli"))
-            .find(|file| file.is_file())
-            .ok_or("mobilecli를 찾지 못했습니다. 터미널에서 npm install -g mobilecli@1.0.29로 설치해 주세요.")?;
+        let mut command = self.mobilecli()?;
         self.close_other_ways(&serial)?;
-        let mut command = Command::new(program);
         command
             .args(args)
             .args(["--device", DEVICE, "--"])
-            .args(words)
-            .env("PATH", &self.path)
-            .env("ANDROID_HOME", &self.sdk.folder);
+            .args(words);
         let answer = run(command, "mobilecli");
         self.close_other_ways(&serial)?;
-        let (worked, text) = answer?;
+        let (worked, text) = answer.inspect_err(|_| self.start_over())?;
         let answer: Value = serde_json::from_str(&text).unwrap_or_default();
         if !worked || answer["status"] != "ok" {
+            self.start_over();
             let reason = answer["error"].as_str().unwrap_or("알 수 없는 답");
             return Err(format!("가상 기기를 조작하지 못했습니다: {reason}"));
         }
         Ok(answer["data"].clone())
+    }
+
+    /// Its daemon keeps the connection to a device that was off in the meantime, and then fails until
+    /// it ends. The next call starts another one. The failed call is not repeated, because it may have
+    /// reached the device.
+    fn start_over(&self) {
+        if let Ok(mut command) = self.mobilecli() {
+            command.args(["daemon", "stop"]);
+            let _ = run(command, "mobilecli");
+        }
     }
 }
 
@@ -131,7 +148,48 @@ fn other_ways<'a>(list: &'a str, serial: &str, own: &str) -> Vec<&'a str> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
+
+    #[test]
+    fn a_daemon_that_lost_the_device_is_ended_and_nothing_is_repeated() {
+        let home = std::env::temp_dir().join(format!("deskweave-daemon-{}", std::process::id()));
+        let program = |file: &str, script: &str| {
+            let file = home.join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let adb = format!(
+            r#"case "$*" in
+                devices) printf 'emulator-5584\tdevice\n' ;;
+                *avd_name) echo {DEVICE} ;;
+            esac"#
+        );
+        program("platform-tools/adb", &adb);
+        let folder = home.display();
+        let mobilecli = format!(
+            r#"echo "$1 $2" >> {folder}/calls
+            [ "$1 $2" = "daemon stop" ] && touch {folder}/fresh
+            [ -e {folder}/fresh ] || exit 1
+            echo '{{"status":"ok","data":{{"elements":null}}}}'"#
+        );
+        program("bin/mobilecli", &mobilecli);
+        let mut sdk = Sdk::new(&home);
+        sdk.folder = home.clone();
+        let path = format!("{}:/usr/bin:/bin", home.join("bin").display());
+        let mut phone = VirtualPhone { path, sdk };
+
+        let first = phone.screen();
+        let second = phone.screen();
+        let calls = fs::read_to_string(home.join("calls")).unwrap();
+        fs::remove_dir_all(&home).unwrap();
+        assert!(first.is_err());
+        assert!(second.is_ok(), "{:?}", second.err());
+        assert_eq!(calls, "dump ui\ndaemon stop\ndump ui\n");
+    }
 
     #[test]
     fn only_the_ways_to_this_devices_helper_are_closed() {
