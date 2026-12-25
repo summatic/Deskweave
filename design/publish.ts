@@ -166,9 +166,15 @@ write(
   `${rest}\n${parts}\n${read("src/state.css")}
 body {
   margin: 0;
-  padding: var(--space-16);
   background: var(--bg);
   color: var(--text);
+}
+
+/* The page takes a preview's own background away. */
+.ground {
+  padding: var(--space-16);
+  border-radius: var(--radius-card);
+  background: var(--bg);
 }
 
 .row {
@@ -272,7 +278,7 @@ ${icons.map(({ name, svg }) => `  <span class="muted font-small" style="display:
 
 /** The page has no windows, so a preview says itself when it shows the work window. */
 const page = (marker: string, body: string) =>
-  `<!-- @dsCard ${marker} -->\n<!DOCTYPE html>\n<html lang="ko">\n<meta charset="utf-8">\n<style>[data-window="work"] { --accent: var(--work); }</style>\n<body>\n${body}\n</body>\n</html>\n`;
+  `<!-- @dsCard ${marker} -->\n<!DOCTYPE html>\n<html lang="ko">\n<meta charset="utf-8">\n<style>[data-window="work"] { --accent: var(--work); }</style>\n<body>\n<div class="ground">\n${body}\n</div>\n</body>\n</html>\n`;
 
 const [title, ...sections] = read("design/system.md").split(/^## /m);
 const guides = sections.find((section) => section.startsWith("부품"))!;
