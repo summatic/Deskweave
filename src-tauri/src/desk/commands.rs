@@ -56,6 +56,12 @@ impl Desks {
         Ok(desk.rooms())
     }
 
+    /// An agent in a channel answered the secretary.
+    pub fn hear(&self, space: Space, send: &str, ts: &str, text: &str) -> Result<(), String> {
+        let (desk, _) = self.0[&space].as_ref().map_err(Clone::clone)?;
+        desk.hear(send, ts, text)
+    }
+
     /// The records of a space, or why they are closed.
     pub fn store(&self, space: Space) -> Result<Arc<Store>, String> {
         let (_, store) = self.0[&space].as_ref().map_err(Clone::clone)?;
@@ -158,6 +164,16 @@ pub fn chat_retry(
     turn: String,
 ) -> Result<(), String> {
     desks.of(&window)?.say_again(&turn)
+}
+
+/// Lets the secretary read an agent's answer once more.
+#[tauri::command(async)]
+pub fn chat_hear_again(
+    window: WebviewWindow,
+    desks: State<'_, Desks>,
+    answer: String,
+) -> Result<(), String> {
+    desks.of(&window)?.hear_again(&answer)
 }
 
 #[tauri::command(async)]

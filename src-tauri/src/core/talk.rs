@@ -151,6 +151,36 @@ pub struct Send {
     pub link: Option<String>,
 }
 
+/// The secretary's turn that a message goes back to, also after the user changed its words. None for
+/// what the user wrote to an agent without the secretary.
+pub fn origin<'a>(sends: &'a [Send], send: &'a Send) -> Option<&'a str> {
+    if send.turn.is_some() {
+        return send.turn.as_deref();
+    }
+    let before = send.replaces.as_ref()?;
+    origin(sends, sends.iter().find(|send| &send.id == before)?)
+}
+
+/// What an agent in a channel wrote below a message of the secretary, and what the secretary told
+/// the user about it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ChannelAnswer {
+    pub id: String,
+    pub send: String,
+    /// Slack's time of the last message in it.
+    pub ts: String,
+    /// In Slack's own markup.
+    pub text: String,
+    /// Unix milliseconds.
+    pub at: u64,
+    /// As for a user's turn: whether the secretary has read it.
+    pub state: TurnState,
+    pub error: Option<String>,
+    pub report: Option<String>,
+    /// Who wrote the report.
+    pub by: Option<Choice>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Message {
     pub text: String,

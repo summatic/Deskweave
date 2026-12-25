@@ -18,6 +18,7 @@ let chat: Chat & Connection = {
   turns: [],
   tasks: [],
   sends: [],
+  answers: [],
   sides: [],
   topics: [],
 };
@@ -63,6 +64,8 @@ export const beginTopic = () => act("chat_topic");
 export const readMemory = (side: string | null) => invoke<Memory>("chat_memory", { side });
 export const forget = (side: string | null, note: string) => act("chat_forget", { side, note });
 export const retryTurn = (turn: string) => act("chat_retry", { turn });
+/** Lets the secretary read an agent's answer once more. */
+export const hearAgain = (answer: string) => act("chat_hear_again", { answer });
 export const lookAgain = () => act("chat_look_again", {});
 export const retryTask = (task: string) => act("task_retry", { task });
 export const cancelTask = (task: string) => act("task_cancel", { task });

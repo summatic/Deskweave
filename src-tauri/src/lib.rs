@@ -477,6 +477,7 @@ pub fn run() {
             desk::commands::chat_open,
             desk::commands::chat_send,
             desk::commands::chat_retry,
+            desk::commands::chat_hear_again,
             desk::commands::chat_topic,
             desk::commands::chat_side,
             desk::commands::chat_close_side,

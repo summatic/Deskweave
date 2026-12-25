@@ -5,14 +5,18 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
+use deskweave_lib::core::talk::ChannelAnswer;
 use deskweave_lib::desk::{From, Records, Turn, TurnState};
+use deskweave_lib::evoroute::Agent;
 use deskweave_lib::records::{Send, SendState, Span, Step, Store};
 use deskweave_lib::slack::{
-    settings_folder, ChannelAgent, Client, Connection, Decision, Post, Sender, Settings,
+    settings_folder, Answers, ChannelAgent, Client, Connection, Decision, Post, Sender, Settings,
     SlackChannel, Watch,
 };
 use deskweave_lib::space::{Space, SpaceDirs};
+use deskweave_lib::workflows::Choice;
 use serde_json::{json, Value};
 
 const READ_ONLY: &str = "channels:read,channels:history,groups:read,groups:history,users:read";
@@ -154,6 +158,14 @@ fn answer(target: &str) -> (&'static str, Value) {
                     {"type": "section", "text": {"type": "mrkdwn", "text": "<@U1> 확인"}}]},
             {"ts": "2.000000", "user": "U1", "text": "<@UBOT> &lt;안녕&gt; <@UGONE>",
                 "blocks": [{"type": "rich_text"}], "files": [{"name": "표.png"}]}
+        ]}));
+    }
+    if has("/conversations.replies") && has("ts=9.000001") {
+        return ok(json!({"ok": true, "messages": [
+            {"ts": "9.000001", "user": "U1", "text": "부탁"},
+            {"ts": "9.100000", "user": "U1", "text": "내가 덧붙인 말"},
+            {"ts": "9.200000", "user": "UBOT", "text": "찾았습니다"},
+            {"ts": "9.300000", "user": "UBOT", "text": "표는 이렇습니다"}
         ]}));
     }
     if has("/conversations.replies") {
@@ -586,4 +598,70 @@ fn the_watch_tells_a_lost_connection_from_a_lost_channel() {
     assert_eq!(watch.problem("C1").as_deref(), Some("끊김"));
     // The times are still true.
     assert_eq!(watch.status().channels["C1"].last["B1"], "4.000000");
+}
+
+#[test]
+fn an_agents_answer_below_the_secretarys_message_is_found_once_it_is_whole() {
+    let window = Window::new("answers");
+    let reader = FakeSlack::start(READ_ONLY);
+    let mut client = reader.connect();
+    let mut answers = Answers::default();
+    let start = Instant::now();
+    let mut look = |after: u64, at: u64, settings: &Settings| {
+        let (sends, known) = (window.store.sends(), window.store.answers());
+        let now = start + Duration::from_secs(after);
+        answers.look(
+            &mut client,
+            settings,
+            &sends.unwrap(),
+            &known.unwrap(),
+            at,
+            now,
+        )
+    };
+    // What the user wrote without the secretary is not for the secretary.
+    window.post.send("r1", "C1", "UBOT", "직접").unwrap();
+    window.written("s1", "UBOT", "찾아 줘");
+    let settings = &window.settings;
+    assert_eq!(look(0, 2, settings), []);
+    assert_eq!(reader.count("/conversations.replies"), 0, "nothing is sent");
+
+    // The user changed the words, and it is still the secretary's.
+    let sent = window.post.decide("s1", Decision::Send, "꼭 찾아 줘");
+    let sent = sent.unwrap();
+    let at = sent.at;
+    assert_eq!(look(0, at, settings), [], "the agent may still be writing");
+    assert_eq!(look(30, at, settings), []);
+    let found = look(60, at, settings);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].send, sent.id);
+    assert_eq!(found[0].text, "찾았습니다\n\n표는 이렇습니다");
+
+    let answer = ChannelAnswer {
+        id: "a1".into(),
+        send: sent.id.clone(),
+        ts: found[0].ts.clone(),
+        text: found[0].text.clone(),
+        at,
+        state: TurnState::Waiting,
+        error: None,
+        report: None,
+        by: None,
+    };
+    window.store.add_answer(&answer).unwrap();
+    for after in [90, 300] {
+        assert_eq!(look(after, at, settings), [], "it is read once");
+    }
+    let looks = reader.count("/conversations.replies");
+    look(600, at + 24 * 60 * 60 * 1000, settings);
+    look(600, at, &Settings::default());
+    assert_eq!(reader.count("/conversations.replies"), looks);
+
+    let by = Choice::default_of(Agent::Claude);
+    window.store.report("a1", "찾았답니다", &by, &[]).unwrap();
+    let kept = window.store.answers().unwrap().remove(0);
+    assert_eq!(kept.report.as_deref(), Some("찾았답니다"));
+    assert_eq!((kept.state, kept.by), (TurnState::Done, Some(by)));
+    let failed = window.store.set_answer("a1", TurnState::Failed, None);
+    assert!(failed.is_err(), "a report stays");
 }

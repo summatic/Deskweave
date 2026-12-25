@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { type Feed, withNewest, withOlder } from "../src/slack/feed.ts";
 import { appManifest, newAppUrl } from "../src/slack/manifest.ts";
 import { type ChannelAgent, describeLast, reachOf, type Send, sendsOfTurn, sendsToReview, type Settings } from "../src/slack/model.ts";
-import { parseSlackText } from "../src/slack/text.ts";
+import { parseSlackText, plainText } from "../src/slack/text.ts";
 
 test("names, links and escaped characters are readable", () => {
   assert.deepEqual(parseSlackText("<@U1|한 &lt;석&gt;> &lt;b&gt; <https://a.b/?x=1&amp;y=2|표> <!here> <#C1|muse>"), [
@@ -97,4 +97,8 @@ test("the Slack app is made from a manifest with no more rights than were chosen
   };
   assert.deepEqual(scopes(true), { bot, user: ["chat:write"] });
   assert.deepEqual(scopes(false), { bot });
+});
+
+test("an answer can be shown without its styles", () => {
+  assert.equal(plainText("*굵게 <@U1|한>* &lt;b&gt; <https://a.b|링크>"), "굵게 @한 <b> 링크");
 });

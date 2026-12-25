@@ -22,6 +22,7 @@ use crate::balance::Accounts;
 use crate::changes::Projects;
 pub use crate::core::ports::Records;
 use crate::core::ports::{Allowances, Assistant, Runs};
+use crate::core::talk::ChannelAnswer;
 pub use crate::core::talk::{From, Turn, TurnState};
 use crate::core::task::STOPPED;
 pub use crate::core::task::{Action, Pass, Remark, Stage, Task, TaskState};
@@ -91,6 +92,27 @@ fn send_news(send: &Send) -> Option<Item> {
         title: format!("{}에게 {what}", send.agent_name),
         detail: Some(send.text.clone()),
         since: Some(send.at),
+        open: Open {
+            kind: "send",
+            params: json!({ "send": send.id }),
+        },
+    })
+}
+
+/// Tells for a day that an agent in a channel answered, once the secretary has read it.
+fn answer_news(answer: &ChannelAnswer, sends: &[Send]) -> Option<Item> {
+    let send = sends.iter().find(|send| send.id == answer.send)?;
+    let old = now().saturating_sub(answer.at) > 24 * 60 * 60 * 1000;
+    if old || answer.state == TurnState::Waiting {
+        return None;
+    }
+    Some(Item {
+        id: format!("answer:{}", answer.id),
+        turn: Whose::Done,
+        agent: "Slack".into(),
+        title: format!("{}의 답", send.agent_name),
+        detail: None,
+        since: Some(answer.at),
         open: Open {
             kind: "send",
             params: json!({ "send": send.id }),
@@ -205,6 +227,14 @@ impl Desk {
                 desk.0.records.set_turn(&turn.id, failed, Some(CLOSED))?;
             }
         }
+        for answer in desk.0.records.answers()? {
+            if answer.state == TurnState::Waiting {
+                let failed = TurnState::Failed;
+                desk.0
+                    .records
+                    .set_answer(&answer.id, failed, Some(CLOSED))?;
+            }
+        }
         for task in desk.0.records.tasks()? {
             let pass = task.pass();
             let open = match task.state {
@@ -227,12 +257,15 @@ impl Desk {
             return Ok(news.clone());
         }
         let tasks = self.0.records.tasks()?;
+        let (sends, answers) = (self.0.records.sends()?, self.0.records.answers()?);
+        let answered = answers.iter().filter_map(|it| answer_news(it, &sends));
         let passes = tasks.iter().flat_map(|task| &task.passes);
         let latest = News {
             items: tasks
                 .iter()
                 .filter_map(Task::news)
-                .chain(self.0.records.sends()?.iter().filter_map(send_news))
+                .chain(sends.iter().filter_map(send_news))
+                .chain(answered)
                 .collect(),
             workflows: passes.filter_map(|pass| pass.workflow.clone()).collect(),
         };

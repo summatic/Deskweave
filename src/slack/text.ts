@@ -26,6 +26,11 @@ export function parseSlackText(source: string): Piece[] {
   return pieces;
 }
 
+/** The words without their styles, for places that show them plain. */
+export const plainText = (source: string): string => parseSlackText(source).map(wordsOf).join("");
+
+const wordsOf = (piece: Piece): string => ("children" in piece ? piece.children.map(wordsOf).join("") : piece.text);
+
 function parseReference(reference: string): Piece {
   const bar = reference.indexOf("|");
   const target = bar < 0 ? reference : reference.slice(0, bar);

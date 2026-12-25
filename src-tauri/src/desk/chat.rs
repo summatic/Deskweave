@@ -7,12 +7,12 @@ use serde::Serialize;
 
 use super::{lock, new_id, now, Desk, Secretary, TaskView};
 use crate::contacts;
-use crate::core::talk::{From, Turn, TurnState};
+use crate::core::talk::{self, ChannelAnswer, From, Turn, TurnState};
 use crate::core::task::{Task, TaskState};
 use crate::kakao;
 use crate::memory::{self, Context, Digest, Side, Topic};
 use crate::records::Send;
-use crate::secretary::{self, Asked, Contacts, Said, Talk, Underway};
+use crate::secretary::{self, Arrived, Asked, Contacts, Said, Talk, Underway};
 use crate::workflows::Choice;
 
 /// Of a side chat, which is named after its first words.
@@ -24,6 +24,8 @@ pub struct Chat {
     pub tasks: Vec<TaskView>,
     /// What was written to agents in channels.
     pub sends: Vec<Send>,
+    /// What came back.
+    pub answers: Vec<ChannelAnswer>,
     pub sides: Vec<Side>,
     pub topics: Vec<Topic>,
     pub secretary: Secretary,
@@ -78,6 +80,7 @@ impl Desk {
             turns: self.0.records.turns()?,
             tasks: self.0.records.tasks()?.iter().map(Task::view).collect(),
             sends: self.0.records.sends()?,
+            answers: self.0.records.answers()?,
             sides: self.0.records.sides()?,
             topics: self.0.records.topics()?,
             secretary: lock(&self.0.looked).secretary.clone(),
@@ -276,10 +279,87 @@ impl Desk {
         thread::spawn(move || {
             let _talking = lock(&desk.0.talking);
             // The records fail only if the disk does, and the page then shows that by itself.
-            while let Ok(true) = desk.answer_next() {
+            while let Ok(true) = desk.answer_next().and_then(|any| match any {
+                true => Ok(true),
+                false => desk.report_next(),
+            }) {
                 desk.announce();
             }
         });
+    }
+
+    /// Keeps what an agent in a channel answered, and lets the secretary tell the user of it.
+    pub fn hear(&self, send: &str, ts: &str, text: &str) -> Result<(), String> {
+        self.0.records.add_answer(&ChannelAnswer {
+            id: new_id('a')?,
+            send: send.to_string(),
+            ts: ts.to_string(),
+            text: text.to_string(),
+            at: now(),
+            state: TurnState::Waiting,
+            error: None,
+            report: None,
+            by: None,
+        })?;
+        self.talk();
+        Ok(())
+    }
+
+    /// Lets the secretary read an answer once more after it failed to.
+    pub fn hear_again(&self, answer: &str) -> Result<(), String> {
+        let answers = self.0.records.answers()?;
+        let failed = |known: &ChannelAnswer| known.id == answer && known.state == TurnState::Failed;
+        if !answers.iter().any(failed) {
+            return Err("다시 읽을 수 없는 답입니다.".into());
+        }
+        let waiting = TurnState::Waiting;
+        self.0.records.set_answer(answer, waiting, None)?;
+        self.talk();
+        Ok(())
+    }
+
+    /// Returns whether an answer from a channel waited. What it says may be somebody else's idea, so
+    /// it starts no task, and what the secretary writes back waits for the user.
+    fn report_next(&self) -> Result<bool, String> {
+        let records = &self.0.records;
+        let answers = records.answers()?;
+        let waiting = |answer: &&ChannelAnswer| answer.state == TurnState::Waiting;
+        let Some(next) = answers.iter().find(waiting) else {
+            return Ok(false);
+        };
+        let (mut turns, sends) = (records.turns()?, records.sends()?);
+        turns.retain(|turn| turn.state != TurnState::Waiting);
+        let send = sends.iter().find(|send| send.id == next.send);
+        let origin = send.and_then(|send| talk::origin(&sends, send));
+        let turn = turns.iter().find(|turn| Some(turn.id.as_str()) == origin);
+        let (Some(send), Some(turn)) = (send, turn) else {
+            let lost = "이 답이 어느 대화의 것인지 찾지 못했습니다.";
+            records.set_answer(&next.id, TurnState::Failed, Some(lost))?;
+            return Ok(true);
+        };
+        let contacts = contacts::load(&self.dirs().settings);
+        let arrived = Arrived {
+            name: send.agent_name.clone(),
+            to: send.text.clone(),
+            text: next.text.clone(),
+        };
+        let side = turn.side.as_deref();
+        match self.respond(&turns, side, &contacts, Vec::new(), Some(arrived)) {
+            Ok((mut answer, by)) => {
+                answer.leave_it_to_the_user();
+                let mut sends = Vec::new();
+                for message in answer.messages {
+                    let send = message.send(new_id('s')?, &contacts, turn, true);
+                    sends.extend(send.map(|send| Send { at: now(), ..send }));
+                }
+                records.report(&next.id, &answer.reply, &by, &sends)?;
+            }
+            Err(error) => {
+                lock(&self.0.looked).at = None;
+                records.set_answer(&next.id, TurnState::Failed, Some(&error))?;
+            }
+        }
+        Ok(true)
     }
 
     /// Returns whether something waited for an answer.
@@ -353,12 +433,25 @@ impl Desk {
         rooms: Vec<kakao::Heard>,
     ) -> Result<(secretary::Reply, Choice), String> {
         let next = turns.last().ok_or("답할 말이 없습니다.")?;
-        let side = next.side.as_deref();
+        self.respond(turns, next.side.as_deref(), contacts, rooms, None)
+    }
+
+    /// Answers the last of `turns`, or tells what `arrived` for the conversation `side`.
+    fn respond(
+        &self,
+        turns: &[Turn],
+        side: Option<&str>,
+        contacts: &Contacts,
+        rooms: Vec<kakao::Heard>,
+        arrived: Option<Arrived>,
+    ) -> Result<(secretary::Reply, Choice), String> {
         let (digests, sides) = (self.0.records.digests()?, self.0.records.sides()?);
         let mut own = memory::context(memory::of_side(turns, side), &digests, side, None);
         // It may have failed before the digest that covers it, and is asked again now.
-        if own.turns.last().is_none_or(|last| last.id != next.id) {
-            own.turns.push(next);
+        if let (None, Some(next)) = (&arrived, turns.last()) {
+            if own.turns.last().is_none_or(|last| last.id != next.id) {
+                own.turns.push(next);
+            }
         }
         let talk = |context: &Context| Talk {
             digest: context.digest.cloned(),
@@ -379,7 +472,8 @@ impl Desk {
             bots: self.workflows()?.bots()?.bots,
             agents: contacts.reachable(),
             rooms,
-            sends: secretary::written(&self.0.records.sends()?),
+            sends: secretary::written(&self.0.records.sends()?, &self.0.records.answers()?),
+            arrived,
         };
         self.as_secretary(|choice| {
             let never = AtomicBool::new(false);

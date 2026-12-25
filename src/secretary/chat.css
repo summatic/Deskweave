@@ -248,6 +248,16 @@
   white-space: pre-wrap;
 }
 
+.send-answer {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.send-answer p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .chat-bar {
   flex: none;
   display: flex;
