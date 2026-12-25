@@ -247,6 +247,7 @@ fn asked(project: &Path) -> Asked {
             messages: vec![kakao::Message {
                 text: "내일 봐".into(),
                 time: "오후 1:00".into(),
+                seen: "2026-12-25 13:00 (오늘)".into(),
             }],
         }],
         arrived: None,

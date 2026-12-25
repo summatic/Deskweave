@@ -186,9 +186,11 @@ pub struct Message {
     pub text: String,
     /// As KakaoTalk writes it. Empty if it is not known.
     pub time: String,
+    /// When the app saw it, in the Mac's own time.
+    pub seen: String,
 }
 
-/// What a room of KakaoTalk that the user picked said lately, the newest last.
+/// What a room of KakaoTalk that the user picked said, the newest last.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Heard {
     pub room: String,

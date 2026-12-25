@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use deskweave_lib::contacts;
 use deskweave_lib::desk::{From, Records, Turn, TurnState};
 use deskweave_lib::device::sdk::closed_to_agents;
-use deskweave_lib::kakao::{Element, Phone, Seen, Service, Settings, CHANNEL};
+use deskweave_lib::kakao::{Element, Heard, Phone, Service, Settings, CHANNEL};
 use deskweave_lib::records::{Send, SendState, Store};
 use deskweave_lib::secretary::{Handed, Message, Reply};
 use deskweave_lib::slack::{self, ChannelAgent, Decision};
@@ -167,7 +167,6 @@ struct Setup {
     home: PathBuf,
     folder: PathBuf,
     store: Arc<Store>,
-    seen: Arc<Seen>,
     service: Service,
     fake: Fake,
 }
@@ -185,14 +184,11 @@ fn setup(name: &str, rooms: &[(&str, &str)]) -> Setup {
     let dirs = SpaceDirs::new(&home, Space::Personal);
     std::fs::create_dir_all(&dirs.records).unwrap();
     let store = Arc::new(Store::open(&dirs).unwrap());
-    let (fake, seen) = (Fake::with(rooms), Arc::<Seen>::default());
+    let fake = Fake::with(rooms);
     let phone = fake.clone();
-    let service = Service::new(
-        dirs.settings.clone(),
-        store.clone(),
-        seen.clone(),
-        move || Ok(Box::new(phone.clone())),
-    );
+    let service = Service::new(dirs.settings.clone(), store.clone(), move || {
+        Ok(Box::new(phone.clone()))
+    });
     service.enable(true).unwrap();
     service.look().unwrap();
     service.set_room("가족", true).unwrap();
@@ -201,13 +197,25 @@ fn setup(name: &str, rooms: &[(&str, &str)]) -> Setup {
         home,
         folder: dirs.settings,
         store,
-        seen,
         service,
         fake,
     }
 }
 
 impl Setup {
+    /// What the secretary would get.
+    fn heard(&self, words: &str) -> Vec<Heard> {
+        let rooms = contacts::load(&self.folder).rooms();
+        self.store.heard(&rooms, words).unwrap()
+    }
+
+    /// As after the app was closed.
+    fn reopened(&self) -> Service {
+        let phone = self.fake.clone();
+        let connect = move || Ok(Box::new(phone.clone()) as Box<dyn Phone>);
+        Service::new(self.folder.clone(), self.store.clone(), connect)
+    }
+
     /// A message from the secretary, written after reading the rooms.
     fn waiting(&self, text: &str) -> Send {
         let count = self.store.sends().unwrap().len();
@@ -247,10 +255,51 @@ impl Setup {
 }
 
 #[test]
+fn all_rooms_are_heard_as_they_come_but_not_those_left_out() {
+    let setup = setup(
+        "all",
+        &[
+            ("가족", "저녁?"),
+            ("모임", "내일"),
+            ("같은", "1"),
+            ("같은", "2"),
+        ],
+    );
+    let rooms = || -> Vec<String> {
+        let heard = setup.heard("");
+        let reachable = contacts::load(&setup.folder).reachable();
+        assert_eq!(heard.len(), reachable.len());
+        heard.into_iter().map(|it| it.room).collect()
+    };
+    setup.service.set_all(true).unwrap();
+    setup.service.look().unwrap();
+    assert_eq!(rooms(), ["가족", "모임"]);
+
+    setup.service.set_room("모임", false).unwrap();
+    let new = ("새 방".to_string(), "안녕".to_string(), "1".to_string());
+    setup.fake.device(|device| device.rooms.insert(0, new));
+    setup.service.look().unwrap();
+    assert_eq!(rooms(), ["가족", "새 방"]);
+
+    // Also when it is out of view.
+    setup
+        .fake
+        .device(|device| device.rooms.retain(|it| it.0 != "모임"));
+    setup.service.look().unwrap();
+    setup.service.set_room("모임", true).unwrap();
+    assert_eq!(contacts::load(&setup.folder).reachable().len(), 3);
+
+    setup.service.set_all(false).unwrap();
+    setup.service.look().unwrap();
+    assert_eq!(rooms(), ["가족"]);
+    assert_eq!(setup.fake.device(|device| device.opened), 0);
+}
+
+#[test]
 fn only_picked_rooms_are_heard_and_none_is_opened() {
     let setup = setup("heard", &[("가족", "저녁?"), ("비밀", "몰래")]);
     let heard = || {
-        let heard = setup.seen.heard();
+        let heard = setup.heard("");
         assert_eq!(heard.len(), 1);
         assert_eq!(heard[0].room, "가족");
         let messages = heard[0].messages.iter().map(|it| it.text.clone());
@@ -272,12 +321,63 @@ fn only_picked_rooms_are_heard_and_none_is_opened() {
         .fake
         .device(|it| it.said = vec!["첫 줄".into(), "둘째".into()]);
     setup.service.read("가족").unwrap();
-    assert_eq!(heard(), ["첫 줄", "둘째"]);
+    assert_eq!(heard()[3..], ["첫 줄", "둘째"]);
     assert_eq!(setup.fake.device(|it| it.open.clone()), None);
 
     setup.service.set_room("가족", false).unwrap();
-    assert!(setup.seen.heard().is_empty());
+    assert!(setup.heard("").is_empty());
     assert!(setup.service.set_room("없는 방", true).is_err());
+}
+
+#[test]
+fn what_was_read_stays_until_the_user_deletes_it() {
+    let setup = setup("kept", &[("가족", "저녁?"), ("비밀", "몰래")]);
+    let texts = |words: &str| -> Vec<String> {
+        let messages = setup.heard(words).into_iter().flat_map(|it| it.messages);
+        messages.map(|it| it.text).collect()
+    };
+    let service = setup.reopened();
+    service.look().unwrap();
+    assert_eq!(texts(""), ["저녁?"], "the same message after a start");
+
+    // What the list missed comes in at its place, and nothing twice.
+    setup.fake.device(|it| {
+        it.rooms[0].1 = "사진을 보냈습니다.".into();
+        it.said = ["안녕", "저녁?", "좋아", "[사진]"]
+            .map(String::from)
+            .to_vec();
+    });
+    service.look().unwrap();
+    service.read("가족").unwrap();
+    let all = ["사진을 보냈습니다.", "안녕", "저녁?", "좋아", "[사진]"];
+    assert_eq!(texts(""), all);
+    service.read("가족").unwrap();
+    assert_eq!(texts(""), all);
+    assert!(setup.heard("")[0].messages[0].seen.ends_with("(오늘)"));
+
+    // Old messages are found by a word.
+    for index in 0..400 {
+        let text = format!("글 {index}");
+        setup.store.add_to_room("가족", &text, "").unwrap();
+    }
+    assert!(!texts("").contains(&"좋아".to_string()));
+    assert!(texts("좋아는 언제였지").contains(&"좋아".to_string()));
+
+    setup.service.set_room("가족", false).unwrap();
+    assert!(texts("좋아").is_empty());
+    setup.service.set_room("가족", true).unwrap();
+    assert!(!texts("").is_empty());
+    service.forget().unwrap();
+    assert!(texts("좋아").is_empty());
+    let files = std::fs::read_dir(SpaceDirs::new(&setup.home, Space::Personal).records).unwrap();
+    for file in files {
+        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        let word = "글 399".as_bytes();
+        assert!(
+            !bytes.windows(word.len()).any(|it| it == word),
+            "still in the file"
+        );
+    }
 }
 
 #[test]

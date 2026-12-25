@@ -9,7 +9,6 @@ use super::{Chat, Desk, Memory, News};
 use crate::changes::{Changed, Patch};
 use crate::core::talk::Turn;
 use crate::core::task::Action;
-use crate::kakao;
 use crate::records::Store;
 use crate::slack::Links;
 use crate::space::{Space, SpaceDirs};
@@ -48,12 +47,6 @@ impl Desks {
             Some(Ok((desk, _))) => desk.news(),
             _ => Ok(News::default()),
         }
-    }
-
-    /// Where a space's secretary looks for what came in on KakaoTalk.
-    pub fn rooms(&self, space: Space) -> Result<Arc<kakao::Seen>, String> {
-        let (desk, _) = self.0[&space].as_ref().map_err(Clone::clone)?;
-        Ok(desk.rooms())
     }
 
     /// An agent in a channel answered the secretary.

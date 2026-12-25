@@ -11,6 +11,7 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
   const here = space.id === "personal";
   const [view, setView] = useState<KakaoView>();
   const [choosing, setChoosing] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
   const [busy, setBusy] = useState(false);
 
   usePolling(
@@ -86,7 +87,22 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
       )}
       {choosingNow && (
         <section className="slack-manage">
-          <p>비서에게 보여 줄 방만 고릅니다. 채팅 목록 위쪽에 보이는 방만 나오므로, 쓸 방은 카카오톡에서 고정해 두세요.</p>
+          <label>
+            <input
+              type="checkbox"
+              checked={view.all !== null}
+              disabled={busy}
+              onChange={() => run("kakao_set_all", { all: view.all === null })}
+            />
+            <strong>모든 방 보기</strong>
+          </label>
+          {view.all && (
+            <p>
+              채팅 목록에 보이는 방을 모두 비서에게 보여 줍니다. 새 글이 온 방도 저절로 더해집니다. 방 이름은 비서와 말할 때마다, 글은 카카오톡 이야기를 할
+              때 AI 회사로 전달됩니다. 뺄 방은 아래에서 체크를 푸세요.
+            </p>
+          )}
+          <p hidden={view.all !== null}>비서에게 보여 줄 방만 고릅니다. 채팅 목록 위쪽에 보이는 방만 나오므로, 쓸 방은 카카오톡에서 고정해 두세요.</p>
           {choices(view).map(({ name, picked, twice }) => (
             <label key={name}>
               <input
@@ -99,6 +115,23 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
               {twice && " (이름이 같은 방이 있어 쓸 수 없습니다)"}
             </label>
           ))}
+          <footer>
+            <span>
+              {forgetting
+                ? "모든 방의 저장한 글을 지웁니다. 되돌릴 수 없습니다. 카카오톡의 글은 그대로이고, 지금 목록에 보이는 마지막 글은 다시 저장됩니다."
+                : "읽은 글은 이 창의 기록에 저장됩니다. 뺀 방의 글도 남지만 비서에게는 보이지 않습니다."}
+            </span>
+            {forgetting && <button onClick={() => setForgetting(false)}>취소</button>}
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (forgetting) void run("kakao_forget");
+                setForgetting(!forgetting);
+              }}
+            >
+              {forgetting ? "모두 지우기" : "저장한 글 지우기"}
+            </button>
+          </footer>
         </section>
       )}
       <div className="slack-scroll">

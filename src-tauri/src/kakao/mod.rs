@@ -7,7 +7,6 @@ mod phone;
 mod screen;
 mod talk;
 
-use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -20,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 pub use crate::core::talk::{Heard, Message, KAKAO as CHANNEL, MOST_CHARS_IN_KAKAO as MOST_CHARS};
-use crate::desk::Desks;
+use crate::desk::{Desks, Records};
 use crate::device::Device;
 use crate::records::{Send, Step, Store};
 use crate::slack::{approve, record_end, Decision, Failed, OPEN};
@@ -30,8 +29,6 @@ pub use screen::{Element, Rect, Room};
 
 pub const NAME: &str = "카카오톡";
 const LOOK_EVERY: Duration = Duration::from_secs(15);
-/// So many messages of a room are kept in mind until the app closes.
-const MOST_KEPT: usize = 30;
 
 /// Kept where agents cannot pick a room.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -40,9 +37,36 @@ pub struct Settings {
     pub enabled: bool,
     /// The names of the rooms that agents may see. KakaoTalk shows no other mark of a room.
     pub rooms: Vec<String>,
+    /// Every room that comes into view is picked by itself.
+    pub all: Option<All>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct All {
+    /// The rooms that the user picked before, for when this ends.
+    before: Vec<String>,
+    /// What the user took off since.
+    left_out: Vec<String>,
 }
 
 impl Settings {
+    /// Returns whether there were new ones to pick.
+    fn pick_all(&mut self, seen: &[Room]) -> bool {
+        let Some(all) = &self.all else {
+            return false;
+        };
+        let count = self.rooms.len();
+        for Room { name, .. } in seen {
+            // Nobody could tell which of two rooms a message is for.
+            let twice = seen.iter().filter(|it| it.name == *name).count() > 1;
+            if !twice && !all.left_out.contains(name) && !self.rooms.contains(name) {
+                self.rooms.push(name.clone());
+            }
+        }
+        self.rooms.len() > count
+    }
+
     pub fn load(folder: &Path) -> Result<Self, String> {
         match fs::read(settings_path(folder)) {
             Ok(bytes) => serde_json::from_slice(&bytes)
@@ -78,53 +102,8 @@ fn settings_path(folder: &Path) -> PathBuf {
 struct Known {
     /// All rooms in view, for the user to pick from.
     rooms: Vec<Room>,
-    messages: HashMap<String, Vec<Message>>,
     problem: Option<String>,
     room_open: bool,
-}
-
-/// What was read, only in memory. The desk looks here for what the secretary may know.
-#[derive(Default)]
-pub struct Seen(Mutex<Known>);
-
-impl Seen {
-    fn lock(&self) -> MutexGuard<'_, Known> {
-        self.0.lock().unwrap_or_else(|err| err.into_inner())
-    }
-
-    pub fn heard(&self) -> Vec<Heard> {
-        let known = self.lock();
-        let heard = known.messages.iter().map(|(room, messages)| Heard {
-            room: room.clone(),
-            messages: messages.clone(),
-        });
-        let mut heard: Vec<Heard> = heard.collect();
-        heard.sort_by(|a, b| a.room.cmp(&b.room));
-        heard
-    }
-
-    /// The list shows the last message of each room, so one that was followed by another between
-    /// two looks is missed.
-    fn take(&self, picked: &[String], rooms: Vec<Room>) {
-        let mut known = self.lock();
-        for room in rooms.iter().filter(|room| picked.contains(&room.name)) {
-            let before = known.rooms.iter().find(|it| it.name == room.name);
-            // Not by the time, which turns from an hour into a day without a new message.
-            let same = before.is_some_and(|it| it.last == room.last && room.count() <= it.count());
-            let kept = known.messages.entry(room.name.clone()).or_default();
-            if room.last.is_empty() || (same && !kept.is_empty()) {
-                continue;
-            }
-            kept.push(Message {
-                text: room.last.clone(),
-                time: room.time.clone(),
-            });
-            let old = kept.len().saturating_sub(MOST_KEPT);
-            kept.drain(..old);
-        }
-        known.rooms = rooms;
-        known.problem = None;
-    }
 }
 
 type Connect = dyn Fn() -> Result<Box<dyn Phone>, String> + std::marker::Send + Sync;
@@ -133,7 +112,8 @@ type Connect = dyn Fn() -> Result<Box<dyn Phone>, String> + std::marker::Send + 
 pub struct Service {
     folder: PathBuf,
     store: Arc<Store>,
-    seen: Arc<Seen>,
+    /// Only in memory, unlike the messages of the rooms.
+    known: Mutex<Known>,
     /// Held while the device is used and while the settings change, so that nothing goes out by a
     /// permission that was already taken back.
     phone: Mutex<Option<Box<dyn Phone>>>,
@@ -159,13 +139,12 @@ impl Service {
     pub fn new(
         folder: PathBuf,
         store: Arc<Store>,
-        seen: Arc<Seen>,
         connect: impl Fn() -> Result<Box<dyn Phone>, String> + std::marker::Send + Sync + 'static,
     ) -> Self {
         Self {
             folder,
             store,
-            seen,
+            known: Mutex::default(),
             phone: Mutex::default(),
             connect: Box::new(connect),
             pressing: AtomicBool::new(false),
@@ -174,6 +153,10 @@ impl Service {
 
     fn lock(&self) -> MutexGuard<'_, Option<Box<dyn Phone>>> {
         self.phone.lock().unwrap_or_else(|err| err.into_inner())
+    }
+
+    fn known(&self) -> MutexGuard<'_, Known> {
+        self.known.lock().unwrap_or_else(|err| err.into_inner())
     }
 
     fn connected<'a>(
@@ -188,8 +171,8 @@ impl Service {
 
     pub fn view(&self) -> Result<View, String> {
         let settings = Settings::load(&self.folder)?;
-        let heard = self.seen.heard();
-        let known = self.seen.lock().clone();
+        let heard = self.store.heard(&settings.rooms, "")?;
+        let known = self.known().clone();
         Ok(View {
             settings,
             problem: known.problem,
@@ -202,18 +185,42 @@ impl Service {
     /// Looks at the list of rooms, without opening one.
     pub fn look(&self) -> Result<(), String> {
         let mut phone = self.lock();
-        let settings = Settings::load(&self.folder)?;
+        let mut settings = Settings::load(&self.folder)?;
         if !settings.enabled {
             return Ok(());
         }
         let rooms = self.connected(&mut phone).and_then(talk::rooms);
         match rooms {
             Ok((rooms, open)) => {
-                self.seen.take(&settings.rooms, rooms);
-                self.seen.lock().room_open = open;
+                if settings.pick_all(&rooms) {
+                    settings.save(&self.folder)?;
+                }
+                self.take(&settings.rooms, rooms)?;
+                self.known().room_open = open;
             }
-            Err(problem) => self.seen.lock().problem = Some(problem),
+            Err(problem) => self.known().problem = Some(problem),
         }
+        Ok(())
+    }
+
+    /// The list shows the last message of each room, so one that was followed by another between
+    /// two looks is missed.
+    fn take(&self, picked: &[String], rooms: Vec<Room>) -> Result<(), String> {
+        let mut known = self.known();
+        // The newest is on top of the list.
+        for room in rooms.iter().rev().filter(|it| picked.contains(&it.name)) {
+            let kept = self.store.last_in_room(&room.name)?;
+            // The room may have been open for reading, where the message was not cut.
+            let kept = kept.is_some_and(|kept| talk::is_shown_as(&kept, &room.last));
+            let before = known.rooms.iter().find(|it| it.name == room.name);
+            // Not by the time, which turns from an hour into a day without a new message.
+            let more = before.is_some_and(|it| room.count() > it.count());
+            if !room.last.is_empty() && (!kept || more) {
+                self.store.add_to_room(&room.name, &room.last, &room.time)?;
+            }
+        }
+        known.rooms = rooms;
+        known.problem = None;
         Ok(())
     }
 
@@ -223,26 +230,52 @@ impl Service {
         settings.enabled = enabled;
         settings.save(&self.folder)?;
         if !enabled {
-            *self.seen.lock() = Known::default();
+            *self.known() = Known::default();
         }
+        Ok(())
+    }
+
+    /// Picks every room in view, now and later. Its end brings back what was picked before.
+    pub fn set_all(&self, all: bool) -> Result<(), String> {
+        let _phone = self.lock();
+        let mut settings = Settings::load(&self.folder)?;
+        let known = self.known();
+        match settings.all.take() {
+            None if all => {
+                settings.all = Some(All {
+                    before: settings.rooms.clone(),
+                    left_out: Vec::new(),
+                });
+                settings.pick_all(&known.rooms);
+            }
+            Some(ended) if !all => settings.rooms = ended.before,
+            same => settings.all = same,
+        }
+        settings.save(&self.folder)?;
         Ok(())
     }
 
     pub fn set_room(&self, room: &str, picked: bool) -> Result<(), String> {
         let _phone = self.lock();
         let mut settings = Settings::load(&self.folder)?;
-        let mut known = self.seen.lock();
+        let known = self.known();
         settings.rooms.retain(|it| it != room);
+        let mut left_out = false;
+        if let Some(all) = &mut settings.all {
+            left_out = all.left_out.iter().any(|it| it == room);
+            all.left_out.retain(|it| it != room);
+            if !picked {
+                all.before.retain(|it| it != room);
+                all.left_out.push(room.to_string());
+            }
+        }
         if picked {
-            if !known.rooms.iter().any(|it| it.name == room) {
+            if !left_out && !known.rooms.iter().any(|it| it.name == room) {
                 return Err("채팅 목록에 없는 방입니다.".into());
             }
             settings.rooms.push(room.to_string());
         }
         settings.save(&self.folder)?;
-        if !picked {
-            known.messages.remove(room);
-        }
         Ok(())
     }
 
@@ -267,13 +300,12 @@ impl Service {
         Settings::load(&self.folder)?.require(room)?;
         let phone = self.connected(&mut phone)?;
         let messages = self.press(|| talk::read(phone, room))?;
-        let messages = messages.into_iter().map(|text| Message {
-            text,
-            time: String::new(),
-        });
-        let messages: Vec<Message> = messages.collect();
-        self.seen.lock().messages.insert(room.to_string(), messages);
-        Ok(())
+        self.store.see_room(room, &messages, talk::is_shown_as)
+    }
+
+    /// The last messages that are in the list right now are read again.
+    pub fn forget(&self) -> Result<(), String> {
+        self.store.forget_rooms()
     }
 
     /// What the user decided about a message that waits or did not go out.
@@ -305,15 +337,12 @@ impl Kakao {
     pub fn open(app: &AppHandle, desks: &Desks) -> Result<Self, String> {
         let home = app.path().home_dir().map_err(|err| err.to_string())?;
         let dirs = SpaceDirs::new(&home, Space::Personal);
-        let parts = desks
-            .store(Space::Personal)
-            .and_then(|store| Ok((store, desks.rooms(Space::Personal)?)));
-        let service = parts.map(|(store, seen)| {
+        let service = desks.store(Space::Personal).map(|store| {
             let folder = dirs.settings.clone();
             let connect = move || {
                 VirtualPhone::new(&home, &dirs).map(|phone| Box::new(phone) as Box<dyn Phone>)
             };
-            Arc::new(Service::new(folder, store, seen, connect))
+            Arc::new(Service::new(folder, store, connect))
         });
         if let Ok(service) = &service {
             let service = service.clone();
@@ -361,6 +390,18 @@ pub fn kakao_enable(
 }
 
 #[tauri::command(async)]
+pub fn kakao_set_all(
+    window: WebviewWindow,
+    kakao: State<'_, Kakao>,
+    all: bool,
+) -> Result<View, String> {
+    let service = kakao.of(&window)?;
+    service.set_all(all)?;
+    service.look()?;
+    service.view()
+}
+
+#[tauri::command(async)]
 pub fn kakao_set_room(
     window: WebviewWindow,
     kakao: State<'_, Kakao>,
@@ -395,6 +436,13 @@ pub fn kakao_read(
 ) -> Result<View, String> {
     let service = kakao.of(&window)?;
     service.read(&room)?;
+    service.view()
+}
+
+#[tauri::command(async)]
+pub fn kakao_forget(window: WebviewWindow, kakao: State<'_, Kakao>) -> Result<View, String> {
+    let service = kakao.of(&window)?;
+    service.forget()?;
     service.view()
 }
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { choices, describeKakao, type KakaoView } from "../src/kakao/model.ts";
 
 const room = (name: string, unread = "") => ({ name, unread, last: "", time: "" });
-const view = (change: Partial<KakaoView>): KakaoView => ({ enabled: true, rooms: [], problem: null, room_open: false, seen: [], heard: [], ...change });
+const view = (change: Partial<KakaoView>): KakaoView => ({ enabled: true, rooms: [], all: null, problem: null, room_open: false, seen: [], heard: [], ...change });
 
 test("only picked rooms count as unread", () => {
   const seen = [room("가족", "2"), room("비밀", "5")];
@@ -20,4 +20,9 @@ test("a picked room out of view can be taken off, and a name that two rooms shar
     { name: "가족", picked: false, twice: false },
     { name: "모임", picked: false, twice: true },
   ]);
+});
+
+test("a room that was left out of all rooms can be put back when it is out of view", () => {
+  const shown = choices(view({ rooms: ["가족"], all: { left_out: ["비밀"] }, seen: [room("가족")] }));
+  assert.deepEqual(shown.map(({ name, picked }) => [name, picked]), [["가족", true], ["비밀", false]]);
 });
