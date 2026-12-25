@@ -79,3 +79,15 @@
   stroke-width: 2;
   stroke-linecap: round;
 }
+
+.room {
+  font-size: var(--font-small);
+}
+
+.room::before {
+  content: "";
+  display: block;
+  width: var(--room);
+  height: 24px;
+  background: var(--accent);
+}

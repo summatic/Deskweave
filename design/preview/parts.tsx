@@ -44,6 +44,13 @@ function Parts() {
         <p className="muted">.muted · 덧붙이는 설명</p>
         <p className="error">.error · 저장하지 못했습니다.</p>
       </Part>
+      <Part title="간격 · var(--space-…)">
+        {named("space-").map((name) => (
+          <span key={name} className="room" style={{ "--room": `var(--${name})` } as CSSProperties}>
+            {name.slice("space-".length)}
+          </span>
+        ))}
+      </Part>
       <Part title="모서리 · var(--radius-…)">
         {named("radius-").map((name) => (
           <span key={name} className="corner" style={{ borderRadius: `var(--${name})` }}>

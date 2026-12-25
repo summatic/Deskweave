@@ -29,6 +29,12 @@ test("sizes of text come from the tokens", () => {
   assert.deepEqual(found(/\bfont(-size)?:[^;]*\d(px|rem|pt)\b/), []);
 });
 
+test("room around and between things comes from the tokens", () => {
+  // The parts have measures of their own, and more than 24 pixels is where something stands, not its room.
+  const wrong = found(/(^|[ ;{])(gap|(padding|margin)(-[a-z]+)*):(?!.*calc)[^;]*[ (]([2-9]|1\d|2[0-4])px/);
+  assert.deepEqual(wrong.filter((place) => !place.startsWith("src/design/parts.css")), []);
+});
+
 test("corners come from the tokens", () => {
   // One or two pixels only take the edge off a mark.
   assert.deepEqual(found(/\bborder(-[a-z]+)*-radius:[^;]*\b([3-9]|\d\d+)px/), []);

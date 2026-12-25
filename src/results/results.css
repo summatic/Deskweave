@@ -9,8 +9,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  padding: 6px 12px;
+  gap: var(--space-6) var(--space-8);
+  padding: var(--space-6) var(--space-12);
   border-bottom: 1px solid var(--line);
 }
 
@@ -20,7 +20,7 @@
 }
 
 .result-message {
-  margin: 12px;
+  margin: var(--space-12);
   overflow-wrap: anywhere;
 }
 
@@ -56,7 +56,7 @@
   flex: 0 0 260px;
   box-sizing: border-box;
   overflow: auto;
-  padding: 4px 12px 12px;
+  padding: var(--space-4) var(--space-12) var(--space-12);
   border-left: 1px solid var(--line);
   background: var(--chrome);
   user-select: text;
@@ -77,7 +77,7 @@
 
 .result aside section {
   display: block;
-  margin-top: 8px;
+  margin-top: var(--space-8);
 }
 
 .result aside :is(h3, p, ul) {
@@ -86,7 +86,7 @@
 }
 
 .result aside h3 {
-  margin-bottom: 6px;
+  margin-bottom: var(--space-6);
   font-size: var(--font-note);
 }
 
@@ -97,8 +97,8 @@
 
 .result aside li {
   position: relative;
-  margin-bottom: 8px;
-  padding: 8px;
+  margin-bottom: var(--space-8);
+  padding: var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--bg);
@@ -108,8 +108,8 @@
   display: -webkit-box;
   width: auto;
   max-width: 100%;
-  margin-bottom: 4px;
-  padding: 0 20px 0 0;
+  margin-bottom: var(--space-4);
+  padding: 0 var(--space-20) 0 0;
   overflow: hidden;
   background: none;
   color: var(--muted);
@@ -129,7 +129,7 @@
   top: 4px;
   right: 4px;
   width: auto;
-  padding: 2px;
+  padding: var(--space-2);
 }
 
 .result-done {
@@ -143,25 +143,25 @@
 }
 
 .result aside section > * + button.primary {
-  margin-top: 6px;
+  margin-top: var(--space-6);
 }
 
 .result aside form {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 8px 0;
+  gap: var(--space-6);
+  margin: var(--space-8) 0;
 }
 
 .result aside form > div {
   display: flex;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .result aside blockquote {
   max-height: 6em;
   margin: 0;
-  padding-left: 8px;
+  padding-left: var(--space-8);
   overflow: auto;
   border-left: 3px solid var(--accent);
   color: var(--muted);
@@ -178,7 +178,7 @@
 }
 
 .result aside :is(form, section) button:not(.result-passage, .result-remove) {
-  padding: 4px 10px;
+  padding: var(--space-4) var(--space-10);
   border-width: 1px;
   border-style: solid;
   border-radius: var(--radius-small);
@@ -190,14 +190,14 @@
 }
 
 .comparison {
-  padding: 8px 0;
+  padding: var(--space-8) 0;
   font-size: var(--font-body);
   line-height: 1.6;
 }
 
 .comparison-line {
   display: flex;
-  padding: 0 12px 0 0;
+  padding: 0 var(--space-12) 0 0;
 }
 
 .comparison-line > span {
@@ -237,7 +237,7 @@
 }
 
 .comparison summary {
-  padding: 2px 24px;
+  padding: var(--space-2) var(--space-24);
   background: var(--chrome);
   color: var(--muted);
   font-size: var(--font-note);

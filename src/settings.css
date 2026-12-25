@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px 12px 20px;
+  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-20);
   border-bottom: 1px solid var(--line);
 }
 
@@ -31,16 +31,16 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
   width: 128px;
-  padding: 12px 8px;
+  padding: var(--space-12) var(--space-8);
   border-right: 1px solid var(--line);
 }
 
 .settings-tab {
   flex: 1;
   min-width: 0;
-  padding: 4px 20px 20px;
+  padding: var(--space-4) var(--space-20) var(--space-20);
   overflow-y: auto;
 }
 
@@ -59,14 +59,14 @@
 }
 
 .settings-check input {
-  margin-top: 4px;
+  margin-top: var(--space-4);
 }
 
 .settings .settings-line {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 9px;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
 }
 
 .settings-line > span:first-child {
@@ -88,11 +88,11 @@
 }
 
 .settings-line.account-row {
-  padding: 8px 0;
+  padding: var(--space-8) 0;
 }
 
 .settings kbd {
-  padding: 1px 7px;
+  padding: 1px var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--bg);
@@ -100,17 +100,18 @@
 }
 
 .settings-times {
-  padding: 4px 9px 4px 30px;
+  /* Under the words of the line above, past its box. */
+  padding: var(--space-4) var(--space-8) var(--space-4) 29px;
 }
 
 .settings-reset {
-  margin-top: 16px;
+  margin-top: var(--space-16);
 }
 
 .settings-instructions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .settings-instructions select {
@@ -134,7 +135,7 @@
 }
 
 .settings h3 {
-  padding: 14px 0 6px;
+  padding: var(--space-12) 0 var(--space-6);
   font-size: var(--font-small);
   font-weight: 400;
   color: var(--muted);
@@ -166,12 +167,12 @@
 .settings label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 9px;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
 }
 
 .account-row {
-  padding: 10px 0;
+  padding: var(--space-10) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -180,7 +181,7 @@
 .account-code {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .account-name {
@@ -197,9 +198,9 @@
 
 .account-step {
   display: grid;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 10px 12px;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-card);
   background: var(--bg);
 }
@@ -210,12 +211,12 @@
 }
 
 .settings .error {
-  margin-top: 6px;
+  margin-top: var(--space-6);
 }
 
 .window-name {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .window-name input {
@@ -226,21 +227,21 @@
 .themes {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  margin-top: 6px;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
 }
 
 .themes button {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 9px;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
   white-space: nowrap;
 }
 
 .swatch {
   flex: none;
-  padding: 3px;
+  padding: var(--space-4);
   border: 1px solid;
   border-radius: var(--radius-control);
 }
@@ -248,7 +249,7 @@
 .assistants,
 .assistants > div {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .assistants {
@@ -273,7 +274,7 @@
 
 .assistants .assistants-balance {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
   align-items: flex-start;
   width: 100%;
   margin: 0;
@@ -281,7 +282,7 @@
 }
 
 .assistants-balance input {
-  margin: 4px 0 0;
+  margin: var(--space-4) 0 0;
 }
 
 .assistants-balance small {

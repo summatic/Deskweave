@@ -21,6 +21,17 @@
   --font-large: 18px;
   --mono: ui-monospace, Menlo, monospace;
 
+  /* Room around and between things. 1px only moves a mark into line. */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+
   /* Corners, from marks in the text to dialogs. */
   --radius-small: 4px;
   --radius-control: 5px;

@@ -17,7 +17,7 @@
   width: 7px;
   height: 7px;
   box-sizing: border-box;
-  margin-right: 4px;
+  margin-right: var(--space-4);
   border: 1.5px solid currentColor;
   border-radius: 50%;
 }

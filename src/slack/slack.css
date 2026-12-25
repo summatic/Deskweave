@@ -7,14 +7,14 @@
 }
 
 .slack p {
-  margin: 6px 0;
+  margin: var(--space-6) 0;
 }
 
 .slack nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px 10px;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-10);
   border-bottom: 1px solid var(--line);
 }
 
@@ -26,12 +26,12 @@
 .slack-center {
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: var(--space-16);
   box-sizing: border-box;
 }
 
 .slack-connect {
-  padding: 12px 16px;
+  padding: var(--space-12) var(--space-16);
   box-sizing: border-box;
   overflow-y: auto;
 }
@@ -42,15 +42,15 @@
 }
 
 .slack-connect ol {
-  padding-left: 20px;
+  padding-left: var(--space-20);
 }
 
 .slack-connect li {
-  margin: 6px 0;
+  margin: var(--space-6) 0;
 }
 
 .slack-connect summary {
-  margin-top: 6px;
+  margin-top: var(--space-6);
   color: var(--muted);
 }
 
@@ -63,13 +63,13 @@
 }
 
 .slack-connect input[type="checkbox"] {
-  margin: 0 6px 0 0;
+  margin: 0 var(--space-6) 0 0;
 }
 
 .slack-manifest pre {
   max-height: 200px;
-  margin: 6px 0;
-  padding: 8px;
+  margin: var(--space-6) 0;
+  padding: var(--space-8);
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-small);
@@ -79,7 +79,7 @@
 
 .slack-token-field {
   display: block;
-  margin-top: 8px;
+  margin-top: var(--space-8);
 }
 
 .slack-token-field input {
@@ -87,12 +87,12 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 480px;
-  margin-top: 2px;
+  margin-top: var(--space-2);
 }
 
 .slack-token {
   display: flex;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .slack-token input {
@@ -103,20 +103,20 @@
 .slack-manage {
   max-height: 50%;
   overflow-y: auto;
-  padding: 6px 12px;
+  padding: var(--space-6) var(--space-12);
   background: var(--chrome);
 }
 
 .slack-manage label {
   display: block;
-  padding: 2px 0;
+  padding: var(--space-2) 0;
 }
 
 .slack-manage footer {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 8px;
+  gap: var(--space-6);
+  margin-top: var(--space-8);
   color: var(--muted);
 }
 
@@ -125,7 +125,7 @@
 }
 
 .slack .error {
-  padding: 0 12px;
+  padding: 0 var(--space-12);
 }
 
 /* Reversed so that it starts at the newest message and stays there as messages arrive. */
@@ -135,17 +135,17 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
 }
 
 .slack article {
-  padding: 8px 0;
+  padding: var(--space-8) 0;
 }
 
 .slack article header {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-8);
   padding: 0;
   border: 0;
   background: none;
@@ -162,7 +162,7 @@
 }
 
 .slack code {
-  padding: 1px 4px;
+  padding: 1px var(--space-4);
   border-radius: var(--radius-small);
   background: var(--raised);
 }
@@ -183,17 +183,17 @@
 }
 
 .slack-replies {
-  margin-top: 4px;
+  margin-top: var(--space-4);
 }
 
 .slack-replies article {
-  margin-left: 6px;
-  padding: 6px 0 6px 10px;
+  margin-left: var(--space-6);
+  padding: var(--space-6) 0 var(--space-6) var(--space-10);
   border-left: 2px solid var(--line);
 }
 
 .slack-manage h3 {
-  margin: 12px 0 0;
+  margin: var(--space-12) 0 0;
   font-size: var(--font-body);
 }
 
@@ -201,8 +201,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 3px 0;
+  gap: var(--space-8);
+  padding: var(--space-4) 0;
 }
 
 .slack-bot > :first-child {
@@ -214,18 +214,18 @@
 }
 
 .slack-manage ol {
-  padding-left: 20px;
+  padding-left: var(--space-20);
 }
 
 .slack-send {
-  padding: 6px 12px 8px;
+  padding: var(--space-6) var(--space-12) var(--space-8);
   border-top: 1px solid var(--line);
 }
 
 .slack-send form {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .slack-send select {
@@ -243,14 +243,14 @@
 }
 
 .slack-send summary {
-  padding-bottom: 6px;
+  padding-bottom: var(--space-6);
   font-size: var(--font-note);
   color: var(--muted);
 }
 
 .slack-send ul {
   max-height: 160px;
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-6);
   padding: 0;
   overflow-y: auto;
   list-style: none;
@@ -259,8 +259,8 @@
 .slack-send li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 0;
+  gap: var(--space-8);
+  padding: var(--space-4) 0;
 }
 
 .slack-send li > span:nth-child(2) {

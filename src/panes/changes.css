@@ -9,8 +9,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  padding: 6px 12px;
+  gap: var(--space-6) var(--space-8);
+  padding: var(--space-6) var(--space-12);
   border-bottom: 1px solid var(--line);
 }
 
@@ -21,7 +21,7 @@
 .changes-summary {
   display: flex;
   flex: 1;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
   color: var(--muted);
   white-space: nowrap;
@@ -33,12 +33,12 @@
 }
 
 .changes-message {
-  margin: 12px;
+  margin: var(--space-12);
   overflow-wrap: anywhere;
 }
 
 .changes-message button {
-  margin-left: 8px;
+  margin-left: var(--space-8);
 }
 
 .changes-body {
@@ -54,7 +54,7 @@
 }
 
 .changes nav p {
-  margin: 8px 12px;
+  margin: var(--space-8) var(--space-12);
   color: var(--muted);
 }
 
@@ -81,14 +81,14 @@
 
 .changes ul {
   margin: 0;
-  padding: 4px 0;
+  padding: var(--space-4) 0;
   list-style: none;
 }
 
 .changes li button {
   display: block;
   width: 100%;
-  padding: 4px 12px;
+  padding: var(--space-4) var(--space-12);
   border: 0;
   border-radius: 0;
   background: none;
@@ -127,7 +127,7 @@
 }
 
 .changes-file {
-  padding: 5px 12px;
+  padding: var(--space-6) var(--space-12);
   border-bottom: 1px solid var(--line);
 }
 
@@ -144,7 +144,7 @@
 }
 
 .changes-rows td {
-  padding: 0 6px;
+  padding: 0 var(--space-6);
   white-space: pre;
   tab-size: 4;
   user-select: text;

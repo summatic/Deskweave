@@ -25,11 +25,11 @@ body {
 .titlebar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   height: 40px;
   box-sizing: border-box;
   flex: none;
-  padding: 0 8px 0 14px;
+  padding: 0 var(--space-8) 0 var(--space-12);
   border-bottom: 1px solid var(--line);
   background: var(--chrome);
   white-space: nowrap;
@@ -68,7 +68,7 @@ body {
 }
 
 .titlebar button:has(> .icon) {
-  padding: 5px 6px;
+  padding: var(--space-6) var(--space-6);
 }
 
 .titlebar > button:hover,
@@ -83,7 +83,7 @@ body {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 7px 14px;
+  padding: var(--space-8) var(--space-12);
   border-bottom: 1px solid var(--line);
   background: var(--raised);
   white-space: pre-wrap;
@@ -204,17 +204,17 @@ main {
 .close-dialog {
   width: 420px;
   box-sizing: border-box;
-  padding: 18px 20px;
+  padding: var(--space-16) var(--space-20);
 }
 
 .close-dialog p {
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-16);
 }
 
 .close-dialog div {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .workbench {
@@ -271,7 +271,7 @@ main {
 
 .tab > :is(.count, .unread, .state-mark) {
   flex: none;
-  margin: 0 5px 0 4px;
+  margin: 0 var(--space-6) 0 var(--space-4);
 }
 
 /* Out of the tab strip, which cuts off what is outside it. */
@@ -289,11 +289,11 @@ main {
   display: flex;
   align-items: center;
   height: 100%;
-  padding-right: 4px;
+  padding-right: var(--space-4);
 }
 
 .group-actions button {
-  padding: 4px;
+  padding: var(--space-4);
   color: var(--muted);
 }
 
@@ -319,7 +319,7 @@ main {
 .terminal-tools {
   position: absolute;
   display: flex;
-  gap: 4px;
+  gap: var(--space-4);
   top: 6px;
   right: 8px;
   z-index: 6;
@@ -338,7 +338,7 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   background: color-mix(in srgb, var(--bg) 85%, transparent);
 }
 

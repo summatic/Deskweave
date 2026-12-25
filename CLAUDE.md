@@ -30,7 +30,7 @@ cd .. && npm run tauri dev             # 앱 실행
 - `agents/`: Claude Code와 Codex 실행. 답하는 에이전트는 항상 `agents/mod.rs`를 거쳐 `guard.rs`의 차단 안에서 실행합니다.
 - 나머지 파일은 Evoroute, Herdr, Slack, 카카오톡, 기록 저장 같은 바깥 도구를 하나씩 맡습니다.
 
-화면의 색, 글자 크기, 모서리는 `src/themes.ts`와 `src/design/`에만 적고, 창의 CSS는 배치만 맡습니다. `test/design.test.ts`가 검사합니다.
+화면을 만들기 전에 [design/system.md](design/system.md)를 읽습니다. 색, 글자 크기, 간격, 모서리는 `src/themes.ts`와 `src/design/`에만 적고, 창의 CSS는 배치만 맡습니다. `test/design.test.ts`가 검사합니다.
 
 개인 창과 회사 창은 계정과 폴더가 나뉩니다. 에이전트가 다른 창의 폴더에 닿을 수 있는 변경은 하지 않습니다.
 

@@ -5,14 +5,14 @@
   width: 232px;
   box-sizing: border-box;
   min-height: 0;
-  padding: 10px 8px 0;
+  padding: var(--space-10) var(--space-8) 0;
   border-right: 1px solid var(--line);
   background: var(--chrome);
 }
 
 .work-menu h2 {
   margin: 0;
-  padding: 0 8px 4px;
+  padding: 0 var(--space-8) var(--space-4);
   font-size: var(--font-small);
   font-weight: 600;
   color: var(--muted);
@@ -21,10 +21,10 @@
 .work-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
   flex: none;
-  padding: 5px 8px;
+  padding: var(--space-6) var(--space-8);
   text-align: left;
 }
 
@@ -58,8 +58,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 10px;
-  padding-top: 8px;
+  margin-top: var(--space-10);
+  padding-top: var(--space-8);
   border-top: 1px solid var(--line);
 }
 
@@ -68,7 +68,7 @@
 }
 
 .work-head .popover > button {
-  padding: 4px;
+  padding: var(--space-4);
 }
 
 .work-head .menu {
@@ -78,8 +78,8 @@
 
 .work-filter {
   display: flex;
-  gap: 4px;
-  padding: 4px 0 6px;
+  gap: var(--space-4);
+  padding: var(--space-4) 0 var(--space-6);
 }
 
 .work-filter input {
@@ -90,12 +90,12 @@
 .work-filter select {
   flex: none;
   width: 96px;
-  padding-inline: 4px;
+  padding-inline: var(--space-4);
 }
 
 .work-note {
-  margin: 0 0 6px;
-  padding: 6px 8px;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-6) var(--space-8);
   border-radius: var(--radius-control);
   background: var(--raised);
   font-size: var(--font-note);
@@ -103,14 +103,14 @@
 }
 
 .work-note button {
-  padding: 0 6px;
+  padding: 0 var(--space-6);
   border-color: var(--muted);
 }
 
 .work-menu ul {
   min-height: 0;
   margin: 0;
-  padding: 0 0 8px;
+  padding: 0 0 var(--space-8);
   overflow-y: auto;
   list-style: none;
 }
@@ -124,7 +124,7 @@
   position: absolute;
   top: 50%;
   right: 4px;
-  padding: 2px 3px;
+  padding: var(--space-2) var(--space-4);
   background: var(--raised);
   opacity: 0;
   transform: translateY(-50%);
@@ -154,7 +154,7 @@
 .work-rename {
   width: 100%;
   box-sizing: border-box;
-  margin: 4px 0;
+  margin: var(--space-4) 0;
 }
 
 .work-menu > .work-past {
