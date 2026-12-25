@@ -1,5 +1,6 @@
 /** Made-up answers of the core for the preview. The app's own types keep them in step with it. */
 
+import type { Channel } from "@tauri-apps/api/core";
 import type { AccountStatus } from "../../src/accounts.ts";
 import type { Bot } from "../../src/bots/model.ts";
 import type { FileChange } from "../../src/changes/ChangedFiles.tsx";
@@ -441,7 +442,21 @@ export const answers: Record<string, Answer> = {
   evoroute_attempt: is({ final_output: { text: "쓰지 않는 의존성이 두 개 있습니다.", truncated: false } }),
   evoroute_log: is({ text: null }),
   schedules: is<{ schedules: ScheduleRow[]; workflows: WorkflowRow[] }>({ schedules, workflows: [] }),
-  list_terminals: is([]),
+  list_terminals: is([
+    { terminal: "w1:p1", program: "claude" },
+    { terminal: "w1:p2", program: "npm" },
+    { terminal: "w1:p3", program: null },
+  ]),
+  open_terminal: ({ terminal = "w1:p4", onEvent }) => {
+    const text = "$ npm test\r\n\r\n\x1b[32m✔\x1b[0m 색인을 한 번만 만듭니다\r\n\x1b[32m✔\x1b[0m 빈 검색어는 찾지 않습니다\r\n\r\n$ ";
+    const bytes = String.fromCharCode(...new TextEncoder().encode(text));
+    setTimeout(() => (onEvent as Channel<string>).onmessage(JSON.stringify({ type: "terminal.frame", bytes: btoa(bytes) })));
+    return { view: 1, terminal };
+  },
+  send_terminal: is(null),
+  leave_terminal: is(null),
+  // As if something still ran in the first two, so that closing one asks.
+  close_terminal: ({ terminal, force }) => (force ? null : ({ "w1:p1": "claude", "w1:p2": "npm" }[terminal as string] ?? null)),
   list_projects: is([PROJECT]),
   project_changes: is({ folder: PROJECT, branch: "faster-search", since: "commit", choices: ["commit"], files, truncated: false }),
   file_patch: is({ text: PATCH, truncated: false }),

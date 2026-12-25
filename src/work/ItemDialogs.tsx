@@ -1,29 +1,21 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { useEscape } from "../popover.tsx";
+import { ContextMenu, type Point } from "../popover.tsx";
 import { removal, type WorkItem } from "./items.ts";
 import { removeWork } from "./listing.ts";
 
 interface ItemMenuProps {
-  at: { x: number; y: number };
+  at: Point;
   onRename(): void;
   onRemove(): void;
   onClose(): void;
 }
 
-/** Placed in the window and not in the list, which would cut it off. */
 export function ItemMenu({ at, onRename, onRemove, onClose }: ItemMenuProps) {
-  useEscape(true, onClose);
-  const HEIGHT = 80;
   return (
-    <>
-      <div className="menu-backdrop" onClick={onClose} onContextMenu={(event) => (event.preventDefault(), onClose())} />
-      <div className="menu work-item-menu" style={{ left: at.x, top: Math.min(at.y, window.innerHeight - HEIGHT) }}>
-        <button autoFocus onClick={onRename}>
-          이름 바꾸기
-        </button>
-        <button onClick={onRemove}>삭제</button>
-      </div>
-    </>
+    <ContextMenu at={at} onClose={onClose}>
+      <button onClick={onRename}>이름 바꾸기</button>
+      <button onClick={onRemove}>삭제</button>
+    </ContextMenu>
   );
 }
 

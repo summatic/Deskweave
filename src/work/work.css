@@ -130,11 +130,6 @@
   transform: translateY(-50%);
 }
 
-.work-more .icon {
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
 .work-item:hover .work-more,
 .work-more:focus-visible {
   opacity: 1;
@@ -144,11 +139,17 @@
   background: var(--raised);
 }
 
-.work-item-menu {
-  position: fixed;
-  right: auto;
-  min-width: 140px;
-  margin: 0;
+/* Its pane is in front. */
+.work-row[aria-current="true"] {
+  background: var(--raised);
+}
+
+.work-row[aria-current="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: repeating-linear-gradient(var(--accent) 0 8px, transparent 8px 11px);
 }
 
 .work-rename {

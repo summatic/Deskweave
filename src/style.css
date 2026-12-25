@@ -96,14 +96,14 @@ main {
   display: flex;
 }
 
-.group-actions button,
+.group-actions > button,
 .notice button {
   border: 0;
   background: none;
   text-align: left;
 }
 
-.group-actions button:hover {
+.group-actions > button:is(:hover, [aria-expanded="true"]) {
   background: var(--raised);
 }
 
@@ -261,26 +261,79 @@ main {
   background-size: 100% 2px;
 }
 
+/* Room for a few more, before the rest moves into the list at the end. */
+.workbench .dv-tabs-container:not(.dv-tabs-container-vertical) > .dv-tab {
+  flex: 0 1 auto;
+  min-width: 116px;
+  max-width: 220px;
+  padding: 0;
+}
+
 .tab {
   display: flex;
   align-items: center;
+  gap: var(--space-6);
   height: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0 var(--space-6) 0 var(--space-10);
+  user-select: none;
 }
 
-.tab > :is(.count, .unread, .state-mark) {
+.tab > .icon {
   flex: none;
-  margin: 0 var(--space-6) 0 var(--space-4);
+  color: var(--muted);
 }
 
-/* Out of the tab strip, which cuts off what is outside it. */
-.group-actions .menu {
-  position: fixed;
-  right: auto;
+/* Its few tabs are always the same ones, and their names need the room. */
+.zone.side .tab > .icon {
+  display: none;
 }
 
-/* There it would reach over the edge of the window. */
-.zone.side[data-large="false"] .group-actions .menu {
-  right: 8px;
+.zone.side .dv-tabs-container:not(.dv-tabs-container-vertical) > .dv-tab {
+  min-width: 72px;
+}
+
+.tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The mark and the cross share one place, so that a tab does not change its width. */
+.tab-end {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+}
+
+.tab-end > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.tab-end > button {
+  padding: var(--space-2);
+  color: var(--muted);
+  opacity: 0;
+}
+
+.tab-end > button:hover {
+  color: var(--text);
+}
+
+.tab:hover .tab-end > button,
+.tab-end > button:focus-visible,
+.dv-active-tab .tab-end > button:only-child {
+  opacity: 1;
+}
+
+.tab:hover .tab-end > :not(button),
+.tab-end:has(> button:focus-visible) > :not(button) {
+  visibility: hidden;
 }
 
 .group-actions {
@@ -290,13 +343,56 @@ main {
   padding-right: var(--space-4);
 }
 
-.group-actions button {
+.group-actions > button {
   padding: var(--space-4);
   color: var(--muted);
 }
 
-.group-actions button:hover {
+.group-actions > button:hover,
+.group-actions > button[aria-expanded="true"] {
   color: var(--text);
+}
+
+/* Before the buttons of the whole zone. */
+.group-actions .apart {
+  margin-left: var(--space-6);
+}
+
+.context-menu {
+  position: fixed;
+  right: auto;
+  min-width: 160px;
+  margin: 0;
+}
+
+.menu-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.menu-item > .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.menu kbd {
+  margin-left: auto;
+  padding-left: var(--space-16);
+  font: inherit;
+  color: var(--muted);
+}
+
+.menu hr {
+  width: 100%;
+  margin: var(--space-4) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 
 .terminal {
@@ -312,21 +408,6 @@ main {
 
 .terminal .xterm-viewport {
   background: none;
-}
-
-.terminal-tools {
-  position: absolute;
-  display: flex;
-  gap: var(--space-4);
-  top: 6px;
-  right: 8px;
-  z-index: 6;
-  opacity: 0;
-}
-
-.terminal:hover .terminal-tools,
-.terminal-tools:focus-within {
-  opacity: 1;
 }
 
 .terminal-ended {

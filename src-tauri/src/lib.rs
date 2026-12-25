@@ -26,6 +26,8 @@ pub mod learn;
 pub mod links;
 pub mod login;
 pub mod login_item;
+#[cfg(target_os = "macos")]
+mod menu;
 pub mod models;
 mod notify;
 mod own_checks;
@@ -403,7 +405,10 @@ pub fn serve(
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::without_close);
+    builder
         .register_uri_scheme_protocol("brain", serve(Source::Brain))
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
         .manage(Views::default())

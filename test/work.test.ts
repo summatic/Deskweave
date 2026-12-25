@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Item } from "../src/inbox/items.ts";
 import type { MissionSummary } from "../src/panes/agents-model.ts";
 import type { Task } from "../src/secretary/model.ts";
-import { failedRuns, filterWork, isAbout, removal, type Sources, workItems } from "../src/work/items.ts";
+import { failedRuns, filterWork, isAbout, itemOf, removal, type Sources, workItems } from "../src/work/items.ts";
 
 const mission = (id: string, workflow_id: string, status: string, created_at = 1): MissionSummary => ({
   id,
@@ -145,4 +145,12 @@ test("news is about an item only if it is of the same run", () => {
   assert.ok(isAbout(item("done", "agents", { selected: "m1" }), work));
   assert.ok(!isAbout(item("done", "agents", { selected: "m2" }), work));
   assert.ok(!isAbout(item("done", "terminal", { terminal: "w1:p1" }), work));
+});
+
+test("a tab finds its item in the list, and one that shows nothing certain finds none", () => {
+  const items = workItems({ ...none, workflows: [{ id: "f1", name: "a" }], terminals: [{ terminal: "w1:p1", program: "npm" }] });
+  const find = (kind: string, params: object) => itemOf({ kind, params }, items)?.title;
+  assert.equal(find("terminal", { terminal: "w1:p1" }), "npm");
+  assert.equal(find("workflows", { workflow: "f1", view: "run" }), "a");
+  assert.deepEqual([find("terminal", {}), find("workflows", { workflow: "" }), find("github", {})], [undefined, undefined, undefined]);
 });

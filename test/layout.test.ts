@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultLayout, opened, panesOf, readLayout, toggled } from "../src/layout.ts";
+import { defaultLayout, frontPanes, opened, panesOf, readLayout, toggled } from "../src/layout.ts";
 
 const pane = (kind: string, params: object = {}) => ({ kind, params });
 const terminal = (id: string) => pane("terminal", { terminal: id });
@@ -50,4 +50,11 @@ test("a zone without tabs is not shown empty", () => {
   assert.deepEqual([hidden.work.open, toggled(hidden, "work").work.queue.length], [false, 1]);
   const empty = { ...work, side: { ...work.side, open: false, queue: [] } };
   assert.deepEqual(toggled(empty, "side").side.queue, [pane("feedback")]);
+});
+
+test("the front tab of each group can be seen, and before the first drawing the pane that was asked for", () => {
+  const leaf = (...views: string[]) => ({ type: "leaf", data: { id: views[0], views, activeView: views.at(-1) } });
+  const panes = { ...saved(terminal("p1"), pane("github"), terminal("p2")), grid: { root: { type: "branch", data: [leaf("0", "1"), leaf("2")] } } };
+  assert.deepEqual(frontPanes({ panes: panes as never, queue: [] }), [pane("github"), terminal("p2")]);
+  assert.deepEqual(frontPanes({ panes: null, queue: [pane("github"), terminal("p1")] }), [terminal("p1")]);
 });

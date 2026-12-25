@@ -15,7 +15,7 @@ export interface TerminalParams {
 
 const HISTORY_LINES = 2000;
 
-function TerminalPane({ params, setParams, setTitle, open, visible, active, notify }: PaneProps<TerminalParams>) {
+function TerminalPane({ params, setParams, setTitle, setActions, open, visible, active, notify }: PaneProps<TerminalParams>) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
   const [attempt, setAttempt] = useState(0);
@@ -85,21 +85,17 @@ function TerminalPane({ params, setParams, setTitle, open, visible, active, noti
     }
   }
 
+  useEffect(() => {
+    if (!params.terminal) return;
+    setActions([
+      { label: "이 폴더에서 바뀐 코드 보기", run: showChanges },
+      { label: "최근 출력 복사", title: "줄바꿈으로 잘린 긴 줄을 이어서 복사합니다", run: copyHistory },
+    ]);
+  }, [params.terminal]);
+
   return (
     <div className="terminal">
       <div className="terminal-screen" ref={host} />
-      <div className="terminal-tools">
-        <button
-          title="이 터미널의 폴더에서 바뀐 코드를 봅니다"
-          disabled={!params.terminal}
-          onClick={showChanges}
-        >
-          변경 보기
-        </button>
-        <button title="줄바꿈으로 잘린 긴 줄을 이어서 복사합니다" onClick={copyHistory}>
-          최근 출력 복사
-        </button>
-      </div>
       {ended && (
         <div className="terminal-ended">
           터미널 연결이 끝났습니다.
