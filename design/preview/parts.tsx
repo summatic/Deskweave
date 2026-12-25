@@ -90,6 +90,24 @@ function Parts() {
         <span className="count">3</span>
         <span className="unread" />
       </Part>
+      <Part title="목록의 줄 · .quiet.row">
+        <button className="quiet row" aria-current>
+          고른 줄
+        </button>
+        <button className="quiet row">다른 줄</button>
+      </Part>
+      <Part title="카드와 알림 · .card, .note, .code">
+        <div className="card" data-state="feedback">
+          <strong>답을 기다리는 카드</strong>
+          <span>색인을 언제 새로 만들까요?</span>
+        </div>
+        <div className="card">카드</div>
+        <div className="note">목록이나 창 전체에 대해 알릴 것</div>
+        <pre className="code">npm test</pre>
+        <span>
+          글 속의 <code>코드</code>
+        </span>
+      </Part>
       <Part title="메뉴 · .menu">
         <div className="menu">
           <span className="menu-title">.menu-title</span>

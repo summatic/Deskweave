@@ -80,6 +80,7 @@ export function ChangedFiles({ files, truncated, current, patchKey, visible, onS
           {files.map((file) => (
             <li key={file.path}>
               <button
+                className="quiet row"
                 aria-current={file === current}
                 title={file.old_path ? `${file.old_path} → ${file.path}` : file.path}
                 onClick={() => onSelect(file.path)}
@@ -129,7 +130,7 @@ function FileView({ file, patchKey, visible, readPatch }: { file: FileChange; pa
       </div>
       <div className="changes-scroll">
         {error && (
-          <p role="alert" className="changes-message">
+          <p role="alert" className="changes-message error">
             {error}
           </p>
         )}

@@ -235,7 +235,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
   return (
     <div className="flow">
       <nav className="flow-side" aria-label="워크플로우">
-        <Popover label="새로 만들기">
+        <Popover label="새로 만들기" framed>
           {(close) =>
             TEMPLATES.map((template) => (
               <button
@@ -254,7 +254,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
         <ul>
           {listed.map((other) => (
             <li key={other.id}>
-              <button aria-pressed={view !== "levels" && !showsJoined && other.id === flow?.id} onClick={() => show(other.id)}>
+              <button className="quiet row" aria-pressed={view !== "levels" && !showsJoined && other.id === flow?.id} onClick={() => show(other.id)}>
                 {other.id === draft?.id ? `${draft.name} •` : other.name}
               </button>
             </li>
@@ -271,6 +271,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
             {joins.map((other) => (
               <li key={other.id}>
                 <button
+                  className="quiet row"
                   aria-pressed={showsJoined && other.id === params.joined}
                   onClick={() =>
                     guarded(async () => {
@@ -291,13 +292,13 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
       </nav>
       <div className="flow-main">
         {engine && (
-          <div className="flow-row flow-engine" role="status">
+          <div className="flow-row note flow-engine" role="status">
             <span>{engine}</span>
             <button onClick={start}>다시 연결</button>
           </div>
         )}
         {elsewhere.length > 0 && (
-          <div className="flow-row flow-engine" role="status">
+          <div className="flow-row note flow-engine" role="status">
             <span>내 답을 기다리는 질문이 {elsewhere.length}개 있습니다.</span>
             <button onClick={openQuestion}>답하러 가기</button>
           </div>

@@ -187,20 +187,20 @@ function GroupActions({ containerApi, group, activePanel }: IDockviewHeaderActio
     <div className="group-actions">
       {activePanel && stateOf(activePanel).kind === "terminal" && (
         <>
-          <button title="오른쪽에 새 터미널" onClick={() => split("right")}>
+          <button className="quiet" title="오른쪽에 새 터미널" onClick={() => split("right")}>
             <SplitRightIcon />
           </button>
-          <button title="아래에 새 터미널" onClick={() => split("below")}>
+          <button className="quiet" title="아래에 새 터미널" onClick={() => split("below")}>
             <SplitBelowIcon />
           </button>
         </>
       )}
       {corner && (
         <>
-          <button title={largeTitle} aria-label={largeTitle} onClick={() => onLarge(!large)}>
+          <button className="quiet" title={largeTitle} aria-label={largeTitle} onClick={() => onLarge(!large)}>
             {large ? <ShrinkIcon /> : <ExpandIcon />}
           </button>
-          <button title={hideTitle} aria-label={hideTitle} onClick={onHide}>
+          <button className="quiet" title={hideTitle} aria-label={hideTitle} onClick={onHide}>
             <CloseIcon />
           </button>
         </>

@@ -101,12 +101,12 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, onRemove
         </select>
       </div>
       {work.engine && (
-        <div className="work-note" title={work.engine}>
+        <div className="note work-note" title={work.engine}>
           Evoroute가 응답하지 않아 맡긴 작업의 상태를 볼 수 없습니다. <button onClick={startEngine}>켜기</button>
         </div>
       )}
       {work.errors.map((error) => (
-        <p key={error} className="work-note" role="alert">
+        <p key={error} className="note work-note error" role="alert">
           {error}
         </p>
       ))}
@@ -128,7 +128,7 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, onRemove
       {shown.length === 0 && (
         <p className="empty">{items.length > 0 ? "찾는 작업이 없습니다." : "아직 작업이 없습니다. +를 눌러 시작하세요."}</p>
       )}
-      <button className="quiet work-row work-past" onClick={() => onOpen("records")}>
+      <button className="quiet row work-row work-past" onClick={() => onOpen("records")}>
         <HistoryIcon />
         <span className="work-title">지난 기록</span>
       </button>
@@ -173,7 +173,7 @@ function Row({ item, onOpen, onMenu }: RowProps) {
   };
   return (
     <div className="work-item" onContextMenu={onContextMenu}>
-      <button className="quiet work-row" title={item.title} onClick={onOpen}>
+      <button className="quiet row work-row" title={item.title} onClick={onOpen}>
         <Icon />
         <span className="work-title">
           {item.title}

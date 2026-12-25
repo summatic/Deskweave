@@ -30,7 +30,8 @@ export function QuestionForm({ question, from, onAnswered }: QuestionFormProps) 
   };
   return (
     <form
-      className="flow-question"
+      className="card flow-question"
+      data-state="feedback"
       onSubmit={(event) => {
         event.preventDefault();
         if (own) void answer(own.id);

@@ -16,17 +16,7 @@
 }
 
 .feedback article {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-8);
   margin-bottom: var(--space-10);
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--line);
-  border-top: 2px solid var(--state-feedback);
-  border-radius: var(--radius-card);
-  background: var(--bg);
-  overflow-wrap: anywhere;
 }
 
 .feedback-meta,
@@ -49,10 +39,6 @@
   margin: 0;
   font: var(--font-small) / 1.5 var(--mono);
   white-space: pre-wrap;
-}
-
-.feedback textarea {
-  resize: vertical;
 }
 
 .feedback-row {

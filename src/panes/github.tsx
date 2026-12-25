@@ -137,7 +137,7 @@ function List({ title, section, onOpen }: ListProps) {
       <ul>
         {section.items.map((item) => (
           <li key={item.url}>
-            <button className="quiet github-item" title={item.title} onClick={() => onOpen(item.url)}>
+            <button className="quiet row" title={item.title} onClick={() => onOpen(item.url)}>
               <span className="github-title">{item.title}</span>
               <span className="muted">
                 {item.repo} #{item.number}

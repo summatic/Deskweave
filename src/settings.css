@@ -91,14 +91,6 @@
   padding: var(--space-8) 0;
 }
 
-.settings kbd {
-  padding: 1px var(--space-8);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--bg);
-  font: inherit;
-}
-
 .settings-times {
   /* Under the words of the line above, past its box. */
   padding: var(--space-4) var(--space-8) var(--space-4) 29px;
@@ -118,10 +110,6 @@
   align-self: flex-start;
 }
 
-.settings-instructions textarea {
-  resize: vertical;
-}
-
 .settings-instructions .account-buttons {
   justify-content: flex-end;
 }
@@ -137,31 +125,7 @@
 .settings h3 {
   padding: var(--space-12) 0 var(--space-6);
   font-size: var(--font-small);
-  font-weight: 400;
   color: var(--muted);
-}
-
-.settings > header button,
-.settings nav button,
-.settings section > button,
-.themes button {
-  border-color: transparent;
-  background: none;
-  text-align: left;
-}
-
-.settings section > button {
-  width: 100%;
-}
-
-.settings :is(section > button, .themes button, header button, nav button):hover,
-.settings button:is([aria-pressed="true"], [aria-current]) {
-  border-color: transparent;
-  background: var(--raised);
-}
-
-.settings button:is([aria-pressed="true"], [aria-current]) {
-  font-weight: 600;
 }
 
 .settings label {

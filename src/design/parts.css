@@ -8,6 +8,14 @@ textarea {
   color: inherit;
 }
 
+:is(h1, h2, h3, h4, strong, th) {
+  font-weight: 600;
+}
+
+textarea {
+  resize: vertical;
+}
+
 button {
   padding: 3px var(--space-10);
   border: 1px solid var(--line);
@@ -66,12 +74,75 @@ button.quiet:hover:enabled {
   background: var(--raised);
 }
 
+/* One of a list, as wide as the list. Goes with quiet. */
+.row {
+  display: block;
+  width: 100%;
+  padding: var(--space-6) var(--space-8);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* Chosen, or showing what it opens. */
+button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([aria-current="false"])) {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+
 :root .muted {
   color: var(--muted);
 }
 
 :root .error {
   color: var(--error);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* One thing among others of its kind. With data-state="feedback" it waits for the user. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+.card[data-state="feedback"] {
+  border-top: 2px solid var(--state-feedback);
+}
+
+/* Something to know about the whole list or pane, above it. */
+.note {
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  overflow-wrap: anywhere;
+}
+
+:is(code, kbd) {
+  padding: 1px var(--space-4);
+  border-radius: var(--radius-small);
+  background: var(--raised);
+  font-family: var(--mono);
+}
+
+pre code {
+  padding: 0;
+  background: none;
+}
+
+/* A block of code, commands or what an agent wrote. */
+.code {
+  margin: var(--space-4) 0;
+  padding: var(--space-8);
+  overflow: auto;
+  border-radius: var(--radius-card);
+  background: var(--chrome);
+  font: var(--font-note) / 1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

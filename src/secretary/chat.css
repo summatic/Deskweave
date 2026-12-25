@@ -152,17 +152,10 @@
 
 .turn > .turn-state {
   font-size: var(--font-note);
-  color: var(--muted);
 }
 
 .task-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
   margin-top: var(--space-8);
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-float);
   background: var(--chrome);
 }
 
@@ -189,10 +182,6 @@
 
 .turn-by {
   margin-left: var(--space-4);
-}
-
-.composer p {
-  color: var(--error);
 }
 
 .composer {
@@ -294,7 +283,6 @@
 }
 
 .chat-bar button[aria-pressed="true"] {
-  background: var(--raised);
   color: var(--text);
 }
 
@@ -351,7 +339,6 @@
 
 .adopt textarea {
   color: var(--text);
-  resize: vertical;
 }
 
 .adopt > div {
@@ -388,8 +375,6 @@
 .memory li > button {
   flex: none;
   padding: var(--space-2);
-  border: 0;
-  background: none;
   color: var(--muted);
 }
 
@@ -410,15 +395,12 @@
 .memory .quote {
   display: block;
   padding: 0;
-  border: 0;
-  background: none;
   text-align: start;
   color: var(--muted);
 }
 
 .memory .quote:hover {
   color: var(--text);
-  text-decoration: underline;
 }
 
 .memory .gist {

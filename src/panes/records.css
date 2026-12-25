@@ -28,11 +28,6 @@
   max-width: 200px;
 }
 
-.records button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--raised);
-}
-
 .records-dates {
   display: flex;
   align-items: center;
@@ -68,11 +63,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  width: 100%;
-  padding: var(--space-6) var(--space-8);
-  border-color: transparent;
-  background: none;
-  text-align: left;
 }
 
 .records-title {
@@ -127,7 +117,6 @@
 .records-detail h4 {
   margin: var(--space-8) 0 var(--space-2);
   font-size: var(--font-small);
-  font-weight: 600;
   color: var(--muted);
 }
 

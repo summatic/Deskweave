@@ -49,7 +49,7 @@ export function FeedbackList({ questions, tasks, sends, onOpen }: FeedbackListPr
 function Question({ item, onOpen }: { item: Item; onOpen(): void }) {
   const Answer = answers[`../inbox/answers/${item.open.kind}.tsx`];
   return (
-    <article>
+    <article className="card" data-state="feedback">
       <h3>{item.title || item.agent}</h3>
       <p className="feedback-meta">{[item.agent, elapsed(item.since, Date.now())].filter(Boolean).join(" · ")}</p>
       {Answer ? <Answer item={item} /> : item.detail && <pre>{item.detail}</pre>}
@@ -78,7 +78,7 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
     }
   };
   return (
-    <article>
+    <article className="card" data-state="feedback">
       <h3>{task.title}</h3>
       <p>{conclusion}</p>
       <div className="feedback-row">

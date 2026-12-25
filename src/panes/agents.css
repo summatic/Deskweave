@@ -42,28 +42,6 @@
   gap: var(--space-6);
 }
 
-.agents :is(textarea, input, select, button) {
-  font: inherit;
-  color: inherit;
-  background: var(--chrome);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  padding: var(--space-6) var(--space-8);
-}
-
-.agents textarea {
-  resize: vertical;
-}
-
-.agents :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.agents button:disabled {
-  opacity: 0.5;
-}
-
 .agents-row {
   display: flex;
   flex-wrap: wrap;
@@ -74,12 +52,6 @@
 .agents-row > :is(select, input) {
   flex: 1 1 130px;
   min-width: 0;
-}
-
-.agents-blocked {
-  padding: var(--space-6) var(--space-8);
-  border-radius: var(--radius-card);
-  background: var(--raised);
 }
 
 .agents-blocked > span {
@@ -93,19 +65,6 @@
   padding: 0;
   overflow-y: auto;
   list-style: none;
-}
-
-.agents-list button {
-  display: block;
-  width: 100%;
-  border-color: transparent;
-  background: none;
-  text-align: left;
-}
-
-.agents-list button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--chrome);
 }
 
 .agents-title {
@@ -142,14 +101,4 @@
 .agents-attempts {
   margin: var(--space-6) 0;
   padding-left: var(--space-20);
-}
-
-.agents-detail pre {
-  margin: var(--space-4) 0;
-  padding: var(--space-8);
-  border-radius: var(--radius-card);
-  background: var(--chrome);
-  font: var(--font-note) / 1.5 var(--mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
