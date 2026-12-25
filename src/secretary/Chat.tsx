@@ -6,6 +6,7 @@ import { markSeen } from "../inbox/store.ts";
 import { StateMark, StateName } from "../state.tsx";
 import { SEND_NAMES, SEND_STATES, type Answer, type Send, sendsOfTurn } from "../slack/model.ts";
 import { plainText } from "../slack/text.ts";
+import { sendsNow, useUiSettings } from "../ui-settings.ts";
 import { MemoryPanel, turnElement, useMemory } from "./Memory.tsx";
 import { canBeginTopic, canCancel, choiceName, handoverText, type Hold, holdText, type Side, STAGE_NAMES, type Task, type Turn, turnsOf } from "./model.ts";
 import { adopt, beginSide, beginTopic, cancelTask, closeSide, hearAgain, lookAgain, retryTask, retryTurn, send, useChat } from "./store.ts";
@@ -409,6 +410,7 @@ interface ComposerProps {
 }
 
 function Composer({ place, problem, onSend }: ComposerProps) {
+  const { enterSends } = useUiSettings();
   const [text, setText] = useState(drafts.get(place)?.text ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -437,7 +439,7 @@ function Composer({ place, problem, onSend }: ComposerProps) {
   };
   const onKeyDown = (event: KeyboardEvent) => {
     // WebKit ends a composition before the Enter that ended it, and marks that key as 229.
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || !sendsNow(event, enterSends)) return;
     event.preventDefault();
     void submit();
   };
@@ -453,7 +455,7 @@ function Composer({ place, problem, onSend }: ComposerProps) {
           onChange={(event) => write(event.target.value)}
           onKeyDown={onKeyDown}
         />
-        <button aria-label="보내기" title={problem || "보내기 (Enter)"} disabled={blocked}>
+        <button aria-label="보내기" title={problem || `보내기 (${enterSends ? "Enter" : "⌘Enter"})`} disabled={blocked}>
           <SendIcon />
         </button>
       </div>

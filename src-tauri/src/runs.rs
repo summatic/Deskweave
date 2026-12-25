@@ -19,6 +19,7 @@ pub fn runs(home: &Path, space: Space) -> Result<Vec<Item>, String> {
         return Ok(Vec::new());
     }
     let schedules = engine.call("GET", "/api/schedules", None)?;
+    engine.mark(&schedules["schedules"])?;
     let workflows = Workflows::new(engine);
     let missions = workflows.all_runs()?;
     let questions = workflows.questions()?;

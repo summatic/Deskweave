@@ -13,8 +13,8 @@ use serde_json::{json, Value};
 use tauri::WebviewWindow;
 
 use crate::chain::{at_first, origin};
-use crate::core::agent::AGENTS;
 pub use crate::core::agent::{Assistants, Choice, Level, Levels};
+use crate::core::agent::{AGENTS, LINES};
 use crate::core::way::way;
 pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::device::sdk::Sdk;
@@ -408,6 +408,9 @@ impl Workflows {
             if !AGENTS.contains(&choice.agent) {
                 return Err("비서와 리드는 Claude Code나 Codex만 맡을 수 있습니다.".into());
             }
+        }
+        if !LINES.contains(&assistants.line) {
+            return Err("이어받는 기준은 5%에서 50% 사이로 정해 주세요.".into());
         }
         self.write_json(ASSISTANTS_FILE, assistants)
     }

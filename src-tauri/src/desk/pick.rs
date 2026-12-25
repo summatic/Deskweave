@@ -152,7 +152,7 @@ impl Desk {
                 let handover = Handover {
                     from: before.clone(),
                     to: choice.clone(),
-                    reason: balance::reason(&accounts, before, &choice, wanted),
+                    reason: balance::reason(&accounts, assistants.line, before, &choice, wanted),
                     at: now(),
                 };
                 self.update(id, |task| {

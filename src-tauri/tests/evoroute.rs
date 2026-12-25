@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use deskweave_lib::attention::Turn;
+use deskweave_lib::background::stop_engine;
 use deskweave_lib::changes::{Projects, Since};
 use deskweave_lib::evoroute::{Agent, Evoroute, Job, Mode, Status};
 use deskweave_lib::runs::runs;
@@ -298,13 +299,12 @@ fn delegated_work_stays_in_its_space() {
     let id = saved["schedules"][0]["id"].as_str().unwrap().to_string();
     assert_eq!(saved["workflows"].as_array().unwrap().len(), 2, "{saved:#}");
     assert_eq!(mine.schedules().unwrap()["schedules"][0], Value::Null);
-    let pid = daemon_pid(Space::Work).unwrap();
-    Command::new("kill").arg(pid.to_string()).status().unwrap();
+    assert!(schedules::waits(&home.0, Space::Work));
+    // The user can end one from the settings, which leaves the other window's alone.
+    stop_engine(&home.0, Space::Work).unwrap();
+    assert_eq!(daemon_pid(Space::Work), None);
+    assert!(daemon_pid(Space::Personal).is_some());
     let deadline = Instant::now() + Duration::from_secs(30);
-    while daemon_pid(Space::Work).is_some() {
-        assert!(Instant::now() < deadline);
-        thread::sleep(Duration::from_millis(100));
-    }
     thread::sleep(Duration::from_secs(3));
     schedules::resume(&home.0, Space::Work).unwrap();
     loop {

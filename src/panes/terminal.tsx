@@ -5,6 +5,7 @@ import { useShown } from "../inbox/store.ts";
 import { markOutput, markRead } from "../terminal-output.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { TerminalView } from "../terminal.ts";
+import { uiSettings } from "../ui-settings.ts";
 import { terminalTitle } from "../work/items.ts";
 
 export interface TerminalParams {
@@ -29,7 +30,7 @@ function TerminalPane({ params, setParams, setTitle, open, visible, active, noti
   useEffect(() => {
     setEnded(false);
     const current = new TerminalView(host.current!, {
-      hangulFix: () => inputSettings.hangulFix,
+      hangulFix: () => uiSettings().hangulFix,
       onSend: (text) => inputSettings.trace.sent(text),
       onOutput: () => {
         const { terminal, visible } = shown.current;

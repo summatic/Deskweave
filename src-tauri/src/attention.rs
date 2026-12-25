@@ -11,11 +11,14 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
+use crate::awake::Awake;
 pub(crate) use crate::core::agent::agent_name;
 use crate::desk::{Desks, News};
 use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
 use crate::notify::{self, Notice};
+use crate::preferences::{minute_of_day, General, KeepAwake, Preferences};
 use crate::runs::runs;
+use crate::schedules;
 use crate::space::{Space, SpaceDirs};
 
 const INTERVAL: Duration = Duration::from_secs(2);
@@ -236,27 +239,38 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
     thread::spawn(move || {
         let mut watches: HashMap<Space, Watch> = HashMap::new();
         let mut badge = 0;
+        let mut awake = Awake::default();
         loop {
+            let mut leads = false;
             for space in Space::ALL {
                 let Some(window) = app.get_webview_window(space.id()) else {
                     continue;
                 };
                 let mut snapshot = collect(&home, space);
-                add_tasks(&mut snapshot, app.state::<Desks>().news(space));
+                let news = app.state::<Desks>().news(space);
+                leads |= news.as_ref().is_ok_and(|news| news.leads);
+                add_tasks(&mut snapshot, news);
                 let changes = watches
                     .entry(space)
                     .or_default()
                     .update(&mut snapshot, now());
                 notify::remove(space, &changes.gone);
                 // In the window that the user is working in, its own counter is enough.
-                if !window.is_focused().unwrap_or(false) {
-                    for item in &changes.fresh {
-                        let name = SpaceDirs::new(&home, space).name();
-                        notify::show(&notice(space, &name, item));
+                if !changes.fresh.is_empty() && !window.is_focused().unwrap_or(false) {
+                    let dirs = SpaceDirs::new(&home, space);
+                    let wanted = Preferences::of(&dirs).notices;
+                    let minute = minute_of_day();
+                    for item in changes
+                        .fresh
+                        .iter()
+                        .filter(|it| wanted.allows(it.turn, minute))
+                    {
+                        notify::show(&notice(space, &dirs.name(), item, wanted.sound));
                     }
                 }
                 publish(&app, space, snapshot);
             }
+            awake.keep(needs_awake(&app, &home, leads));
             let waiting = count_answers(&app);
             if waiting != badge {
                 badge = waiting;
@@ -286,6 +300,24 @@ fn count_answers(app: &AppHandle) -> usize {
         .count()
 }
 
+/// Whether the Mac should not fall asleep by itself now.
+fn needs_awake(app: &AppHandle, home: &Path, leads: bool) -> bool {
+    let wish = General::of(home).awake;
+    if wish == KeepAwake::Off {
+        return false;
+    }
+    let attention = app.state::<Attention>();
+    let latest = attention.0.lock().unwrap();
+    let works = latest.values().flat_map(|it| &it.items).any(is_at_work);
+    let scheduled = || Space::ALL.iter().any(|it| schedules::waits(home, *it));
+    leads || works || (wish == KeepAwake::Scheduled && scheduled())
+}
+
+/// A terminal with something to add is one that Herdr could not read, which may do nothing for days.
+fn is_at_work(item: &Item) -> bool {
+    item.turn == Turn::Working && !(item.open.kind == "terminal" && item.detail.is_some())
+}
+
 /// The number on the Dock icon, which both windows share.
 fn set_badge(app: &AppHandle, waiting: usize) {
     if let Some(window) = app.webview_windows().values().next() {
@@ -307,7 +339,7 @@ fn open(app: &AppHandle, space: Space, id: String) {
 }
 
 /// Leaves the question itself out: notifications also show on a locked screen.
-fn notice(space: Space, name: &str, item: &Item) -> Notice {
+fn notice(space: Space, name: &str, item: &Item, sound: bool) -> Notice {
     let state = match item.turn {
         Turn::Answer => "답을 기다립니다",
         Turn::NotStarted => "시작하지 못했습니다",
@@ -322,6 +354,7 @@ fn notice(space: Space, name: &str, item: &Item) -> Notice {
             "" => format!("{name} 창"),
             title => format!("{name} 창 · {title}"),
         },
+        sound,
     }
 }
 
@@ -389,6 +422,7 @@ mod tests {
         let news = News {
             items: snapshot(&[("task", Turn::Answer)]).items,
             workflows: ["t1r1".to_string()].into(),
+            ..News::default()
         };
         add_tasks(&mut all, Ok(news));
         let ids: Vec<_> = all.items.iter().map(|item| item.id.as_str()).collect();
@@ -437,8 +471,16 @@ mod tests {
         fresh(&mut watch, snapshot(&[]));
         fresh(&mut watch, failed());
         assert_eq!(fresh(&mut watch, failed()), ["s"]);
-        let title = notice(Space::Personal, "개인", &failed().items[0]).title;
+        let title = notice(Space::Personal, "개인", &failed().items[0], true).title;
         assert!(title.ends_with("시작하지 못했습니다"), "{title}");
+    }
+
+    #[test]
+    fn only_real_work_keeps_the_mac_awake() {
+        let item = |status| terminal_item(&agent(status, false), || None).unwrap();
+        assert!(is_at_work(&item(AgentStatus::Working)));
+        assert!(!is_at_work(&item(AgentStatus::Unknown)));
+        assert!(!is_at_work(&item(AgentStatus::Blocked)));
     }
 
     #[test]

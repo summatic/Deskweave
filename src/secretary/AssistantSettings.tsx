@@ -12,6 +12,7 @@ const ROLES = [
 ] as const;
 /** The only agents that can be kept from changing files while they talk and plan. */
 const AGENTS: AgentName[] = ["claude", "codex"];
+const LINES = [5, 10, 15, 20, 30, 40, 50];
 
 /** Who answers in the chat, who plans the work it hands on, and whether another agent may stand in. */
 export function AssistantSettings({ space }: { space: string }) {
@@ -85,7 +86,20 @@ export function AssistantSettings({ space }: { space: string }) {
                 onChange={(event) => change({ balance: event.target.checked })}
               />
               <span>
-                남은 사용량이 15% 아래로 떨어지면 다른 에이전트가 이어받기
+                남은 사용량이{" "}
+                <select
+                  aria-label="이어받는 기준"
+                  value={assistants.line}
+                  disabled={!assistants.balance}
+                  onChange={(event) => change({ line: Number(event.target.value) })}
+                >
+                  {LINES.map((line) => (
+                    <option key={line} value={line}>
+                      {line}%
+                    </option>
+                  ))}
+                </select>{" "}
+                아래로 떨어지면 다른 에이전트가 이어받기
                 <small>Claude Code와 Codex가 모두 연결돼 있어야 합니다. 끄면 다 쓴 뒤 초기화될 때까지 기다립니다.</small>
               </span>
             </label>

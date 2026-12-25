@@ -160,6 +160,8 @@ pub struct News {
     pub items: Vec<Item>,
     /// The workflows of all passes. A task speaks for its runs once they have ended.
     pub workflows: HashSet<String>,
+    /// Whether a lead plans or reports, which no run shows.
+    pub leads: bool,
 }
 
 /// The tools that a desk works with, besides its records.
@@ -268,6 +270,10 @@ impl Desk {
                 .chain(answered)
                 .collect(),
             workflows: passes.filter_map(|pass| pass.workflow.clone()).collect(),
+            leads: tasks.iter().any(|task| {
+                let alone = matches!(task.stage, Some(Stage::Planning | Stage::Reporting));
+                task.state == TaskState::Running && alone
+            }),
         };
         *news = Some(latest.clone());
         Ok(latest)

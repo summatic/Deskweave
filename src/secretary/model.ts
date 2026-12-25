@@ -141,6 +141,8 @@ export interface Assistants {
   lead: Choice;
   /** Whether another agent stands in for them when they run low. */
   balance: boolean;
+  /** Below this many percent left the other one takes over. */
+  line: number;
 }
 
 /**
