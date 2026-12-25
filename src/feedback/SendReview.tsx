@@ -36,7 +36,7 @@ export function SendReview({ send, onOpen }: SendReviewProps) {
       <p className="feedback-meta">
         {kakao ? "카카오톡 방" : `Slack #${send.channel_name}`}에 내 이름으로 올라가고, {kakao ? "방" : "채널"}에 있는 모두가 봅니다
       </p>
-      {send.reason && <p className={waits ? "" : "feedback-error"}>{send.reason}</p>}
+      {send.reason && <p className={waits ? "" : "error"}>{send.reason}</p>}
       {send.state === "unknown" && <p>이미 올라갔을 수 있습니다. {kakao ? "방" : "채널"}을 보고 없을 때만 다시 보내세요.</p>}
       <textarea
         aria-label={`${send.agent_name}에게 보낼 글`}
@@ -57,7 +57,7 @@ export function SendReview({ send, onOpen }: SendReviewProps) {
         </button>
       </div>
       {error && (
-        <p className="feedback-error" role="alert">
+        <p className="error" role="alert">
           {error}
         </p>
       )}

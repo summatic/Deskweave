@@ -32,14 +32,6 @@
   width: 100%;
 }
 
-.drive-muted {
-  color: var(--muted);
-}
-
-.drive-error {
-  color: var(--error);
-}
-
 .drive-places {
   display: flex;
   flex-wrap: wrap;
@@ -49,7 +41,7 @@
 
 .documents .drive-places button {
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
 }
 
 .drive-files nav footer {
@@ -68,5 +60,5 @@
   min-height: 0;
   margin: 8px;
   resize: none;
-  font: 12px/1.6 ui-monospace, Menlo, monospace;
+  font: var(--font-note) / 1.6 var(--mono);
 }

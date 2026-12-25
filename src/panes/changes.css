@@ -3,9 +3,6 @@
   flex-direction: column;
   height: 100%;
   container-type: inline-size;
-  /* Some themes' own red and green are too faint for small text. */
-  --added-ink: color-mix(in srgb, var(--added) 45%, var(--text));
-  --removed-ink: color-mix(in srgb, var(--removed) 45%, var(--text));
 }
 
 .changes > header {
@@ -114,7 +111,7 @@
 .changes-name small,
 .changes-meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-note);
 }
 
 .changes-counts {
@@ -143,7 +140,7 @@
 .changes-rows {
   min-width: 100%;
   border-collapse: collapse;
-  font: 12px/1.6 ui-monospace, Menlo, monospace;
+  font: var(--font-note) / 1.6 var(--mono);
 }
 
 .changes-rows td {
@@ -163,11 +160,11 @@
 }
 
 .changes-rows tr[data-kind="added"] {
-  background: color-mix(in srgb, var(--added) 14%, var(--bg));
+  background: var(--added-bg);
 }
 
 .changes-rows tr[data-kind="removed"] {
-  background: color-mix(in srgb, var(--removed) 14%, var(--bg));
+  background: var(--removed-bg);
 }
 
 .changes-rows [data-kind="added"] td:nth-child(3) {

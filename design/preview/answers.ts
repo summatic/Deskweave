@@ -1,0 +1,482 @@
+/** Made-up answers of the core for the preview. The app's own types keep them in step with it. */
+
+import type { AccountStatus } from "../../src/accounts.ts";
+import type { Bot } from "../../src/bots/model.ts";
+import type { FileChange } from "../../src/changes/ChangedFiles.tsx";
+import type { DeviceView } from "../../src/device/model.ts";
+import type { DriveStatus } from "../../src/drive/model.ts";
+import type { Snapshot } from "../../src/inbox/items.ts";
+import type { KakaoView } from "../../src/kakao/model.ts";
+import type { SpaceInfo } from "../../src/pane.ts";
+import type { EngineStatus, Mission, MissionDetail, MissionSummary } from "../../src/panes/agents-model.ts";
+import type { Entry, Found, Past } from "../../src/panes/records-model.ts";
+import type { ScheduleRow, WorkflowRow } from "../../src/panes/schedules-model.ts";
+import type { Version } from "../../src/results/model.ts";
+import type { Assistants, Chat, Task, Turn } from "../../src/secretary/model.ts";
+import type { Preferences } from "../../src/settings/preferences.ts";
+import type { Feed } from "../../src/slack/feed.ts";
+import type { Settings as Slack } from "../../src/slack/model.ts";
+import type { FlowNode, Levels, Question, RunDetail, RunStep, Workflow } from "../../src/workflows/model.ts";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const now = Date.now();
+
+const spaces: Record<string, SpaceInfo> = {
+  personal: { id: "personal", title: "개인", root: "/Users/me/Deskweave/personal" },
+  work: { id: "work", title: "회사", root: "/Users/me/Deskweave/work" },
+};
+const PROJECT = "/Users/me/Deskweave/personal/projects/recipes";
+
+const claude = { agent: "claude", model: "opus", effort: "" } as const;
+const codex = { agent: "codex", model: "", effort: "" } as const;
+
+const accounts: AccountStatus = {
+  claude: {
+    installed: true,
+    auth: { loggedIn: true, email: "me@example.com", subscriptionType: "max" },
+    usage: {
+      rate_limits: {
+        five_hour: { utilization: 42, resets_at: new Date(now + 2 * HOUR).toISOString() },
+        seven_day: { utilization: 86, resets_at: new Date(now + 50 * HOUR).toISOString() },
+      },
+    },
+    error: null,
+  },
+  codex: {
+    installed: true,
+    account: { account: { type: "chatgpt", email: "me@example.com", planType: "plus" } },
+    limits: { rateLimits: { primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: (now + HOUR) / 1000 } } },
+    error: null,
+  },
+  warnings: [],
+};
+
+const task = (id: string, title: string, minutes: number, more: Partial<Task>): Task => ({
+  id,
+  title,
+  instruction: title,
+  folder: PROJECT,
+  state: "running",
+  stage: "running",
+  error: null,
+  workflow: "w1",
+  workflows: ["w1"],
+  run: "r1",
+  why: "조사와 작성을 나누면 확인하기 쉽습니다.",
+  saved: null,
+  moved: [],
+  result: null,
+  versions: 0,
+  handovers: [],
+  hold: null,
+  created: now - minutes * MINUTE,
+  updated: now - minutes * MINUTE,
+  ...more,
+});
+
+const tasks: Task[] = [
+  task("t000001", "요리 앱의 검색 속도 높이기", 14, {
+    state: "feedback",
+    stage: null,
+    versions: 2,
+    result: {
+      version: 2,
+      notes: 1,
+      status: "needs_feedback",
+      conclusion: "검색이 1.8초에서 0.2초로 줄었습니다. 색인을 만드는 시점을 정해 주세요.",
+      artifact: { title: "검색 속도 개선", path: "검색 속도 개선 t000001 v2.md" },
+      verification: [{ what: "단위 테스트", criterion: "모두 통과", result: "42개 통과" }],
+      feedback: {
+        question: "색인을 언제 새로 만들까요?",
+        options: [
+          { label: "저장할 때마다", consequence: "늘 최신이지만 저장이 조금 느려집니다." },
+          { label: "하루에 한 번", consequence: "저장은 빠르지만 새 글이 늦게 나옵니다." },
+        ],
+        blocks: "배포",
+      },
+      next: "배포 준비",
+      limits: ["글이 10만 개를 넘을 때의 속도"],
+      changes: true,
+      applied: null,
+    },
+  }),
+  task("t000002", "이번 주 회의록 정리", 6, {
+    handovers: [{ from: claude, to: codex, reason: "남은 사용량이 15% 아래입니다", at: now - 3 * MINUTE }],
+  }),
+  task("t000003", "사진 백업 스크립트 고치기", 95, { state: "failed", stage: null, error: "확인 명령이 실패했습니다: npm test" }),
+];
+
+const turn = (id: string, from: Turn["from"], text: string, minutes: number, more: Partial<Turn> = {}): Turn => ({
+  id,
+  from,
+  text,
+  at: now - minutes * MINUTE,
+  state: "done",
+  error: null,
+  task: null,
+  side: null,
+  adopted: null,
+  by: from === "secretary" ? claude : null,
+  ...more,
+});
+
+const chat: Chat = {
+  secretary: { ready: true, model: "opus", problem: null, hold: null },
+  turns: [
+    turn("u1", "user", "요리 앱 검색이 너무 느려. 원인을 찾아서 고쳐 줘.", 16),
+    turn("s1", "secretary", "리드에게 맡겼습니다. 먼저 원인을 재고, 고친 뒤 테스트까지 돌립니다.", 15, { task: "t000001" }),
+    turn("u2", "user", "이번 주 회의록도 한 장으로 정리해 줘.", 7),
+    turn("s2", "secretary", "회의록 세 개를 읽고 결정과 할 일로 나누겠습니다.", 6, { task: "t000002" }),
+    turn("u3", "user", "사진 백업은 왜 안 됐어?", 2),
+    turn("s3", "secretary", "확인 명령이 실패했습니다. 테스트를 고친 뒤 다시 할까요?", 1, { task: "t000003" }),
+  ],
+  tasks,
+  sends: [
+    {
+      id: "m1",
+      author: "secretary",
+      turn: null,
+      replaces: null,
+      channel: "C1",
+      channel_name: "agents",
+      agent: "B1",
+      agent_name: "도우미",
+      text: "내일 날씨를 확인해서 알려 주세요.",
+      at: now - 4 * MINUTE,
+      state: "feedback",
+      automatic: false,
+      reason: null,
+      link: null,
+    },
+  ],
+  answers: [],
+  sides: [{ id: "side1", title: "여행 짐 목록", at: now - HOUR, closed: false }],
+  topics: [],
+};
+
+const node = (id: string, name: string, x: number, y: number, after: string[], more: Partial<FlowNode> = {}): FlowNode => ({
+  id,
+  name,
+  prompt: `${name}. 끝나면 한 문단으로 알려 주세요.`,
+  mode: "ask",
+  worker: { by: "level", level: "med" },
+  after,
+  check: "",
+  x,
+  y,
+  ...more,
+});
+
+const workflow: Workflow = {
+  id: "w1",
+  name: "검색 속도 개선",
+  nodes: [
+    node("n1", "원인 조사", 110, 0, []),
+    node("n2", "색인 만들기", 0, 110, ["n1"], { mode: "change", check: "npm test", worker: { by: "choice", ...claude } }),
+    node("n3", "화면 고치기", 220, 110, ["n1"], { mode: "change" }),
+    node("n4", "검토", 110, 220, ["n2", "n3"], { review: true, worker: { by: "level", level: "high" } }),
+  ],
+};
+const levels: Levels = { high: claude, med: { agent: "claude", model: "sonnet", effort: "" }, easy: null };
+
+const mission = (id: string, title: string, status: string, minutes: number): Mission => ({
+  id,
+  title,
+  workflow_id: "deskweave-ask",
+  status,
+  end_reason: null,
+  created_at: now - minutes * MINUTE,
+  started_at: now - minutes * MINUTE,
+  finished_at: status === "succeeded" ? now - (minutes - 5) * MINUTE : null,
+  cancel_requested_at: null,
+});
+const missions: MissionSummary[] = [
+  { ...mission("r1", "검색 속도 개선", "waiting_review", 14), workflow_id: "deskweave-flow-w1", agents: ["claude"] },
+  { ...mission("m2", "README에서 오래된 설명 찾기", "running", 3), agents: ["codex"] },
+  { ...mission("m3", "의존성 목록 정리", "succeeded", 80), agents: ["claude"] },
+];
+
+const step = (id: string, status: string, summary: string | null): RunStep => ({
+  step_id: id,
+  status,
+  output_summary: summary,
+  workspace: null,
+  started_at: now - 12 * MINUTE,
+  finished_at: status === "succeeded" ? now - 6 * MINUTE : null,
+  attempts:
+    status === "pending"
+      ? []
+      : [
+          {
+            id: `a-${id}`,
+            agent: "claude",
+            model: "opus",
+            model_resolved: null,
+            status,
+            fail_class: null,
+            started_at: now - 12 * MINUTE,
+            finished_at: status === "succeeded" ? now - 6 * MINUTE : null,
+            effort: null,
+            verifications: [],
+          },
+        ],
+});
+const run: RunDetail = {
+  mission: {
+    ...mission("r1", "검색 속도 개선", "running", 14),
+    inputs: { folder: PROJECT, prompt: "검색을 1초 안으로" },
+    workspace: null,
+    workspace_run: null,
+    resumable: false,
+  },
+  steps: [
+    step("n1", "succeeded", "색인 없이 모든 글을 읽고 있었습니다."),
+    step("n2", "running", null),
+    step("n3", "succeeded", "입력을 멈춘 뒤에 찾도록 바꿨습니다."),
+    step("n4", "pending", null),
+  ],
+  graph: workflow,
+  workflow: "w1",
+  first: "r1",
+};
+const missionDetail: MissionDetail = {
+  mission: { ...mission("m3", "의존성 목록 정리", "succeeded", 80), inputs: { prompt: "쓰지 않는 의존성을 찾아 주세요.", folder: PROJECT } },
+  steps: [{ step_id: "main", workspace: null, attempts: step("main", "succeeded", null).attempts }],
+};
+
+const files: FileChange[] = [
+  { path: "src/search.ts", old_path: null, status: "M", lines: { added: 4, removed: 2 } },
+  { path: "src/index-store.ts", old_path: null, status: "A", lines: { added: 38, removed: 0 } },
+];
+const PATCH = `@@ -10,6 +10,8 @@ export function search
+ export function search(query: string) {
+-  const all = readAll();
+-  return all.filter((post) => post.text.includes(query));
++  const index = openIndex();
++  const found = index.find(query);
++  // 색인이 없으면 처음 한 번만 만듭니다.
++  return found ?? rebuild().find(query);
+ }
+`;
+
+const RESULT = `# 검색 속도 개선
+
+검색이 **1.8초에서 0.2초**로 줄었습니다.
+
+## 바꾼 것
+
+- 글을 저장할 때 색인을 함께 고칩니다.
+- 입력을 멈춘 뒤에 찾습니다.
+
+| 글 수 | 전 | 뒤 |
+|---|---|---|
+| 1천 | 0.3초 | 0.1초 |
+| 1만 | 1.8초 | 0.2초 |
+
+> 색인을 언제 새로 만들지는 아직 정하지 않았습니다.
+`;
+const version = (number: number, more: Partial<Version>): Version => ({
+  number,
+  title: "검색 속도 개선",
+  text: RESULT,
+  path: `검색 속도 개선 t000001 v${number}.md`,
+  status: "needs_feedback",
+  conclusion: "검색이 빨라졌습니다.",
+  notes: [],
+  remark: null,
+  addressed: [],
+  open: false,
+  ...more,
+});
+const versions: Version[] = [
+  version(1, {
+    text: RESULT.replace("0.2초**", "0.9초**"),
+    notes: [{ id: "c1", start: 2, end: 3, passage: "1.8초에서 0.9초", text: "더 줄일 수 있을까요?", at: now - 40 * MINUTE }],
+    remark: { action: "revise", comment: "0.5초 안으로 줄여 주세요.", at: now - 38 * MINUTE },
+  }),
+  version(2, {
+    notes: [{ id: "c2", start: 6, end: 7, passage: "글을 저장할 때 색인을 함께 고칩니다.", text: "저장이 느려지지 않나요?", at: now - 5 * MINUTE }],
+    addressed: [{ number: 1, done: true, how: "0.2초로 줄였습니다." }],
+    open: true,
+  }),
+];
+
+const entry = (id: string, title: string, state: Entry["state"], hours: number): Entry => ({
+  id,
+  work: `task:${id}`,
+  title,
+  pass: null,
+  state,
+  detail: "비서가 맡긴 일",
+  begun: now - hours * HOUR,
+  ended: now - hours * HOUR + 12 * MINUTE,
+});
+const entries = [entry("p1", "여름 여행 경로 비교", "done", 30), entry("p2", "사진 백업 스크립트 고치기", "failed", 52)];
+const found: Found = { entries, more: false, works: entries.map(({ work, title }) => ({ id: work, name: title })), nodes: [] };
+const past: Past = {
+  entry: entries[0],
+  order: { instruction: "기차와 버스를 비교해 줘.", brief: "시간과 값을 표로 비교", constraints: ["10만원 안"], exclusions: [], folder: null },
+  run: null,
+  report: {
+    conclusion: "기차가 40분 빠르고 8천원 비쌉니다.",
+    artifact: { title: "여름 여행 경로", body: "## 비교\n\n기차가 빠릅니다." },
+    verification: [{ what: "요금", criterion: "공식 요금표", result: "맞음" }],
+    feedback: null,
+    next: "표 예매",
+    limits: [],
+  },
+  artifact: null,
+  remark: { action: "approve", comment: "좋아요", at: now - 29 * HOUR },
+  applied: null,
+};
+
+const slack: Slack = {
+  enabled: true,
+  team: "우리 집",
+  channels: [{ id: "C1", name: "agents" }],
+  agents: [{ id: "B1", name: "도우미", channel: "C1", automatic: false, good_at: "날씨와 일정" }],
+  sender: "me",
+  status: {
+    connection: "connected",
+    problem: null,
+    channels: { C1: { problem: null, last: { B1: String((now - 20 * MINUTE) / 1000) } } },
+  },
+};
+
+const slackMessages: Feed["messages"] = [
+  { ts: String((now - 24 * MINUTE) / 1000), author: "me", via: null, text: "내일 비 와?", files: [], replies: 0, link: "https://example.com" },
+  { ts: String((now - 20 * MINUTE) / 1000), author: "도우미", via: null, text: "오후 3시부터 옵니다. `우산`을 챙기세요.", files: [], replies: 2, link: "https://example.com" },
+];
+
+const bot: Bot = {
+  id: "b1",
+  name: "문서 다듬는 봇",
+  description: "글의 맞춤법과 말투를 고칩니다",
+  instructions: "짧고 쉬운 문장으로 고칩니다.",
+  choice: null,
+  mode: "change",
+  review: true,
+  limits: { commands: ["git push"], files: [".env"], no_web: true, rules: [], max_turns: 20 },
+  hooks: [{ on: "after_tool", tools: "Edit", run: "npm run lint" }],
+  max_minutes: 30,
+  ignored: [],
+};
+
+const schedules: ScheduleRow[] = [
+  {
+    id: "sc1",
+    name: "아침 정리",
+    enabled: true,
+    cron: "0 9 * * 1-5",
+    run_at: null,
+    next_run_at: now + 9 * HOUR,
+    definition: { workflow: "deskweave-ask", inputs: { folder: PROJECT, prompt: "어제 바뀐 것을 정리해 주세요." }, cron: "0 9 * * 1-5" },
+    recent_runs: [{ status: "started", mission_id: "m3", mission_status: "succeeded", error: null, started_at: now - 15 * HOUR }],
+  },
+];
+
+const attention: Snapshot = {
+  items: [
+    {
+      id: "terminal:w1:p1",
+      turn: "answer",
+      agent: "Claude Code",
+      title: "블로그 글 다듬기",
+      detail: "이 명령을 실행할까요?\n  npm run build",
+      since: now - 9 * MINUTE,
+      open: { kind: "terminal", params: { terminal: "w1:p1" } },
+    },
+  ],
+  errors: [],
+};
+
+const documents: Record<string, string> = {
+  "집/장보기.md": "# 장보기\n\n- 쌀\n- 두부\n",
+  "요리/된장찌개.md": "# 된장찌개\n\n재료를 먼저 손질합니다.\n\n1. 육수를 냅니다.\n2. `된장`을 풉니다.\n",
+  "검색 속도 개선 t000001 v2.md": RESULT,
+};
+const pullRequests = {
+  total: 1,
+  incomplete: false,
+  items: [
+    {
+      title: "검색 색인 추가",
+      url: "https://github.com/example/recipes/pull/7",
+      repo: "example/recipes",
+      number: 7,
+      draft: false,
+      updatedAt: new Date(now - 3 * HOUR).toISOString(),
+    },
+  ],
+};
+
+type Answer = (args: Record<string, unknown>) => unknown;
+/** Lets the compiler compare an answer with the app's own type. */
+const is = <T>(value: T) => () => value;
+
+/** By the name of the command. One that is missing fails in the page, as a command of the core can. */
+export const answers: Record<string, Answer> = {
+  space_info: ({ space }) => spaces[String(space)],
+  "plugin:app|version": is("0.0.1"),
+  account_status: is(accounts),
+  account_connections: is({ antigravity: { state: "missing" }, shared: [] }),
+  agent_models: is({ claude: [], codex: [], agy: [] }),
+  attention: is(attention),
+  chat_open: is(chat),
+  chat_assistants: is<Assistants>({ secretary: claude, lead: claude, balance: true, line: 15 }),
+  chat_memory: is({ digest: null, summarised: 0, verbatim: 6, verbatim_from: null, left_out: 0, problem: null }),
+  work_listing: is([]),
+  workflow_library: is({ workflows: [workflow], levels }),
+  workflow_questions: is<{ interactions: Question[] }>({ interactions: [] }),
+  workflow_proposals: is([]),
+  workflow_run_detail: is(run),
+  workflow_runs: is({ missions: missions.slice(0, 1) }),
+  joined_library: is([]),
+  bots: is({ bots: [bot], problems: [] }),
+  evoroute_start: is<EngineStatus>({ state: "running", address: "127.0.0.1", version: "0.0.1" }),
+  evoroute_missions: is({ missions }),
+  evoroute_mission: is(missionDetail),
+  evoroute_agents: is({ agents: [] }),
+  evoroute_attempt: is({ final_output: { text: "쓰지 않는 의존성이 두 개 있습니다.", truncated: false } }),
+  evoroute_log: is({ text: null }),
+  schedules: is<{ schedules: ScheduleRow[]; workflows: WorkflowRow[] }>({ schedules, workflows: [] }),
+  list_terminals: is([]),
+  list_projects: is([PROJECT]),
+  project_changes: is({ folder: PROJECT, branch: "faster-search", since: "commit", choices: ["commit"], files, truncated: false }),
+  file_patch: is({ text: PATCH, truncated: false }),
+  task_changes: is({ files, truncated: false }),
+  task_patch: is({ text: PATCH, truncated: false }),
+  task_versions: is(versions),
+  past_works: is(found),
+  past_work: is(past),
+  list_documents: is({
+    entries: Object.keys(documents).map((path, index) => ({ path, modified_ms: now - index * HOUR })),
+    truncated: false,
+  }),
+  read_document: ({ path }) => documents[String(path)] ?? "",
+  sync_status: is(null),
+  github_inbox: is({
+    state: "ready",
+    login: "me",
+    reviewRequests: pullRequests,
+    myPulls: pullRequests,
+    assignedIssues: { total: 0, incomplete: false, items: [] },
+  }),
+  slack_settings: is(slack),
+  slack_invited_channels: is(slack.channels),
+  slack_posters: is([{ id: "B1", name: "도우미" }, { id: "B2", name: "기록 봇" }]),
+  slack_messages: is<Feed>({ messages: slackMessages, hasMore: false }),
+  drive_status: is<DriveStatus>({ known: false, account: null }),
+  kakao_view: is<KakaoView>({ enabled: false, rooms: [], problem: null, room_open: false, seen: [], heard: [] }),
+  device_view: is<DeviceView>({ state: "off", problem: null, size: [1080, 2400], busy: false }),
+  general: is({ awake: "off" }),
+  login_item: is(false),
+  preferences: is<Preferences>({
+    notices: { answer: true, done: true, stuck: true, sound: false, quiet: { from: 22 * 60, to: 8 * 60 } },
+    runs_per_hour: 20,
+  }),
+  instructions: is("답은 한국어로 짧게 씁니다."),
+  background_work: is({ terminals: 1, programs: ["claude"], engine: true, working: 1, scheduled: true }),
+  storage_use: is({ cache: 4e8, artifacts: 2e6, brain: 8e5, records: 5e6, engine: 1.2e9 }),
+};

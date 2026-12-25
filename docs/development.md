@@ -4,7 +4,24 @@
 
 창에 들어가는 화면 하나는 `src/panes/<종류>.tsx` 파일 하나입니다. `src/pane.ts`의 `definePane`으로 만들어 두면 앱이 알아서 찾습니다.
 
-색은 `src/themes.ts`에만 적고, CSS에서는 `var(--bg)`, `var(--accent)` 같은 변수를 씁니다. `--accent`는 개인 창과 회사 창에서 서로 다른 색입니다. 테마를 추가하려면 `THEMES`에 항목을 넣습니다. 글자가 잘 읽히는 대비인지는 `npm test`가 확인합니다.
+## 디자인
+
+`npm run design`은 앱의 실제 화면을 브라우저에서 엽니다. Rust 빌드도 Mac도 필요 없고, CSS를 저장하면 바로 바뀝니다. 위에서 화면, 테마, 창을 고르고, **모든 테마**로 열 가지를 나란히 봅니다. `npm run tauri dev`가 켜져 있으면 대신 브라우저에서 `http://localhost:1420/design/preview/`를 엽니다. 답은 `design/preview/answers.ts`에 지어낸 값이라 저장하거나 보내는 동작은 되지 않습니다. 터미널과 macOS 웹뷰에서만 다른 모양은 앱에서 확인합니다.
+
+| 바꾸거나 더할 것 | 자리 |
+|---|---|
+| 색, 테마 | `src/themes.ts`의 `THEMES`. 글자가 잘 읽히는 대비인지 `npm test`가 확인합니다 |
+| 글자 크기, 모서리, 겹치는 순서, 그림자 | `src/design/tokens.css` |
+| 버튼, 입력칸, 메뉴, 대화상자, 흐린 글과 오류 글 | `src/design/parts.css` |
+| 아이콘 | `src/icons.tsx` |
+| 창 하나의 배치 | 그 창의 CSS |
+| 미리보기에 화면 더하기 | `design/preview/screens.ts`, 답은 `answers.ts` |
+
+- 창의 CSS에는 색, 글자 크기, 모서리를 값으로 적지 않고 `var(--bg)`, `var(--font-note)`, `var(--radius-card)` 같은 변수를 씁니다. 값을 적거나 없는 변수를 쓰면 `test/design.test.ts`가 파일과 줄을 알려 줍니다. 간격은 검사하지 않습니다.
+- 다음에 할 일 하나는 `className="primary"`, 테두리 없는 버튼은 `quiet`, 덧붙이는 설명은 `muted`, 오류는 `error`입니다. 창마다 새 이름을 만들지 않습니다.
+- `--accent`는 개인 창과 회사 창에서 서로 다른 색입니다.
+
+## 검사
 
 ```sh
 npm test

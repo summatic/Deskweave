@@ -88,7 +88,7 @@ export function RunView(props: RunViewProps) {
         />
         <button disabled={starting || folder.trim() === ""}>{starting ? "시작하는 중…" : "실행"}</button>
       </div>
-      {error && <p className="flow-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
   return (
@@ -220,7 +220,7 @@ function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChang
             {mission.held_at ? "계속" : "일시정지"}
           </button>
         )}
-        {mission.held_at && mission.status !== "paused" && <span className="flow-hint">도는 노드가 끝나면 멈춥니다.</span>}
+        {mission.held_at && mission.status !== "paused" && <span className="muted">도는 노드가 끝나면 멈춥니다.</span>}
         {goes && (
           <button onClick={cancel} disabled={mission.cancel_requested_at !== null}>
             취소
@@ -233,7 +233,7 @@ function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChang
         )}
         {finished && mission.workspace && <button onClick={copyCommand}>변경 가져오는 명령 복사</button>}
       </div>
-      {error && <p className="flow-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="flow-canvas">
         <Graph nodes={graph.nodes} selected={selected?.id ?? ""} who={who} phase={phase} onSelect={(node) => setPicked(node || null)} />
         <aside>

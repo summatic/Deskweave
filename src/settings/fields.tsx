@@ -71,7 +71,7 @@ export function useSaved<Value extends object>(load: () => Promise<Value>, save:
 export function Problem({ children }: { children: string }) {
   if (!children) return null;
   return (
-    <p className="account-warning" role="alert">
+    <p className="error" role="alert">
       {children}
     </p>
   );

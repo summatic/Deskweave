@@ -23,7 +23,7 @@ export function CopyManifest({ sending }: { sending: boolean }) {
       <button type="button" onClick={copy}>
         {copied === text ? "복사했습니다" : "manifest 복사"}
       </button>
-      {error && <p className="slack-error">{error}</p>}
+      {error && <p className="error">{error}</p>}
       <pre tabIndex={0} aria-label="Slack 앱 manifest">
         {text}
       </pre>

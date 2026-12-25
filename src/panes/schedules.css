@@ -47,16 +47,6 @@
   border-bottom: 1px solid var(--line);
 }
 
-.schedules-meta {
-  color: var(--muted);
-}
-
-.schedules-error {
-  color: var(--error);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .schedules-form {
   display: grid;
   gap: 10px;

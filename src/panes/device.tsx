@@ -52,7 +52,7 @@ function DevicePane({ space, visible, notify }: PaneProps) {
 
   const note = (text: string, button?: ReactNode) => (
     <div className="device device-note">
-      {view.problem && <p className="device-problem">{view.problem}</p>}
+      {view.problem && <p className="error">{view.problem}</p>}
       <p>{text}</p>
       {button}
     </div>

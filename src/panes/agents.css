@@ -47,7 +47,7 @@
   color: inherit;
   background: var(--chrome);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   padding: 5px 8px;
 }
 
@@ -78,7 +78,7 @@
 
 .agents-blocked {
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--raised);
 }
 
@@ -115,17 +115,8 @@
   white-space: nowrap;
 }
 
-.agents-meta,
-.agents-empty {
-  color: var(--muted);
-}
-
 .agents .state {
   margin-right: 6px;
-}
-
-.agents-error {
-  color: var(--error);
 }
 
 .agents-detail {
@@ -139,12 +130,11 @@
   font-size: inherit;
 }
 
-.agents-prompt,
-.agents-error {
+.agents-prompt {
   white-space: pre-wrap;
 }
 
-.agents-detail :is(.agents-prompt, .agents-meta) {
+.agents-detail :is(.agents-prompt, .muted) {
   margin: 6px 0;
   overflow-wrap: anywhere;
 }
@@ -157,9 +147,9 @@
 .agents-detail pre {
   margin: 4px 0;
   padding: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--chrome);
-  font: 12px/1.5 ui-monospace, Menlo, monospace;
+  font: var(--font-note) / 1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

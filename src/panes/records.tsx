@@ -265,7 +265,7 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
   return (
     <article className="records-detail">
       <h2>{entry.title}</h2>
-      <p className="records-meta">
+      <p className="muted">
         <StateName state={entry.state} />
         {entry.pass && <span>{entry.pass}회차</span>}
         <span>{when.format(entry.begun)}</span>
@@ -273,7 +273,7 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
         {place && <button onClick={() => onOpen(place.kind, place.params)}>작업 열기</button>}
         {onRestore && <button onClick={onRestore}>목록에 되돌리기</button>}
       </p>
-      {!report && entry.detail && <p className="records-error">{entry.detail}</p>}
+      {!report && entry.detail && <p className="error">{entry.detail}</p>}
 
       {(request || folder || order) && (
         <Section title="지시">
@@ -286,13 +286,13 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
           )}
           <Lines title="지켜야 할 조건" lines={order?.constraints} />
           <Lines title="하지 않을 것" lines={order?.exclusions} />
-          {folder && <p className="records-meta">{folder}</p>}
+          {folder && <p className="muted">{folder}</p>}
         </Section>
       )}
 
       <Section title="노드">
         {nodes.length === 0 && (
-          <p className="records-meta">
+          <p className="muted">
             {entry.state === "running" || entry.state === "waiting" ? "실행이 끝나면 여기에 남습니다." : "남은 노드 기록이 없습니다."}
           </p>
         )}
@@ -324,10 +324,10 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
       {remark && (
         <Section title="내 결정">
           <p>
-            {ACTIONS[remark.action]} <span className="records-meta">{when.format(remark.at)}</span>
+            {ACTIONS[remark.action]} <span className="muted">{when.format(remark.at)}</span>
           </p>
           {remark.comment && <pre>{remark.comment}</pre>}
-          {applied !== null && <p className="records-meta">{when.format(applied)}에 원본 프로젝트에 적용했습니다.</p>}
+          {applied !== null && <p className="muted">{when.format(applied)}에 원본 프로젝트에 적용했습니다.</p>}
         </Section>
       )}
     </article>
@@ -365,20 +365,20 @@ function Node({ node, open }: { node: PastNode; open: boolean }) {
       <summary>
         <StateMark state={nodeState(node.status)} />
         <strong>{node.name}</strong>
-        {last && <span className="records-meta">{describeAttempt(last)}</span>}
+        {last && <span className="muted">{describeAttempt(last)}</span>}
       </summary>
-      {missing && <p className="records-meta">{missing}</p>}
+      {missing && <p className="muted">{missing}</p>}
       {node.prompt && (
         <>
           <h4>맡긴 일</h4>
           <pre>{node.prompt}</pre>
         </>
       )}
-      {node.after.length > 0 && <p className="records-meta">{node.after.map((name) => `‘${name}’`).join(", ")}의 결과를 받았습니다.</p>}
+      {node.after.length > 0 && <p className="muted">{node.after.map((name) => `‘${name}’`).join(", ")}의 결과를 받았습니다.</p>}
       {node.questions.map(({ id, asked, question, answer }) => (
         <div key={id}>
           <h4>
-            질문 <span className="records-meta">{when.format(asked)}</span>
+            질문 <span className="muted">{when.format(asked)}</span>
           </h4>
           <pre>{question}</pre>
           <p>{answer === null ? "답하지 않았습니다." : `내 답: ${answer}`}</p>
@@ -393,7 +393,7 @@ function Node({ node, open }: { node: PastNode; open: boolean }) {
       {node.attempts.slice(0, -1).map((attempt, index) => (
         <details key={attempt.id}>
           <summary>
-            {index + 1}번째 시도 <span className="records-meta">{describeAttempt(attempt)}</span>
+            {index + 1}번째 시도 <span className="muted">{describeAttempt(attempt)}</span>
           </summary>
           <Attempt attempt={attempt} />
         </details>
@@ -410,7 +410,7 @@ function Attempt({ attempt: { failure, checks, output } }: { attempt: PastAttemp
   const commands = checks.filter(({ type }) => type === "command");
   return (
     <>
-      {failure && <p className="records-error">{failureName(failure)}</p>}
+      {failure && <p className="error">{failureName(failure)}</p>}
       {commands.map(({ verdict, evidence }, index) => (
         <div key={index}>
           <h4>확인 명령 {verdict === "pass" ? "통과" : "실패"}</h4>

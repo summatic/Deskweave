@@ -1,7 +1,7 @@
 .bot-reach,
 .bot-unread {
   flex: none;
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 

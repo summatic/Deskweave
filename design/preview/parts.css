@@ -1,0 +1,81 @@
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-content: start;
+  gap: 20px 32px;
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+
+.parts :is(h1, h2, p) {
+  margin: 0;
+}
+
+.parts h1 {
+  grid-column: 1 / -1;
+  font-size: var(--font-title);
+}
+
+.parts section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: start;
+  gap: 8px;
+}
+
+.parts h2 {
+  width: 100%;
+  font-size: var(--font-small);
+  color: var(--muted);
+}
+
+.parts input:not([type="checkbox"]) {
+  flex: 1;
+}
+
+.parts :is(textarea, p) {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.color {
+  align-self: start;
+  width: 80px;
+  font-size: var(--font-small);
+}
+
+.color::before {
+  content: "";
+  display: block;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color);
+}
+
+.corner {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 40px;
+  border: 1px solid var(--muted);
+  font-size: var(--font-small);
+}
+
+.parts .menu {
+  position: static;
+  width: 100%;
+}
+
+.part-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Its dots need this, which the work list gives it too. */
+.parts [title="MoreIcon"] .icon {
+  stroke-width: 2;
+  stroke-linecap: round;
+}

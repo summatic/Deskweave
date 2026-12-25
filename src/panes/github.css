@@ -14,7 +14,7 @@
 
 .github h2 {
   margin: 14px 0 4px;
-  font-size: 12px;
+  font-size: var(--font-note);
 }
 
 .github p {
@@ -43,15 +43,10 @@
   display: block;
   width: 100%;
   padding: 4px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: inherit;
-  font: inherit;
+  border-radius: var(--radius-small);
   text-align: left;
 }
 
-.github-item:hover,
 .github-item:focus-visible {
   background: var(--raised);
 }
@@ -63,13 +58,8 @@
   white-space: nowrap;
 }
 
-.github-muted {
-  color: var(--muted);
-}
-
-.github-error {
+.github .error {
   padding: 6px 8px;
-  color: var(--error);
 }
 
 .github-token input {

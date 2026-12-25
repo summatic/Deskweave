@@ -137,7 +137,7 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
         </button>
       </div>
       {(error || task.error) && (
-        <p className="feedback-error" role="alert">
+        <p className="error" role="alert">
           {error || task.error}
         </p>
       )}

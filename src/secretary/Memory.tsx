@@ -40,7 +40,7 @@ export function MemoryPanel({ memory, side, onClose, run }: MemoryPanelProps) {
     <div className="memory" role="region" aria-label="비서의 기억">
       <header>
         <h2>비서의 기억</h2>
-        <button aria-label="기억 닫기" onClick={onClose}>
+        <button className="quiet" aria-label="기억 닫기" onClick={onClose}>
           <CloseIcon />
         </button>
       </header>
@@ -59,11 +59,11 @@ function MemoryView({ memory, onForget }: { memory: Memory; onForget(note: strin
         {summarised > 0 && verbatim_from && <button onClick={() => showTurn(verbatim_from)}>원문이 시작하는 곳 보기</button>}
       </p>
       {problem && (
-        <p className="task-error" role="alert">
+        <p className="error" role="alert">
           대화를 정리하지 못해 원문으로 전달하고 있습니다. 다음 답 뒤에 다시 시도합니다. {problem}
         </p>
       )}
-      {left_out > 0 && <p className="task-error">너무 길어서 오래된 말 {left_out}개는 전달하지 못합니다.</p>}
+      {left_out > 0 && <p className="error">너무 길어서 오래된 말 {left_out}개는 전달하지 못합니다.</p>}
       {digest && (
         <>
           {NOTE_KINDS.map(([kind, name]) => {

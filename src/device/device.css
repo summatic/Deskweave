@@ -32,10 +32,6 @@
   margin: 0;
 }
 
-.device-problem {
-  color: var(--error);
-}
-
 .device-box {
   position: relative;
   display: flex;
@@ -48,7 +44,7 @@
 
 .device-box canvas {
   flex: none;
-  background: #000;
+  background: var(--screen);
   touch-action: none;
 }
 
@@ -72,14 +68,14 @@
   margin: 0;
   padding: 4px 10px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--raised);
   pointer-events: none;
 }
 
 .device-syllable {
   bottom: 12px;
-  font-size: 18px;
+  font-size: var(--font-large);
 }
 
 .device-busy {

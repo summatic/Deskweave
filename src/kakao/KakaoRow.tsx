@@ -29,7 +29,7 @@ export function KakaoRow({ onOpen }: { onOpen(kind: string): void }) {
   );
   if (!here) return null;
   return (
-    <button className="work-row" title={(problem || view?.problem) ?? ""} onClick={() => onOpen("kakao")}>
+    <button className="quiet work-row" title={(problem || view?.problem) ?? ""} onClick={() => onOpen("kakao")}>
       <ChannelIcon />
       <span className="work-title">카카오톡</span>
       <span className="work-meta">{problem ? "읽지 못함" : describeKakao(view)}</span>

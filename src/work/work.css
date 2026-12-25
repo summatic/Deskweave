@@ -13,7 +13,7 @@
 .work-menu h2 {
   margin: 0;
   padding: 0 8px 4px;
-  font-size: 11px;
+  font-size: var(--font-small);
   font-weight: 600;
   color: var(--muted);
 }
@@ -25,13 +25,7 @@
   width: 100%;
   flex: none;
   padding: 5px 8px;
-  border: 0;
-  background: none;
   text-align: left;
-}
-
-.work-row:hover {
-  background: var(--raised);
 }
 
 .work-row > .icon {
@@ -51,12 +45,12 @@
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
 .work-meta {
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -102,9 +96,9 @@
 .work-note {
   margin: 0 0 6px;
   padding: 6px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background: var(--raised);
-  font-size: 12px;
+  font-size: var(--font-note);
   overflow-wrap: anywhere;
 }
 
@@ -131,7 +125,6 @@
   top: 50%;
   right: 4px;
   padding: 2px 3px;
-  border: 0;
   background: var(--raised);
   opacity: 0;
   transform: translateY(-50%);

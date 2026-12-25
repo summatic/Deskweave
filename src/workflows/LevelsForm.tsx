@@ -26,7 +26,7 @@ export function LevelsForm({ space, levels, onSave }: LevelsFormProps) {
   return (
     <form className="flow-levels" onSubmit={submit}>
       <h3>난이도별 모델</h3>
-      <p className="flow-hint">
+      <p className="muted">
         노드에 난이도를 정하면 여기서 고른 에이전트와 모델이 맡습니다. 바꾸면 이 창의 모든 워크플로우에 다음 실행부터 적용됩니다.
       </p>
       {LEVELS.map((level) => (
@@ -41,14 +41,14 @@ export function LevelsForm({ space, levels, onSave }: LevelsFormProps) {
           />
         </div>
       ))}
-      <p className="flow-hint">
+      <p className="muted">
         {space === "personal"
           ? "Codex는 파일을 수정하는 노드에만 쓸 수 있습니다."
           : "이 창에서는 Claude Code만 쓸 수 있습니다."}{" "}
         모델 목록은 이 창에 로그인한 도구에서 읽습니다. 목록에 없는 모델은 ‘직접 입력’으로 넣습니다.
       </p>
       <h3>코드를 고치는 방식</h3>
-      <p className="flow-hint">
+      <p className="muted">
         수정하는 노드에 함께 전달합니다. 기본은 pstack의 원칙을 옮긴 것으로, 난이도가 높을수록 자세합니다. 봇은 자기 지시문을 따릅니다.
       </p>
       <select

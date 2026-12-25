@@ -55,7 +55,7 @@
   right: auto;
 }
 
-.flow .menu .flow-hint {
+.flow .menu .muted {
   display: block;
 }
 
@@ -118,7 +118,7 @@
 
 .flow-engine {
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--raised);
   white-space: pre-wrap;
 }
@@ -131,7 +131,6 @@
   margin: 0;
 }
 
-.flow-hint,
 .flow-empty {
   color: var(--muted);
 }
@@ -142,18 +141,13 @@
   text-align: center;
 }
 
-.flow-error {
-  color: var(--error);
-  white-space: pre-wrap;
-}
-
 .flow-canvas {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 34%);
   min-height: 0;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
 }
 
 .flow-canvas:not(:has(> aside)) {
@@ -244,7 +238,7 @@
   margin: 0;
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
 }
 
 .flow-check {
@@ -259,7 +253,7 @@
   gap: 6px;
   padding: 8px 10px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--chrome);
 }
 
@@ -274,7 +268,7 @@
   gap: 6px;
   padding: 8px 10px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
 }
 
 .flow-unset p {
@@ -289,9 +283,9 @@
 .flow pre {
   margin: 4px 0;
   padding: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--chrome);
-  font: 12px/1.5 ui-monospace, Menlo, monospace;
+  font: var(--font-note) / 1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -303,7 +297,7 @@
   box-sizing: border-box;
   padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-float);
   background: var(--chrome);
 }
 
@@ -315,7 +309,7 @@
 
 .flow-node > span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-small);
 }
 
 .flow-node .state {

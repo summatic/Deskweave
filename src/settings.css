@@ -5,20 +5,12 @@
   max-height: calc(100vh - 80px);
   box-sizing: border-box;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--chrome);
-  color: var(--text);
   overflow: hidden;
 }
 
 .settings[open] {
   display: flex;
   flex-direction: column;
-}
-
-.settings::backdrop {
-  background: rgb(0 0 0 / 40%);
 }
 
 .settings > header {
@@ -102,7 +94,7 @@
 .settings kbd {
   padding: 1px 7px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background: var(--bg);
   font: inherit;
 }
@@ -133,21 +125,17 @@
   justify-content: flex-end;
 }
 
-.settings .flow-hint {
-  color: var(--muted);
-}
-
 .settings :is(h2, h3, p) {
   margin: 0;
 }
 
 .settings h2 {
-  font-size: 15px;
+  font-size: var(--font-title);
 }
 
 .settings h3 {
   padding: 14px 0 6px;
-  font-size: 11px;
+  font-size: var(--font-small);
   font-weight: 400;
   color: var(--muted);
 }
@@ -182,17 +170,6 @@
   padding: 4px 9px;
 }
 
-.settings .muted {
-  color: var(--muted);
-}
-
-.settings button.primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--bg);
-  font-weight: 600;
-}
-
 .account-row {
   padding: 10px 0;
   border-top: 1px solid var(--line);
@@ -223,7 +200,7 @@
   gap: 8px;
   margin-top: 8px;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--bg);
 }
 
@@ -232,9 +209,8 @@
   min-width: 0;
 }
 
-.settings .account-warning {
+.settings .error {
   margin-top: 6px;
-  color: var(--error);
 }
 
 .window-name {
@@ -266,7 +242,7 @@
   flex: none;
   padding: 3px;
   border: 1px solid;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
 }
 
 .assistants,

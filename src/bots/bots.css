@@ -24,12 +24,12 @@
 }
 
 .bot-form h3 {
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 
 .bot-form :is(p, small) {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-note);
 }
 
 .bot-form label:not(.bot-check) {
@@ -44,11 +44,6 @@
 
 .bot-form section > button {
   align-self: flex-start;
-}
-
-.bot-form .bot-error {
-  color: var(--error);
-  white-space: pre-wrap;
 }
 
 .bot-form .flow-choice {
@@ -82,7 +77,7 @@
 
 .bot-hook > .bot-command {
   flex: 3 1 220px;
-  font-family: ui-monospace, Menlo, monospace;
+  font-family: var(--mono);
 }
 
 /* In view while the form scrolls. */
@@ -98,6 +93,6 @@
   background: var(--bg);
 }
 
-.bot-form > footer > .bot-error {
+.bot-form > footer > .error {
   width: 100%;
 }

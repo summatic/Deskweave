@@ -8,7 +8,7 @@
   border-top: 1px solid var(--line);
   background: var(--chrome);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-small);
   white-space: nowrap;
   user-select: none;
 }
@@ -45,7 +45,7 @@
 
 .status-space {
   padding: 0 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: var(--accent);
   color: var(--bg);
   font-weight: 600;
@@ -76,12 +76,8 @@
   right: auto;
   margin: 0 0 6px;
   padding: 10px 12px;
-  font-size: 12px;
+  font-size: var(--font-note);
   user-select: text;
-}
-
-.status-bar .muted {
-  color: var(--muted);
 }
 
 .status-bar p {

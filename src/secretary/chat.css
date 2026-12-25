@@ -29,7 +29,7 @@
 
 .look-now h2 {
   padding-bottom: 4px;
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -47,12 +47,6 @@
   align-items: center;
   gap: 8px;
   padding: 4px 8px;
-  border: 0;
-  background: none;
-}
-
-.look-now button:hover {
-  background: var(--raised);
 }
 
 .look-now button > span:not([class]) {
@@ -108,14 +102,14 @@
 }
 
 .chat-start h1 {
-  font-size: 15px;
+  font-size: var(--font-title);
   color: var(--text);
 }
 
 .chat-day {
   padding: 14px 0 4px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -124,7 +118,7 @@
 }
 
 .turn > header {
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -152,12 +146,12 @@
 .turn[data-from="user"] > p:not(.turn-state) {
   max-width: 85%;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-float);
   background: var(--raised);
 }
 
 .turn > .turn-state {
-  font-size: 12px;
+  font-size: var(--font-note);
   color: var(--muted);
 }
 
@@ -168,7 +162,7 @@
   margin-top: 8px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-float);
   background: var(--chrome);
 }
 
@@ -189,7 +183,7 @@
 
 .turn-by,
 .task-handover {
-  font-size: 12px;
+  font-size: var(--font-note);
   color: var(--muted);
 }
 
@@ -197,7 +191,6 @@
   margin-left: 4px;
 }
 
-.task-error,
 .composer p {
   color: var(--error);
 }
@@ -213,7 +206,7 @@
   gap: 6px;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-dialog);
   background: var(--chrome);
 }
 
@@ -287,8 +280,6 @@
   max-width: 180px;
   padding: 3px 8px;
   overflow: hidden;
-  border: 0;
-  background: none;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
@@ -302,17 +293,9 @@
   padding-inline: 4px;
 }
 
-.chat-bar button:hover:enabled {
-  background: var(--raised);
-}
-
 .chat-bar button[aria-pressed="true"] {
   background: var(--raised);
   color: var(--text);
-}
-
-.chat-bar button:disabled {
-  opacity: 0.5;
 }
 
 .chat-mark {
@@ -320,7 +303,7 @@
   align-items: center;
   gap: 10px;
   padding: 14px 0;
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -340,17 +323,11 @@
 }
 
 .chat-closed h2 {
-  font-size: 11px;
+  font-size: var(--font-small);
 }
 
 .chat-closed button {
-  border: 0;
-  background: none;
   color: var(--text);
-}
-
-.chat-closed button:hover {
-  background: var(--raised);
 }
 
 .adopt {
@@ -399,7 +376,7 @@
 }
 
 .memory :is(h2, h3) {
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 

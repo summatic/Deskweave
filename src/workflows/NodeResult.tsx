@@ -57,18 +57,18 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
         <StateName state={phase} />{" "}
         {duration(step.started_at, step.finished_at, Date.now())}
       </p>
-      {reason && <p className="flow-hint">{reason}</p>}
-      {phase === "failed" && step.attempts.length === 0 && !reason && step.output_summary && <p className="flow-error">{step.output_summary}</p>}
+      {reason && <p className="muted">{reason}</p>}
+      {phase === "failed" && step.attempts.length === 0 && !reason && step.output_summary && <p className="error">{step.output_summary}</p>}
       <ol className="flow-attempts">
         {step.attempts.map((attempt) => (
           <li key={attempt.id}>
             {[AGENT_NAMES[attempt.agent] ?? attempt.agent, attempt.model_resolved ?? attempt.model, attempt.effort].filter(Boolean).join(" · ")}{" "}
             {duration(attempt.started_at, attempt.finished_at, Date.now())}
-            {attempt.fail_class && <span className="flow-error"> {failureName(attempt.fail_class)}</span>}
+            {attempt.fail_class && <span className="error"> {failureName(attempt.fail_class)}</span>}
           </li>
         ))}
       </ol>
-      {error && <p className="flow-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {failedCheck && (
         <>
           <h4>확인 명령 실패</h4>
@@ -95,7 +95,7 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
             </button>
           </h4>
           <pre>{answer.text}</pre>
-          {answer.truncated && <p className="flow-hint">길어서 앞부분만 보입니다.</p>}
+          {answer.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
         </>
       )}
       {review}

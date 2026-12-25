@@ -132,7 +132,7 @@ function SchedulesPane({ space, visible, params, setParams, open, notify }: Pane
       <div className="schedules-row">
         <button onClick={() => setDraft(newDraft(space.root, new Date()))}>예약 추가</button>
       </div>
-      {answer.schedules.length === 0 && <p className="schedules-meta">정한 시각에 워크플로우를 시작합니다. 아직 예약이 없습니다.</p>}
+      {answer.schedules.length === 0 && <p className="muted">정한 시각에 워크플로우를 시작합니다. 아직 예약이 없습니다.</p>}
       <ul className="schedules-list" aria-label="예약">
         {inOrder(answer.schedules).map((row) => (
           <ScheduleItem
@@ -145,7 +145,7 @@ function SchedulesPane({ space, visible, params, setParams, open, notify }: Pane
           />
         ))}
       </ul>
-      <p className="schedules-meta">
+      <p className="muted">
         앱을 닫아도 실행됩니다. Mac이 꺼져 있거나 잠자는 동안 지난 예약은 Mac을 깨우거나 앱을 다시 열었을 때 한 번 실행합니다.
       </p>
     </div>
@@ -192,10 +192,10 @@ function ScheduleItem({ row, workflows, onEdit, onChange, onShow }: ItemProps) {
       <div>
         {describeTiming(row)}, {describeNext(row)}
       </div>
-      {row.definition && <div className="schedules-meta">{workflowName(row.definition.workflow, workflows)}</div>}
+      {row.definition && <div className="muted">{workflowName(row.definition.workflow, workflows)}</div>}
       {last && (
-        <div className="schedules-row schedules-meta">
-          <span className={last.error ? "schedules-error" : undefined}>
+        <div className="schedules-row muted">
+          <span className={last.error ? "error" : undefined}>
             지난 실행 {describeTime(last.started_at)}{" "}
             {last.error ? `시작하지 못함: ${last.error}` : last.mission_status && statusName(last.mission_status)}
           </span>
@@ -217,7 +217,7 @@ function ScheduleItem({ row, workflows, onEdit, onChange, onShow }: ItemProps) {
           )}
         </div>
       ) : (
-        <div className="schedules-meta">Evoroute 설정 파일에 있는 예약이라 여기서 바꿀 수 없습니다.</div>
+        <div className="muted">Evoroute 설정 파일에 있는 예약이라 여기서 바꿀 수 없습니다.</div>
       )}
     </li>
   );
@@ -319,7 +319,7 @@ function ScheduleForm({ space, workflows, draft, setDraft, onCancel, onSave }: F
         이름
         <input value={draft.name} maxLength={80} placeholder="비워 두면 맡길 일의 첫 줄을 씁니다" onChange={(event) => set({ name: event.target.value })} />
       </label>
-      {error && <p className="schedules-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="schedules-row">
         <button disabled={saving}>저장</button>
         <button type="button" onClick={onCancel}>

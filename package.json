@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "design": "vite --port 1430 --open /design/preview/",
     "build": "tsc --noEmit && vite build",
     "test": "node --test test/*.test.ts",
     "tauri": "tauri"

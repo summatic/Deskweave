@@ -1,0 +1,107 @@
+import "./fake.ts";
+import type { CSSProperties, ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import tokens from "../../src/design/tokens.css?raw";
+import * as icons from "../../src/icons.tsx";
+import { StateMark, StateName } from "../../src/state.tsx";
+import { STATES } from "../../src/states.ts";
+import { startTheme } from "../../src/theme.ts";
+import { THEMES } from "../../src/themes.ts";
+import { startUiSettings } from "../../src/ui-settings.ts";
+
+/** Reads the names from the file itself, so that a new measure shows up here at once. */
+const named = (start: string) => [...tokens.matchAll(/^ {2}--([\w-]+):/gm)].map(([, name]) => name).filter((name) => name.startsWith(start));
+const COLORS = [...Object.keys(THEMES[0].colors), "accent", "state-running", "state-feedback", "state-done", "added-bg", "removed-bg"];
+const { Logo, ...lineIcons } = icons;
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Parts() {
+  const theme = new URLSearchParams(location.search).get("theme");
+  return (
+    <main className="parts">
+      <h1>{THEMES.find(({ id }) => id === theme)?.name ?? "시스템 설정에 따른 테마"}</h1>
+      <Part title="색 · var(--이름)">
+        {COLORS.map((name) => (
+          <span key={name} className="color" style={{ "--color": `var(--${name})` } as CSSProperties}>
+            {name}
+          </span>
+        ))}
+      </Part>
+      <Part title="글자 · var(--font-…)">
+        {named("font-").map((name) => (
+          <p key={name} style={{ fontSize: `var(--${name})` }}>
+            {name} · 한 책상에 엮는 작업 공간 Aa 123
+          </p>
+        ))}
+        <p className="muted">.muted · 덧붙이는 설명</p>
+        <p className="error">.error · 저장하지 못했습니다.</p>
+      </Part>
+      <Part title="모서리 · var(--radius-…)">
+        {named("radius-").map((name) => (
+          <span key={name} className="corner" style={{ borderRadius: `var(--${name})` }}>
+            {name.slice("radius-".length)}
+          </span>
+        ))}
+      </Part>
+      <Part title="버튼">
+        <button className="primary">.primary</button>
+        <button>기본</button>
+        <button className="quiet">.quiet</button>
+        <button aria-label="닫기" className="quiet">
+          <icons.CloseIcon />
+        </button>
+        <button className="primary" disabled>
+          .primary 꺼짐
+        </button>
+        <button disabled>꺼짐</button>
+      </Part>
+      <Part title="입력">
+        <input placeholder="작업 찾기" />
+        <select>
+          <option>모든 상태</option>
+        </select>
+        <textarea rows={2} placeholder="고칠 점이나 덧붙일 말" />
+        <label>
+          <input type="checkbox" defaultChecked /> 켜고 끄기
+        </label>
+      </Part>
+      <Part title="상태">
+        {STATES.map((state) => (
+          <span key={state} className="part-state">
+            <StateName state={state} />
+            <StateMark state={state} />
+          </span>
+        ))}
+        <span className="count">3</span>
+        <span className="unread" />
+      </Part>
+      <Part title="메뉴 · .menu">
+        <div className="menu">
+          <span className="menu-title">.menu-title</span>
+          <button>이름 바꾸기</button>
+          <button>삭제</button>
+        </div>
+      </Part>
+      <Part title="아이콘 · src/icons.tsx">
+        <Logo personal="var(--personal)" work="var(--work)" />
+        {Object.entries(lineIcons).map(([name, Icon]) => (
+          <span key={name} title={name}>
+            <Icon />
+          </span>
+        ))}
+      </Part>
+    </main>
+  );
+}
+
+startTheme();
+startUiSettings();
+createRoot(document.getElementById("app")!).render(<Parts />);

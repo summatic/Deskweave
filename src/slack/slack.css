@@ -38,7 +38,7 @@
 
 .slack-connect h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-title);
 }
 
 .slack-connect ol {
@@ -54,7 +54,7 @@
   color: var(--muted);
 }
 
-.slack-connect > .slack-error {
+.slack.slack-connect > .error {
   padding: 0;
 }
 
@@ -66,19 +66,15 @@
   margin: 0 6px 0 0;
 }
 
-.slack-hint {
-  color: var(--muted);
-}
-
 .slack-manifest pre {
   max-height: 200px;
   margin: 6px 0;
   padding: 8px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: var(--raised);
-  font-size: 11px;
+  font-size: var(--font-small);
 }
 
 .slack-token-field {
@@ -128,9 +124,8 @@
   flex: 1;
 }
 
-.slack-error {
+.slack .error {
   padding: 0 12px;
-  color: var(--error);
 }
 
 /* Reversed so that it starts at the newest message and stays there as messages arrive. */
@@ -168,7 +163,7 @@
 
 .slack code {
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-small);
   background: var(--raised);
 }
 
@@ -199,7 +194,7 @@
 
 .slack-manage h3 {
   margin: 12px 0 0;
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 
 .slack-bot {
@@ -243,13 +238,13 @@
   resize: vertical;
 }
 
-.slack-send .slack-error {
+.slack .slack-send .error {
   padding: 0;
 }
 
 .slack-send summary {
   padding-bottom: 6px;
-  font-size: 12px;
+  font-size: var(--font-note);
   color: var(--muted);
 }
 
@@ -279,5 +274,5 @@
 .slack-send li small {
   display: block;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-small);
 }

@@ -99,7 +99,7 @@ function AgentsPane({ space, visible, params, setParams, open, notify }: Props) 
             <li key={mission.id}>
               <button aria-pressed={mission.id === params.selected} onClick={() => setParams({ selected: mission.id })}>
                 <span className="agents-title">{withoutScheduleTag(mission.title ?? mission.id)}</span>
-                <span className="agents-meta">
+                <span className="muted">
                   <StatusBadge mission={mission} />
                   {mission.agents.map((agent) => AGENT_NAMES[agent] ?? agent).join(", ")}{" "}
                   {duration(mission.started_at, mission.finished_at, Date.now())}
@@ -107,13 +107,13 @@ function AgentsPane({ space, visible, params, setParams, open, notify }: Props) 
               </button>
             </li>
           ))}
-          {missions.length === 0 && <li className="agents-empty">아직 맡긴 작업이 없습니다.</li>}
+          {missions.length === 0 && <li className="muted">아직 맡긴 작업이 없습니다.</li>}
         </ul>
       </div>
       {params.selected ? (
         <MissionView key={params.selected} id={params.selected} visible={visible} open={open} notify={notify} />
       ) : (
-        <p className="agents-empty">작업을 고르면 진행 상황과 결과가 보입니다.</p>
+        <p className="muted">작업을 고르면 진행 상황과 결과가 보입니다.</p>
       )}
     </div>
   );
@@ -214,7 +214,7 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
         )}
         <button disabled={sending || prompt.trim() === "" || folder.trim() === ""}>맡기기</button>
       </div>
-      {error && <p className="agents-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
 }
@@ -248,7 +248,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
     }
   });
 
-  if (!detail) return <p className="agents-empty">{error || "불러오는 중입니다…"}</p>;
+  if (!detail) return <p className="muted">{error || "불러오는 중입니다…"}</p>;
   const { mission, steps } = detail;
   const attempts = steps.flatMap((step) => step.attempts);
   const clone = changedClone(detail);
@@ -281,16 +281,16 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
         )}
         {clone && <button onClick={() => open("changes", { folder: clone, node: undefined })}>변경 보기</button>}
       </div>
-      {error && <p className="agents-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <p className="agents-prompt">{mission.inputs.prompt}</p>
-      <p className="agents-meta">{mission.inputs.folder}</p>
-      {mission.status === "failed" && attempts.length === 0 && <p className="agents-error">지금 일을 맡을 수 있는 에이전트가 없었습니다.</p>}
+      <p className="muted">{mission.inputs.folder}</p>
+      {mission.status === "failed" && attempts.length === 0 && <p className="error">지금 일을 맡을 수 있는 에이전트가 없었습니다.</p>}
       <ol className="agents-attempts">
         {attempts.map((attempt) => (
           <li key={attempt.id}>
             {AGENT_NAMES[attempt.agent] ?? attempt.agent} {attempt.model_resolved}{" "}
             {duration(attempt.started_at, attempt.finished_at, Date.now())}
-            {attempt.fail_class && <span className="agents-error"> {failureName(attempt.fail_class)}</span>}
+            {attempt.fail_class && <span className="error"> {failureName(attempt.fail_class)}</span>}
           </li>
         ))}
       </ol>
@@ -300,7 +300,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
             결과 <button onClick={() => copy(result.final_output?.text ?? "")}>복사</button>
           </h3>
           <pre>{result.final_output.text}</pre>
-          {result.final_output.truncated && <p className="agents-meta">길어서 앞부분만 보입니다.</p>}
+          {result.final_output.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
         </>
       )}
       {command && (

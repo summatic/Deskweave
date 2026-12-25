@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { stateColors, THEMES } from "../src/themes.ts";
+
+const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+const files = readdirSync(new URL("../src", import.meta.url), { recursive: true, encoding: "utf8" });
+const TOKENS = "design/tokens.css";
+/** Comments keep their lines, so that a message names the right one. */
+const uncommented = (css: string) => css.replace(/\/\*[^]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+const styles = files.filter((file) => file.endsWith(".css")).map((file) => ({ file, css: uncommented(read(file)) }));
+const pages = files.filter((file) => /\.tsx?$/.test(file)).map((file) => ({ file, text: read(file) }));
+const tokens = [...uncommented(read(TOKENS)).matchAll(/^ {2}--([\w-]+):/gm)].map(([, name]) => name);
+
+/** Every place outside the tokens where the CSS matches. */
+const found = (wrong: RegExp) =>
+  styles
+    .filter(({ file }) => file !== TOKENS)
+    .flatMap(({ file, css }) => css.split("\n").flatMap((line, at) => (wrong.test(line) ? [`src/${file}:${at + 1} ${line.trim()}`] : [])));
+
+test("colours come from the themes and the tokens", () => {
+  assert.deepEqual(found(/#[0-9a-f]{3,8}\b(?=[^{]*;)|\b(rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(|: *(white|black)\b/i), []);
+  const inPages = pages.filter(({ file, text }) => file !== "themes.ts" && /["'`]#[0-9a-f]{3,8}["'`]/i.test(text));
+  assert.deepEqual(inPages.map(({ file }) => file), []);
+});
+
+test("sizes of text come from the tokens", () => {
+  // `em` is fine for headings in a document, whose size the user sets.
+  assert.deepEqual(found(/\bfont(-size)?:[^;]*\d(px|rem|pt)\b/), []);
+});
+
+test("corners come from the tokens", () => {
+  // One or two pixels only take the edge off a mark.
+  assert.deepEqual(found(/\bborder(-[a-z]+)*-radius:[^;]*\b([3-9]|\d\d+)px/), []);
+});
+
+test("what lies over the whole window has a named layer", () => {
+  assert.deepEqual(found(/\bz-index: *\d\d/), []);
+});
+
+test("every variable that is used is set somewhere, and every token is used", () => {
+  const all = [...styles.map(({ css }) => css), ...pages.map(({ text }) => text)].join("\n");
+  const used = new Set([...all.matchAll(/var\(--([\w-]+)/g)].map(([, name]) => name));
+  const set = new Set([...all.matchAll(/--([\w-]+)["']?\s*[:,]/g)].map(([, name]) => name));
+  const fromTheme = [...Object.keys(THEMES[0].colors), ...Object.keys(stateColors(THEMES[0])).map((name) => `state-${name}`)];
+  const known = new Set([...set, ...fromTheme]);
+  assert.deepEqual([...used].filter((name) => !known.has(name)), []);
+  assert.deepEqual(tokens.filter((name) => !used.has(name)), []);
+});

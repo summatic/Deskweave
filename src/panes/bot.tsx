@@ -104,7 +104,7 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
         <h3>가드레일</h3>
         <p>지시문과 달리 봇이 어길 수 없습니다. 막힌 일을 세 번 시도하면 그 작업은 실패로 끝납니다.</p>
         {other && needsClaude(bot) && (
-          <p className="bot-error" role="alert">
+          <p className="error" role="alert">
             {other}는 막을 것, 최대 차례 수, 훅을 지키지 못합니다. Claude Code를 고르거나 이 설정을 비워 주세요.
           </p>
         )}
@@ -186,7 +186,7 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
       )}
       <footer>
         {error && (
-          <p className="bot-error" role="alert">
+          <p className="error" role="alert">
             {error}
           </p>
         )}

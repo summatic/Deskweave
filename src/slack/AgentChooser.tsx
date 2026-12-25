@@ -34,7 +34,7 @@ export function AgentChooser({ settings, channel, change, open }: AgentChooserPr
     <>
       <h3>#{channel.name}의 봇</h3>
       <p>추가한 봇은 왼쪽 봇 목록에 늘 나옵니다.</p>
-      {error && <p className="slack-error">{error}</p>}
+      {error && <p className="error">{error}</p>}
       {added.map((agent) => (
         <div key={agent.id} className="slack-bot">
           <strong>{agent.name}</strong>
