@@ -1,3 +1,38 @@
+/* The rooms beside the open one. */
+.slack-window {
+  display: flex;
+  height: 100%;
+  container-type: size;
+}
+
+.slack-window > nav {
+  flex: 0 0 200px;
+  box-sizing: border-box;
+  padding: var(--space-6);
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+.slack-window > .slack {
+  flex: 1;
+  min-width: 0;
+}
+
+@container (max-width: 520px) {
+  .slack-window > nav {
+    flex-basis: 132px;
+  }
+
+  .kakao-room > time {
+    display: none;
+  }
+
+  .kakao-room > :not(.avatar, .count, small) {
+    grid-column: 2 / -1;
+  }
+}
+
 .slack {
   display: flex;
   flex-direction: column;
@@ -10,12 +45,23 @@
   margin: var(--space-6) 0;
 }
 
-.slack nav {
+.slack-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-4);
-  padding: var(--space-6) var(--space-10);
+  padding: var(--space-6) var(--space-12);
   border-bottom: 1px solid var(--line);
+}
+
+.slack-bar h2 {
+  flex: 1;
+  min-width: 100px;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .slack-center {
@@ -125,30 +171,98 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 var(--space-12);
+  padding: 0 0 var(--space-12);
 }
 
-.slack article {
-  padding: var(--space-8) 0;
+.slack-scroll p,
+.slack-scroll > div > button {
+  margin: var(--space-12);
 }
 
-.slack article header {
+.slack-message {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  column-gap: var(--space-10);
+  padding: var(--space-4) var(--space-12);
+}
+
+.slack-message:has(> .avatar) {
+  padding-top: var(--space-8);
+}
+
+.slack-message:hover {
+  background: var(--chrome);
+}
+
+.slack-message > div {
+  min-width: 0;
+}
+
+.slack-message header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-8);
-  padding: 0;
-  border: 0;
-  background: none;
-  white-space: normal;
+  gap: 0 var(--space-6);
 }
 
 .slack-via {
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-small);
+  background: var(--raised);
   color: var(--muted);
+  font-size: var(--font-small);
+}
+
+.slack-time {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--font-small);
+}
+
+/* In the place of the picture, only when it is looked for. */
+.slack-message > .slack-time {
+  align-self: start;
+  padding-top: var(--space-2);
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.slack-message:hover > .slack-time,
+.slack-message > .slack-time:focus-visible {
+  opacity: 1;
 }
 
 .slack-text {
+  font-size: var(--reading-size);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.slack-mention {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--picked);
+  color: var(--accent);
+}
+
+.slack-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+  padding: var(--space-6) var(--space-10);
+  overflow-wrap: anywhere;
+}
+
+.slack-thread {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-6));
+  padding: var(--space-2) var(--space-6);
+  color: var(--accent);
 }
 
 .slack-link {
@@ -162,18 +276,94 @@
   user-select: text;
 }
 
-.slack article header .slack-link {
+.slack-replies .slack-message {
+  padding-inline: 0;
+}
+
+.kakao-room {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  column-gap: var(--space-8);
+}
+
+.kakao-room > .avatar {
+  grid-row: span 2;
+}
+
+.kakao-room > :not(.avatar, .count) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kakao-room > small {
+  grid-column: 2;
+}
+
+.kakao-room > .count {
+  justify-self: end;
+}
+
+.kakao-room :is(small, time) {
   color: var(--muted);
+  font-size: var(--font-small);
 }
 
-.slack-replies {
-  margin-top: var(--space-4);
+.kakao-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-12);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--font-note);
 }
 
-.slack-replies article {
-  margin-left: var(--space-6);
-  padding: var(--space-6) 0 var(--space-6) var(--space-10);
-  border-left: 2px solid var(--line);
+.kakao-more button {
+  flex: none;
+  color: var(--text);
+}
+
+.kakao-line {
+  display: grid;
+  grid-template-columns: 32px fit-content(70%) minmax(max-content, 1fr);
+  gap: var(--space-2) var(--space-8);
+  padding: var(--space-2) var(--space-12);
+}
+
+.kakao-line:has(> header) {
+  padding-top: var(--space-10);
+}
+
+.kakao-line > .avatar {
+  grid-row: span 2;
+}
+
+.kakao-line > :is(header, .bubble) {
+  grid-column: 2;
+}
+
+.kakao-line > header {
+  grid-column-end: span 2;
+  color: var(--muted);
+  font-size: var(--font-note);
+}
+
+.kakao-line > time {
+  align-self: end;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--font-small);
+}
+
+.kakao-line[data-mine] {
+  grid-template-columns: minmax(max-content, 1fr) fit-content(70%);
+}
+
+.kakao-line[data-mine] > time {
+  grid-row: 1;
+  text-align: right;
 }
 
 .slack-manage h3 {
@@ -203,21 +393,42 @@
 
 .slack-send {
   padding: var(--space-6) var(--space-12) var(--space-8);
-  border-top: 1px solid var(--line);
 }
 
 .slack-send form {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--bg);
 }
 
-.slack-send select {
-  max-width: 120px;
+.slack-send form:focus-within {
+  border-color: var(--accent);
 }
 
 .slack-send textarea {
-  flex: 1;
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  font-size: var(--reading-size);
+  resize: none;
+  field-sizing: content;
+}
+
+.slack-send textarea:focus-visible {
+  outline: none;
+}
+
+.slack-send form > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+
+.slack-send select {
   min-width: 0;
 }
 

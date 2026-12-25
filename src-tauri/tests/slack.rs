@@ -127,9 +127,9 @@ fn answer(target: &str) -> (&'static str, Value) {
     }
     if has("/users.info") {
         let user = if has("user=U1") {
-            json!({"name": "han", "profile": {"display_name": "한 <석>"}})
+            json!({"name": "han", "profile": {"display_name": "한 <석>", "image_72": "https://avatars.slack-edge.com/han.png"}})
         } else if has("user=UBOT") {
-            json!({"name": "muse", "is_bot": true, "profile": {"real_name": "Muse 봇"}})
+            json!({"name": "muse", "is_bot": true, "profile": {"real_name": "Muse 봇", "image_72": "https://elsewhere.example.com/muse.png"}})
         } else {
             return ok(json!({"ok": false, "error": "user_not_found"}));
         };
@@ -192,13 +192,13 @@ fn shows_who_posted_and_the_full_text() {
     assert_eq!(
         page,
         json!({"hasMore": true, "messages": [
-            {"ts": "2.000000", "author": "한 <석>", "via": null, "replies": 0, "link": link("2"),
+            {"ts": "2.000000", "author": "한 <석>", "photo": "https://avatars.slack-edge.com/han.png", "via": null, "replies": 0, "link": link("2"),
                 "text": "<@UBOT|Muse 봇> &lt;안녕&gt; <@UGONE|UGONE>", "files": ["표.png"]},
-            {"ts": "3.000000", "author": "Muse 봇", "via": null, "replies": 2, "link": link("3"),
+            {"ts": "3.000000", "author": "Muse 봇", "photo": null, "via": null, "replies": 2, "link": link("3"),
                 "text": "보고\n<@U1|한 &lt;석&gt;> 확인", "files": []},
-            {"ts": "4.000000", "author": "한 <석>", "via": "Muse", "replies": 0, "link": link("4"),
+            {"ts": "4.000000", "author": "한 <석>", "photo": "https://avatars.slack-edge.com/han.png", "via": "Muse", "replies": 0, "link": link("4"),
                 "text": "내 이름으로 올린 글", "files": []},
-            {"ts": "5.000000", "author": "알림", "via": null, "replies": 0, "link": link("5"),
+            {"ts": "5.000000", "author": "알림", "photo": null, "via": null, "replies": 0, "link": link("5"),
                 "text": "예약\n7시\n대체 글", "files": []}
         ]})
     );

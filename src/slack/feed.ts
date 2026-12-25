@@ -1,6 +1,8 @@
 export interface Message {
   ts: string;
   author: string;
+  /** Where Slack keeps the picture of the author. */
+  photo: string | null;
   via: string | null;
   text: string;
   files: string[];

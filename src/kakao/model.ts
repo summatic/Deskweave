@@ -1,5 +1,7 @@
 /** What src-tauri/src/kakao answers, and how it is told to the user. No DOM here, for the tests. */
 
+import type { Send } from "../slack/model.ts";
+
 /** The channel that messages to KakaoTalk rooms have in the records. */
 export const KAKAO = "kakaotalk";
 
@@ -13,7 +15,17 @@ export interface Room {
 
 export interface Heard {
   room: string;
-  messages: { text: string; time: string }[];
+  messages: Written[];
+}
+
+export interface Written {
+  /** Null if it is not known. It may be the user then. */
+  by: string | null;
+  text: string;
+  /** As KakaoTalk writes it. Empty if it is not known. */
+  time: string;
+  /** When the app read it, in the Mac's own time: `2026-12-25 14:20 (오늘)`. */
+  seen: string;
 }
 
 export interface KakaoView {
@@ -47,4 +59,42 @@ export function choices({ rooms, all, seen }: KakaoView): { name: string; picked
     picked: rooms.includes(name),
     twice: seen.filter((room) => room.name === name).length > 1,
   }));
+}
+
+export interface Line extends Omit<Written, "seen"> {
+  /** Sent from this app. What the user wrote elsewhere cannot be told apart. */
+  mine: boolean;
+  /** When the app read it, in Unix milliseconds. */
+  at: number;
+}
+
+/** A room in the list, with what was read in it. */
+export interface Talk {
+  name: string;
+  last: string;
+  time: string;
+  unread: string;
+  lines: Line[];
+}
+
+/** What was sent shows up in the room this soon. The same short words later may be somebody else's. */
+const SHOWN_WITHIN_MS = 60 * 60_000;
+
+const plain = (text: string) => text.split(/\s+/).join(" ").trim();
+
+/** The picked rooms, in the order of KakaoTalk's own list and then those that are out of view. */
+export function talks({ rooms, seen, heard }: KakaoView, sends: Send[]): Talk[] {
+  const inView = [...new Set(seen.map(({ name }) => name))].filter((name) => rooms.includes(name));
+  const names = [...inView, ...rooms.filter((name) => !inView.includes(name))];
+  return names.map((name) => {
+    const sent = sends.filter(({ channel, agent, state }) => channel === KAKAO && agent === name && state === "sent");
+    const lines = (heard.find(({ room }) => room === name)?.messages ?? []).map(({ seen, ...message }) => {
+      const at = Date.parse(`${seen.slice(0, 10)}T${seen.slice(11, 16)}`);
+      // The time of reading has no seconds.
+      const isSent = (send: Send) => plain(send.text) === plain(message.text) && at > send.at - 60_000 && at < send.at + SHOWN_WITHIN_MS;
+      return { ...message, at, mine: message.by === null && sent.some(isSent) };
+    });
+    const room = seen.find((room) => room.name === name);
+    return { name, last: room?.last ?? lines.at(-1)?.text ?? "", time: room?.time ?? "", unread: room?.unread ?? "", lines };
+  });
 }

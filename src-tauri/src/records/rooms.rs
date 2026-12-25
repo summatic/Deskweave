@@ -21,6 +21,7 @@ const LISTED_BEFORE: i64 = 60_000;
 const HEARD: &str = "
 WITH mine AS (
   SELECT seq, room, coalesce(sender || ': ', '') || text AS text, time, at,
+    CASE WHEN log IS NOT NULL THEN coalesce(sender, room) END AS writer,
     row_number() OVER (PARTITION BY room ORDER BY seq DESC) AS back
   FROM room_messages WHERE room IN (SELECT value FROM json_each(?1))
 ), wanted AS (
@@ -35,7 +36,7 @@ SELECT room, substr(text, 1, 1000), time,
   strftime('%Y-%m-%d %H:%M', at / 1000, 'unixepoch', 'localtime') ||
   CASE julianday('now', 'localtime', 'start of day')
     - julianday(at / 1000, 'unixepoch', 'localtime', 'start of day')
-    WHEN 0 THEN ' (오늘)' WHEN 1 THEN ' (어제)' ELSE '' END
+    WHEN 0 THEN ' (오늘)' WHEN 1 THEN ' (어제)' ELSE '' END, writer
 FROM mine WHERE seq IN wanted ORDER BY room, seq";
 
 /// The words to look for. Korean puts particles at the end of a word, so it also counts without its
@@ -71,6 +72,7 @@ pub(super) fn heard(
             text: row.get(1)?,
             time: row.get(2)?,
             seen: row.get(3)?,
+            by: row.get(4)?,
         };
         Ok((row.get::<_, String>(0)?, message))
     })?;

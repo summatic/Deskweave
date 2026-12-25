@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { Avatar } from "../avatar.tsx";
+import { clockOf, dayOf, follows } from "../days.ts";
+import { ChevronIcon, DocumentIcon } from "../icons.tsx";
 import { definePane, type PaneProps } from "../pane.ts";
 import { AgentChooser } from "../slack/AgentChooser.tsx";
 import { AgentComposer } from "../slack/AgentComposer.tsx";
@@ -90,39 +93,48 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
     );
   }
   return (
-    <div className="slack">
-      <nav>
-        {settings.channels.map(({ id, name }) => (
-          <button key={id} aria-pressed={id === channel?.id} onClick={() => setParams({ channel: id })}>
-            #{name}
+    <div className="slack-window">
+      {settings.channels.length > 1 && (
+        <nav>
+          {settings.channels.map(({ id, name }) => (
+            <button key={id} className="quiet row" aria-current={id === channel?.id} onClick={() => setParams({ channel: id })}>
+              <span className="muted">#</span> {name}
+            </button>
+          ))}
+        </nav>
+      )}
+      <div className="slack">
+        <header className="slack-bar">
+          <h2>
+            {channel && <span className="muted">#</span>} {channel?.name ?? settings.team}
+          </h2>
+          <button className="quiet" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+            채널과 봇 관리
           </button>
-        ))}
-        <button aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-          채널과 봇 관리
-        </button>
-      </nav>
-      {(choosing || !channel) && (
-        <section className="slack-manage">
-          <ChannelChooser
-            chosen={settings.channels}
-            choose={(channels) => {
-              // Stay open after the first channel, which would otherwise close the list.
-              setChoosing(true);
-              void change("slack_set_channels", { channels });
-            }}
-          />
-          {channel && <AgentChooser key={channel.id} settings={settings} channel={channel} change={change} open={open} />}
-          <footer>
-            <span>{settings.team}</span>
-            <button onClick={() => change("slack_enable", { enabled: false })}>Slack 끄기</button>
-            <button onClick={() => change("slack_disconnect")}>연결 끊기</button>
-          </footer>
-        </section>
-      )}
-      {channel && <ChannelFeed key={channel.id} channel={channel.id} visible={visible} open={open} />}
-      {channel && agents.length > 0 && (
-        <AgentComposer key={`to:${channel.id}`} settings={settings} channel={channel} agents={agents} onConnect={() => setChoosing(true)} />
-      )}
+        </header>
+        {(choosing || !channel) && (
+          <section className="slack-manage">
+            <ChannelChooser
+              chosen={settings.channels}
+              choose={(channels) => {
+                // Stay open after the first channel, which would otherwise close the list.
+                setChoosing(true);
+                void change("slack_set_channels", { channels });
+              }}
+            />
+            {channel && <AgentChooser key={channel.id} settings={settings} channel={channel} change={change} open={open} />}
+            <footer>
+              <span>{settings.team}</span>
+              <button onClick={() => change("slack_enable", { enabled: false })}>Slack 끄기</button>
+              <button onClick={() => change("slack_disconnect")}>연결 끊기</button>
+            </footer>
+          </section>
+        )}
+        {channel && <ChannelFeed key={channel.id} channel={channel.id} visible={visible} open={open} />}
+        {channel && agents.length > 0 && (
+          <AgentComposer key={`to:${channel.id}`} settings={settings} channel={channel} agents={agents} onConnect={() => setChoosing(true)} />
+        )}
+      </div>
     </div>
   );
 }
@@ -230,45 +242,65 @@ function ChannelFeed({ channel, visible, open }: FeedProps) {
           )}
           {feed?.messages.length === 0 && <p>메시지가 없습니다.</p>}
           {!feed && !error && <p>불러오는 중…</p>}
-          {feed?.messages.map((message) => (
-            <MessageView key={message.ts} message={message} open={open}>
-              {message.replies > 0 && <Replies channel={channel} message={message} open={open} />}
-            </MessageView>
-          ))}
+          {feed && (
+            <Messages messages={feed.messages} open={open}>
+              {(message) => message.replies > 0 && <Replies channel={channel} message={message} open={open} />}
+            </Messages>
+          )}
         </div>
       </div>
     </>
   );
 }
 
-interface MessageProps {
-  message: Message;
+interface MessagesProps {
+  messages: Message[];
   open(url: string): void;
-  children?: React.ReactNode;
+  /** The message that these answer. */
+  to?: Message;
+  /** What stands below a message. */
+  children?(message: Message): React.ReactNode;
 }
 
-function MessageView({ message, open, children }: MessageProps) {
-  return (
-    <article>
-      <header>
-        <strong>{message.author}</strong>
-        {message.via && <span className="slack-via">{message.via} 앱으로 보냄</span>}
-        <button className="slack-link" title="Slack에서 열기" onClick={() => open(message.link)}>
-          {formatTime(message.ts)}
-        </button>
-      </header>
-      <div className="slack-text">
-        <Pieces pieces={parseSlackText(message.text)} open={open} />
-        {message.text === "" && message.files.length === 0 && "여기서 표시할 수 없는 메시지입니다. 시각을 누르면 Slack에서 열립니다."}
-      </div>
-      {message.files.map((name, index) => (
-        <button key={index} className="slack-link" onClick={() => open(message.link)}>
-          파일: {name}
-        </button>
-      ))}
-      {children}
-    </article>
-  );
+/** As in Slack: a picture and a name, and what the same person writes next without them. */
+function Messages({ messages, open, to, children }: MessagesProps) {
+  const said = messages.map(({ author, via, ts }) => ({ by: `${author}\n${via ?? ""}`, at: Number(ts) * 1000 }));
+  return messages.map((message, index) => {
+    const { at } = said[index];
+    const { newDay, goesOn } = follows(said[index - 1] ?? (to && { by: "", at: Number(to.ts) * 1000 }), said[index]);
+    const time = (
+      <button className="slack-time" title="Slack에서 열기" onClick={() => open(message.link)}>
+        {clockOf(at)}
+      </button>
+    );
+    return (
+      <Fragment key={message.ts}>
+        {newDay && <div className="day">{dayOf(at)}</div>}
+        <article className="slack-message">
+          {goesOn ? time : <Avatar name={message.author} photo={message.photo} />}
+          <div>
+            {!goesOn && (
+              <header>
+                <strong>{message.author}</strong>
+                {message.via && <span className="slack-via">{message.via} 앱</span>}
+                {time}
+              </header>
+            )}
+            <div className="slack-text">
+              <Pieces pieces={parseSlackText(message.text)} open={open} />
+              {message.text === "" && message.files.length === 0 && "여기서 표시할 수 없는 메시지입니다. 시각을 누르면 Slack에서 열립니다."}
+            </div>
+            {message.files.map((name, index) => (
+              <button key={index} className="slack-file" title="Slack에서 열기" onClick={() => open(message.link)}>
+                <DocumentIcon /> {name}
+              </button>
+            ))}
+            {children?.(message)}
+          </div>
+        </article>
+      </Fragment>
+    );
+  });
 }
 
 function Replies({ channel, message, open }: { channel: string; message: Message; open(url: string): void }) {
@@ -294,11 +326,11 @@ function Replies({ channel, message, open }: { channel: string; message: Message
 
   return (
     <div className="slack-replies">
-      <button className="slack-link" aria-expanded={shown} onClick={() => setShown(!shown)}>
-        답글 {message.replies}개 {shown ? "접기" : "보기"}
+      <button className="quiet slack-thread" aria-expanded={shown} onClick={() => setShown(!shown)}>
+        답글 {message.replies}개 <ChevronIcon />
       </button>
       {shown && error && <p className="error">{error}</p>}
-      {shown && replies.map((reply) => <MessageView key={reply.ts} message={reply} open={open} />)}
+      {shown && <Messages messages={replies} open={open} to={message} />}
     </div>
   );
 }
@@ -309,9 +341,19 @@ function Pieces({ pieces, open }: { pieces: Piece[]; open(url: string): void }) 
       case "text":
         return piece.text;
       case "code":
-        return <code key={index}>{piece.text}</code>;
+        return piece.text.includes("\n") ? (
+          <pre key={index} className="code">
+            {piece.text}
+          </pre>
+        ) : (
+          <code key={index}>{piece.text}</code>
+        );
       case "mention":
-        return <b key={index}>{piece.text}</b>;
+        return (
+          <span key={index} className="slack-mention">
+            {piece.text}
+          </span>
+        );
       case "link":
         return (
           <button key={index} className="slack-link" title={piece.url} onClick={() => open(piece.url)}>
@@ -327,15 +369,6 @@ function Pieces({ pieces, open }: { pieces: Piece[]; open(url: string): void }) 
         );
       }
     }
-  });
-}
-
-function formatTime(ts: string): string {
-  return new Date(Number(ts) * 1000).toLocaleString("ko-KR", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
   });
 }
 

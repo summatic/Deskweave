@@ -115,6 +115,57 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
   border-top: 2px solid var(--state-feedback);
 }
 
+/* Who wrote something: a picture, or the first letter of the name. */
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--radius-float);
+  background: var(--raised);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* What was said in a messenger. data-mine is for what the user wrote. */
+.bubble {
+  width: fit-content;
+  padding: var(--space-6) var(--space-10);
+  border-radius: var(--radius-float);
+  background: var(--raised);
+  font-size: var(--reading-size);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bubble[data-mine] {
+  background: var(--mine);
+}
+
+/* Between the messages of two days. */
+.day {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  color: var(--muted);
+  font-size: var(--font-small);
+}
+
+.day::before,
+.day::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
 /* Something to know about the whole list or pane, above it. */
 .note {
   padding: var(--space-6) var(--space-8);

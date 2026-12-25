@@ -155,7 +155,37 @@ pub struct View {
     room_open: bool,
     /// What the user can pick from.
     seen: Vec<Room>,
-    heard: Vec<Heard>,
+    heard: Vec<Shown>,
+}
+
+/// A room as the user sees it, with the writers apart from what they wrote.
+#[derive(Serialize)]
+struct Shown {
+    room: String,
+    messages: Vec<Written>,
+}
+
+#[derive(Serialize)]
+struct Written {
+    by: Option<String>,
+    #[serde(flatten)]
+    message: Message,
+}
+
+impl Shown {
+    fn of(Heard { room, messages }: Heard) -> Self {
+        let written = |mut message: Message| {
+            let by = message.by.take();
+            let named = by.as_ref().filter(|by| **by != room);
+            let words = named.and_then(|by| message.text.strip_prefix(&format!("{by}: ")));
+            if let Some(words) = words {
+                message.text = words.to_string();
+            }
+            Written { by, message }
+        };
+        let messages = messages.into_iter().map(written).collect();
+        Self { room, messages }
+    }
 }
 
 impl Service {
@@ -201,7 +231,7 @@ impl Service {
             problem: known.problem,
             room_open: known.room_open,
             seen: known.rooms,
-            heard,
+            heard: heard.into_iter().map(Shown::of).collect(),
         })
     }
 

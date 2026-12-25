@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choices, describeKakao, type KakaoView } from "../src/kakao/model.ts";
+import { choices, describeKakao, type KakaoView, talks } from "../src/kakao/model.ts";
+import type { Send } from "../src/slack/model.ts";
 
 const room = (name: string, unread = "") => ({ name, unread, last: "", time: "" });
 const view = (change: Partial<KakaoView>): KakaoView => ({ enabled: true, rooms: [], all: null, problem: null, room_open: false, seen: [], heard: [], ...change });
@@ -25,4 +26,20 @@ test("a picked room out of view can be taken off, and a name that two rooms shar
 test("a room that was left out of all rooms can be put back when it is out of view", () => {
   const shown = choices(view({ rooms: ["가족"], all: { left_out: ["비밀"] }, seen: [room("가족")] }));
   assert.deepEqual(shown.map(({ name, picked }) => [name, picked]), [["가족", true], ["비밀", false]]);
+});
+
+test("only what this app sent just before counts as the user's own", () => {
+  const send = { channel: "kakaotalk", agent: "가족", state: "sent", text: "네  갈게요", at: Date.parse("2026-12-25T14:20:30") } as Send;
+  const said = (by: string | null, text: string, seen: string) => ({ by, text, time: "", seen: `2026-12-25 ${seen} (오늘)` });
+  const messages = [said(null, "네 갈게요", "14:20"), said("가족", "네 갈게요", "14:21"), said(null, "네 갈게요", "18:00"), said(null, "응", "14:20")];
+  const [talk] = talks(view({ rooms: ["가족"], heard: [{ room: "가족", messages }] }), [send]);
+  assert.deepEqual(talk.lines.map(({ mine }) => mine), [true, false, false, false]);
+  const failed = talks(view({ rooms: ["가족"], heard: [{ room: "가족", messages }] }), [{ ...send, state: "unknown" }]);
+  assert.equal(failed[0].lines[0].mine, false);
+});
+
+test("rooms stand as in KakaoTalk's list, and one out of view is still there", () => {
+  const seen = [room("모임", "2"), room("비밀"), room("가족")];
+  const list = talks(view({ rooms: ["먼 방", "가족", "모임"], seen }), []);
+  assert.deepEqual(list.map(({ name, unread }) => [name, unread]), [["모임", "2"], ["가족", ""], ["먼 방", ""]]);
 });
