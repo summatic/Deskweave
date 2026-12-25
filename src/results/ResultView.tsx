@@ -55,7 +55,7 @@ export function ResultView({ task: id, version, base, onChange, onOpen, notify }
   const { versions, error, task } = useVersions(id);
   if (error) {
     return (
-      <p role="alert" className="result-message">
+      <p role="alert" className="result-message error">
         {error}
       </p>
     );
@@ -208,7 +208,7 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
             <h3>v{before.number} 코멘트 반영</h3>
             <ul>
               {version.addressed.map(({ number, done, how }) => (
-                <li key={number}>
+                <li key={number} className="card">
                   <span className="result-done" data-done={done}>
                     {done ? "반영함" : "반영 안 함"}
                   </span>
@@ -223,9 +223,9 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
           <h3>코멘트 {notes.length > 0 && notes.length}</h3>
           <ul>
             {notes.map((note, index) => (
-              <li key={note.id}>
+              <li key={note.id} className="card">
                 <button
-                  className="result-passage"
+                  className="quiet result-passage"
                   title="글에서 보기"
                   disabled={!!compared}
                   onClick={() => blocksAt(article.current!, note)[0]?.scrollIntoView({ block: "center" })}
@@ -235,7 +235,7 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
                 <p>{note.text}</p>
                 {open && (
                   <button
-                    className="result-remove"
+                    className="quiet result-remove"
                     aria-label={`코멘트 ${index + 1} 지우기`}
                     title="지우기"
                     disabled={busy}

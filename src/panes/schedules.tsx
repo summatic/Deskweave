@@ -104,7 +104,7 @@ function SchedulesPane({ space, visible, params, setParams, open, notify }: Pane
   if (!running || error || !answer) {
     return (
       <div className="schedules schedules-offline">
-        <p role="status">{error || engineMessage(engine) || "불러오는 중입니다…"}</p>
+        <p className={error ? "error" : undefined} role="status">{error || engineMessage(engine) || "불러오는 중입니다…"}</p>
         {(error || (engine && !running)) && <button onClick={connect}>다시 연결</button>}
       </div>
     );

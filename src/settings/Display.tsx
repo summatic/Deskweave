@@ -105,13 +105,13 @@ function ThemePicker() {
   const choice = useThemeChoice();
   return (
     <>
-      <button aria-pressed={choice === SYSTEM} onClick={() => chooseTheme(SYSTEM)}>
+      <button className="quiet row" aria-pressed={choice === SYSTEM} onClick={() => chooseTheme(SYSTEM)}>
         시스템 설정 따라가기
       </button>
       {GROUPS.map(([type, title]) => (
         <div key={type} className="themes" role="group" aria-label={title}>
           {THEMES.filter((theme) => theme.type === type).map((theme) => (
-            <button key={theme.id} aria-pressed={choice === theme.id} onClick={() => chooseTheme(theme.id)}>
+            <button key={theme.id} className="quiet row" aria-pressed={choice === theme.id} onClick={() => chooseTheme(theme.id)}>
               <Swatch theme={theme} />
               {theme.name}
             </button>

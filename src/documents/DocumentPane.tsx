@@ -109,12 +109,13 @@ export function DocumentPane({ source, order, empty, only, titleOf, actions, foo
             onChange={(event) => setFilter(event.target.value)}
           />
           {listing?.truncated && <p>문서가 많아 {entries.length}개만 보여 줍니다.</p>}
-          {error && <p role="alert">{error}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
           {listing && entries.length === 0 && !error && <p>{empty}</p>}
           <ul>
             {shown.map((entry) => (
               <li key={entry.path}>
                 <button
+                  className="quiet row"
                   aria-current={entry === current}
                   title={`${entry.path}\n${time.format(entry.modified_ms)}`}
                   onClick={() => setParams({ path: entry.path })}
@@ -132,10 +133,10 @@ export function DocumentPane({ source, order, empty, only, titleOf, actions, foo
               <header>
                 <Name path={current.path} title={titleOf?.(current.path)} />
                 {actions?.(current.path)}
-                <button aria-pressed={!params.raw} onClick={() => setParams({ raw: false })}>
+                <button className="quiet" aria-pressed={!params.raw} onClick={() => setParams({ raw: false })}>
                   보기
                 </button>
-                <button aria-pressed={!!params.raw} onClick={() => setParams({ raw: true })}>
+                <button className="quiet" aria-pressed={!!params.raw} onClick={() => setParams({ raw: true })}>
                   원문
                 </button>
               </header>
@@ -207,7 +208,7 @@ function TextContent({ source, entry, raw }: { source: Source; entry: Entry; raw
     () => (raw || text === null ? "" : renderMarkdown(source, path, text)),
     [source, path, text, raw],
   );
-  if (error) return <p role="alert">{error}</p>;
+  if (error) return <p className="error" role="alert">{error}</p>;
   if (raw) return <pre className="documents-raw">{text}</pre>;
   return <article dangerouslySetInnerHTML={{ __html: html }} />;
 }

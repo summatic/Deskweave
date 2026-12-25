@@ -5,7 +5,7 @@ import type { AccountStatus } from "../../src/accounts.ts";
 import type { Bot } from "../../src/bots/model.ts";
 import type { FileChange } from "../../src/changes/ChangedFiles.tsx";
 import type { DeviceView } from "../../src/device/model.ts";
-import type { DriveStatus } from "../../src/drive/model.ts";
+import type { DriveFile, DriveStatus } from "../../src/drive/model.ts";
 import type { Snapshot } from "../../src/inbox/items.ts";
 import type { KakaoView } from "../../src/kakao/model.ts";
 import type { SpaceInfo } from "../../src/pane.ts";
@@ -13,7 +13,7 @@ import type { EngineStatus, Mission, MissionDetail, MissionSummary } from "../..
 import type { Entry, Found, Past } from "../../src/panes/records-model.ts";
 import type { ScheduleRow, WorkflowRow } from "../../src/panes/schedules-model.ts";
 import type { Version } from "../../src/results/model.ts";
-import type { Assistants, Chat, Task, Turn } from "../../src/secretary/model.ts";
+import type { Assistants, Chat, Memory, Task, Turn } from "../../src/secretary/model.ts";
 import type { Preferences } from "../../src/settings/preferences.ts";
 import type { Feed } from "../../src/slack/feed.ts";
 import type { Settings as Slack } from "../../src/slack/model.ts";
@@ -414,6 +414,11 @@ const pullRequests = {
 
 type Answer = (args: Record<string, unknown>) => unknown;
 /** Lets the compiler compare an answer with the app's own type. */
+const driveFiles: DriveFile[] = [
+  { id: "f1", name: "요리", mime: "application/vnd.google-apps.folder", modified: "2026-12-24T09:00:00Z", link: "https://example.com", folder: true, editable: false },
+  { id: "f2", name: "된장찌개.md", mime: "text/markdown", modified: "2026-12-24T08:00:00Z", link: "https://example.com", folder: false, editable: true },
+];
+
 const is = <T>(value: T) => () => value;
 
 /** By the name of the command. One that is missing fails in the page, as a command of the core can. */
@@ -426,7 +431,18 @@ export const answers: Record<string, Answer> = {
   attention: is(attention),
   chat_open: is(chat),
   chat_assistants: is<Assistants>({ secretary: claude, lead: claude, balance: true, line: 15 }),
-  chat_memory: is({ digest: null, summarised: 0, verbatim: 6, verbatim_from: null, left_out: 0, problem: null }),
+  chat_memory: is<Memory>({
+    digest: {
+      gist: "요리 앱의 검색을 빠르게 만들고 있습니다.",
+      notes: [{ id: "n1", kind: "decision", text: "색인은 저장할 때마다 새로 만듭니다.", quote: "저장할 때마다 해 줘", turn: "c1" }],
+      closed: [],
+      at: 0,
+    },
+    summarised: 4, verbatim: 6,
+    verbatim_from: null,
+    left_out: 0,
+    problem: null,
+  }),
   work_listing: is([]),
   workflow_library: is({ workflows: [workflow], levels }),
   workflow_questions: is<{ interactions: Question[] }>({ interactions: [] }),
@@ -482,7 +498,10 @@ export const answers: Record<string, Answer> = {
   slack_invited_channels: is(slack.channels),
   slack_posters: is([{ id: "B1", name: "도우미" }, { id: "B2", name: "기록 봇" }]),
   slack_messages: is<Feed>({ messages: slackMessages, hasMore: false }),
-  drive_status: is<DriveStatus>({ known: false, account: null }),
+  // Connected in the work window only, so that both can be seen.
+  drive_status: ({ space }): DriveStatus => (space === "work" ? { known: true, account: "me@example.com" } : { known: false, account: null }),
+  drive_list: is<{ files: DriveFile[]; more: boolean }>({ files: driveFiles, more: true }),
+  drive_read: is<{ file: DriveFile; text: string }>({ file: driveFiles[1], text: "# 된장찌개\n\n`된장` 두 숟가락을 풉니다." }),
   kakao_view: is<KakaoView>({ enabled: false, rooms: [], all: null, problem: null, room_open: false, seen: [], heard: [] }),
   device_view: is<DeviceView>({ state: "off", problem: null, size: [1080, 2400], busy: false }),
   general: is({ awake: "off" }),

@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { CloseDialog } from "./close-dialog.tsx";
 import { useWaiting } from "./feedback/use-waiting.ts";
-import { Logo, SettingsIcon } from "./icons.tsx";
+import { CloseIcon, Logo, SettingsIcon } from "./icons.tsx";
 import { markSeen, startInbox, useInbox } from "./inbox/store.ts";
 import { inputSettings } from "./input-settings.ts";
 import {
@@ -224,6 +224,7 @@ export function App() {
         <span className="spacer" data-tauri-drag-region />
         {tracing && (
           <button
+            className="quiet"
             title="입력한 글자를 기록하고 있습니다. 누르면 기록을 복사합니다."
             onClick={() =>
               navigator.clipboard
@@ -234,22 +235,22 @@ export function App() {
             기록 복사
           </button>
         )}
-        <button aria-pressed={layout.work.open} title={withKeys("작업면 열고 숨기기", "work")} onClick={() => toggle("work")}>
+        <button className="quiet" aria-pressed={layout.work.open} title={withKeys("작업면 열고 숨기기", "work")} onClick={() => toggle("work")}>
           작업면
           {!layout.work.open && unread.size > 0 && <span className="unread" role="img" aria-label="새 출력" title="새 출력" />}
         </button>
-        <button aria-pressed={layout.side.open} title={withKeys("피드백, Artifacts, Second brain", "side")} onClick={() => toggle("side")}>
+        <button className="quiet" aria-pressed={layout.side.open} title={withKeys("피드백, Artifacts, Second brain", "side")} onClick={() => toggle("side")}>
           오른쪽 패널 {waiting > 0 && <span className="count">{waiting}</span>}
         </button>
-        <button aria-label="환경설정" title={withKeys("환경설정", "settings")} onClick={() => setSettings("general")}>
+        <button className="quiet" aria-label="환경설정" title={withKeys("환경설정", "settings")} onClick={() => setSettings("general")}>
           <SettingsIcon />
         </button>
       </header>
       {notice && (
         <div className="notice" role="status">
           <span>{notice}</span>
-          <button aria-label="알림 닫기" onClick={() => setNotice("")}>
-            ×
+          <button className="quiet" aria-label="알림 닫기" onClick={() => setNotice("")}>
+            <CloseIcon />
           </button>
         </div>
       )}

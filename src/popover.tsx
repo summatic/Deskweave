@@ -5,6 +5,8 @@ interface PopoverProps {
   label: ReactNode;
   /** The button's name when it shows only an icon. */
   title?: string;
+  /** With the frame of a button that stands by itself. */
+  framed?: boolean;
   onOpen?(): void;
   children(close: () => void): ReactNode;
 }
@@ -62,7 +64,7 @@ export function ContextMenu({ at, onClose, children }: { at: Point; onClose(): v
 }
 
 /** A button that opens a menu next to itself. */
-export function Popover({ label, title, onOpen, children }: PopoverProps) {
+export function Popover({ label, title, framed, onOpen, children }: PopoverProps) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   useEscape(open, close);
@@ -70,6 +72,7 @@ export function Popover({ label, title, onOpen, children }: PopoverProps) {
   return (
     <div className="popover">
       <button
+        className={framed ? undefined : "quiet"}
         aria-expanded={open}
         aria-label={title}
         title={title}

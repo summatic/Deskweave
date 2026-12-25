@@ -74,7 +74,7 @@ function AgentsPane({ space, visible, params, setParams, open, notify }: Props) 
   if (!running || error) {
     return (
       <div className="agents agents-offline">
-        <p role="status">{error || engineMessage(engine)}</p>
+        <p className={error ? "error" : undefined} role="status">{error || engineMessage(engine)}</p>
         {(error || engine) && <button onClick={connect}>다시 연결</button>}
       </div>
     );
@@ -97,7 +97,7 @@ function AgentsPane({ space, visible, params, setParams, open, notify }: Props) 
         <ul className="agents-list" aria-label="맡긴 작업">
           {missions.map((mission) => (
             <li key={mission.id}>
-              <button aria-pressed={mission.id === params.selected} onClick={() => setParams({ selected: mission.id })}>
+              <button className="quiet row" aria-pressed={mission.id === params.selected} onClick={() => setParams({ selected: mission.id })}>
                 <span className="agents-title">{withoutScheduleTag(mission.title ?? mission.id)}</span>
                 <span className="muted">
                   <StatusBadge mission={mission} />
@@ -137,7 +137,7 @@ function BlockedAgent({ agent, notify, onChecked }: { agent: string; notify: Pro
     }
   };
   return (
-    <div className="agents-row agents-blocked">
+    <div className="agents-row note agents-blocked">
       <span>{name}: 이 창의 터미널에서 로그인해 주세요.</span>
       <button onClick={check} disabled={checking}>
         {checking ? "확인 중…" : "다시 확인"}
@@ -248,7 +248,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
     }
   });
 
-  if (!detail) return <p className="muted">{error || "불러오는 중입니다…"}</p>;
+  if (!detail) return <p className={error ? "error" : "muted"}>{error || "불러오는 중입니다…"}</p>;
   const { mission, steps } = detail;
   const attempts = steps.flatMap((step) => step.attempts);
   const clone = changedClone(detail);
@@ -299,7 +299,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
           <h3>
             결과 <button onClick={() => copy(result.final_output?.text ?? "")}>복사</button>
           </h3>
-          <pre>{result.final_output.text}</pre>
+          <pre className="code">{result.final_output.text}</pre>
           {result.final_output.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
         </>
       )}
@@ -308,13 +308,13 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
           <h3>
             원래 저장소로 가져와 보는 명령 <button onClick={() => copy(command)}>복사</button>
           </h3>
-          <pre>{command}</pre>
+          <pre className="code">{command}</pre>
         </>
       )}
       {log && (
         <details open={!finished}>
           <summary>진행 기록</summary>
-          <pre>{log}</pre>
+          <pre className="code">{log}</pre>
         </details>
       )}
     </section>

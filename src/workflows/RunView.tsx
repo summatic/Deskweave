@@ -153,7 +153,7 @@ function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChang
     }
   });
 
-  if (!detail) return <p className="flow-empty">{error || "불러오는 중입니다…"}</p>;
+  if (!detail) return <p className={error ? "flow-empty error" : "flow-empty"}>{error || "불러오는 중입니다…"}</p>;
   const { mission, steps, graph } = detail;
   const phase = (node: FlowNode) => phaseOf(steps.find((step) => step.step_id === node.id) ?? { status: "pending" }, mission);
   // Until the user picks one: what needs them, what stopped, what runs, or else the last result.

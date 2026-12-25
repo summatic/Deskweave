@@ -9,7 +9,7 @@
 }
 
 .drive-connect h2 {
-  font-size: inherit;
+  font-size: var(--font-title);
 }
 
 .drive-connect ol {
@@ -39,11 +39,6 @@
   padding: var(--space-6) var(--space-12) 0;
 }
 
-.documents .drive-places button {
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-small);
-}
-
 .drive-files nav footer {
   padding: var(--space-8) var(--space-12);
   overflow-wrap: anywhere;
@@ -51,8 +46,7 @@
 
 .drive-files nav footer button {
   display: block;
-  padding: 0;
-  text-decoration: underline;
+  margin-top: var(--space-6);
 }
 
 .drive-draft {

@@ -217,7 +217,7 @@ function Adopt({ side, turns, onDone }: { side: string; turns: Turn[]; onDone():
           }}
         />
       </label>
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div>
         <button disabled={text.trim() === ""}>가져가기</button>
         <button type="button" onClick={() => setText(undefined)}>
@@ -287,24 +287,24 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
         {turn.by && <span className="turn-by">{choiceName(turn.by)}</span>}
       </header>
       {adopted && (
-        <p className="turn-state">
+        <p className="turn-state muted">
           사이드 대화에서 가져온 결론 <button onClick={() => onPlace(adopted.id)}>{adopted.title}</button>
         </p>
       )}
       <p>{turn.text}</p>
-      {turn.from === "user" && turn.state === "waiting" && !hold && <p className="turn-state">답을 쓰고 있습니다…</p>}
+      {turn.from === "user" && turn.state === "waiting" && !hold && <p className="turn-state muted">답을 쓰고 있습니다…</p>}
       {turn.from === "user" && turn.state === "waiting" && hold && (
-        <p className="turn-state" role="status">
+        <p className="turn-state muted" role="status">
           응답 대기. {holdText(hold)} <button onClick={() => run(lookAgain())}>지금 확인</button>
         </p>
       )}
       {turn.state === "failed" && (
-        <p className="turn-state" role="alert">
+        <p className="turn-state error" role="alert">
           답을 받지 못했습니다. {turn.error} <button onClick={() => run(retryTurn(turn.id))}>다시 보내기</button>
         </p>
       )}
       {task && (
-        <div className="task-card" data-state={task.state}>
+        <div className="card task-card" data-state={task.state}>
           <div>
             <StateMark state={task.state} />
             <strong>{task.title}</strong>
@@ -357,7 +357,7 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
         </div>
       )}
       {sends.map((send) => (
-        <div key={send.id} className="task-card" data-state={SEND_STATES[send.state]}>
+        <div key={send.id} className="card task-card" data-state={SEND_STATES[send.state]}>
           <div>
             <StateMark state={SEND_STATES[send.state]} />
             <strong>{send.agent_name}에게</strong>
@@ -390,7 +390,7 @@ function AnswerView({ answer, from, run }: { answer: Answer; from: string; run(a
       <strong>{from}의 답</strong> <time>{clock.format(answer.at)}</time>
       {answer.state === "waiting" && <p role="status">비서가 읽고 있습니다…</p>}
       {answer.state === "failed" && (
-        <p role="alert">
+        <p className="error" role="alert">
           비서가 읽지 못했습니다. {answer.error} <button onClick={() => run(hearAgain(answer.id))}>다시 읽기</button>
         </p>
       )}
@@ -463,7 +463,7 @@ function Composer({ place, problem, onSend }: ComposerProps) {
           <SendIcon />
         </button>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
 }

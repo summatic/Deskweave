@@ -24,7 +24,7 @@ export function StatusBar({ space, secretary, waiting, accounts, onFeedback, onO
     <footer className="status-bar">
       <span className="status-space">{space.title} 창</span>
       {waiting > 0 && (
-        <button className="state" data-state="feedback" onClick={onFeedback}>
+        <button className="quiet state" data-state="feedback" onClick={onFeedback}>
           <StateMark state="feedback" /> 피드백 대기 {waiting}
         </button>
       )}
@@ -40,7 +40,7 @@ export function StatusBar({ space, secretary, waiting, accounts, onFeedback, onO
       <span className="spacer" />
       {secretary.model && <span>비서 {secretary.model}</span>}
       {error && <span className="high">{error}</span>}
-      <button onClick={check} disabled={checking} title="계정과 사용량을 다시 확인합니다">
+      <button className="quiet" onClick={check} disabled={checking} title="계정과 사용량을 다시 확인합니다">
         {checking ? "확인하는 중…" : checkedAt ? `${whenText(checkedAt)} 확인` : "다시 확인"}
       </button>
     </footer>

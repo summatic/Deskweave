@@ -77,11 +77,12 @@ function MemoryView({ memory, onForget }: { memory: Memory; onForget(note: strin
                     <li key={id}>
                       <div>
                         {text}
-                        <button className="quote" title="이 말을 한 곳 보기" onClick={() => showTurn(turn)}>
+                        <button className="quiet quote" title="이 말을 한 곳 보기" onClick={() => showTurn(turn)}>
                           “{quote}”
                         </button>
                       </div>
                       <button
+                        className="quiet"
                         aria-label={`${text} 기억에서 빼기`}
                         title="기억에서 빼기. 대화 원문은 남습니다"
                         onClick={() => onForget(id)}

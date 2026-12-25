@@ -23,13 +23,6 @@
   gap: var(--space-8);
   max-width: 100%;
   padding: 1px var(--space-6);
-  border: 0;
-  background: none;
-}
-
-.status-bar button:hover:not(:disabled),
-.status-bar button[aria-expanded="true"] {
-  background: var(--raised);
 }
 
 .status-bar button > * {
@@ -55,10 +48,6 @@
   align-items: center;
   flex: none;
   color: var(--state);
-}
-
-.status-bar strong {
-  font-weight: 600;
 }
 
 .status-bar :is(strong, .use, .menu) {

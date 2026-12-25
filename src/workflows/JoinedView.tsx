@@ -249,7 +249,7 @@ function Run({ run: id, visible, workflows, onOpen, notify }: JoinedViewProps) {
     }
   });
 
-  if (!run) return <p className="flow-empty">{error || "불러오는 중입니다…"}</p>;
+  if (!run) return <p className={error ? "flow-empty error" : "flow-empty"}>{error || "불러오는 중입니다…"}</p>;
   const act = async (command: string, args: Record<string, unknown>) => {
     setBusy(true);
     try {

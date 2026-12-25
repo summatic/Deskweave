@@ -252,6 +252,7 @@ function AddTab({ containerApi, group }: IDockviewHeaderActionsProps) {
   return (
     <div className="group-actions">
       <button
+        className="quiet"
         aria-expanded={menu !== undefined}
         aria-label="탭 추가"
         title="탭 추가"
@@ -287,6 +288,7 @@ function GroupActions({ containerApi, group, activePanel }: IDockviewHeaderActio
     <div className="group-actions">
       {activePanel && name === "work" && (
         <button
+          className="quiet"
           title="탭 메뉴"
           aria-label="탭 메뉴"
           onClick={({ currentTarget }) => onMenu({ id: activePanel.id, at: below(currentTarget) })}
@@ -296,10 +298,10 @@ function GroupActions({ containerApi, group, activePanel }: IDockviewHeaderActio
       )}
       {corner && (
         <>
-          <button className="apart" title={largeTitle} aria-label={largeTitle} onClick={() => onLarge(!large)}>
+          <button className="quiet apart" title={largeTitle} aria-label={largeTitle} onClick={() => onLarge(!large)}>
             {large ? <ShrinkIcon /> : <ExpandIcon />}
           </button>
-          <button title={hideTitle} aria-label={hideTitle} onClick={onHide}>
+          <button className="quiet" title={hideTitle} aria-label={hideTitle} onClick={onHide}>
             {name === "work" ? <HideBelowIcon /> : <HideRightIcon />}
           </button>
         </>
