@@ -229,10 +229,11 @@ impl Setup {
         let message = Message {
             to: format!("{CHANNEL}/가족"),
             text: text.into(),
+            why: None,
         };
         let contacts = contacts::load(&self.folder);
         let id = format!("s{count}");
-        let send = message.send(id, &contacts, &answer, true).unwrap();
+        let send = message.send(id, &contacts, &answer, "", true).unwrap();
         let sends = [send.clone()];
         self.store.reply(&asked.id, &answer, None, &sends).unwrap();
         assert_eq!(send.state, SendState::Feedback);
@@ -395,11 +396,13 @@ fn what_others_wrote_starts_nothing() {
         name: "Pickle".into(),
         channel: "C1".into(),
         automatic: true,
+        good_at: String::new(),
     });
     let contacts = contacts::contacts(&slack, &Settings::load(&setup.folder).unwrap());
     let message = Message {
         to: "C1/U1".into(),
         text: "가족 방 이야기".into(),
+        why: None,
     };
     let answer = Turn {
         id: "a".into(),
@@ -414,7 +417,9 @@ fn what_others_wrote_starts_nothing() {
         adopted: None,
     };
     let state = |heard| {
-        let send = message.clone().send("s".into(), &contacts, &answer, heard);
+        let send = message
+            .clone()
+            .send("s".into(), &contacts, &answer, "", heard);
         send.unwrap().state
     };
     assert_eq!(state(true), SendState::Feedback);

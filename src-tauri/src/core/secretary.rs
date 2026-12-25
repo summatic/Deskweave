@@ -55,7 +55,8 @@ const ROLE: &str = "\
 - 맡길 때 `reply`는 무엇을 맡겼는지 한두 문장으로 씁니다. 결과를 약속하지 않습니다.
 
 # 채널 에이전트에게 보내기
-- `# 채널 에이전트`의 상대는 Slack 채널에 있는 바깥 AI와 카카오톡 방입니다. 사용자가 그 상대에게 전하거나 시키라고 분명히 지시했을 때만 `messages`를 채우고, 아니면 빈 목록으로 둡니다.
+- `# 채널 에이전트`의 상대는 Slack 채널에 있는 바깥 AI와 카카오톡 방입니다. 사용자가 그 상대에게 전하거나 시키라고 분명히 지시했을 때만 `messages`를 채우고, 아니면 빈 목록으로 둡니다. 이때 `why`는 null입니다.
+- 예외로 `good_at`은 사용자가 그 상대에게 맡기고 싶다고 적어 둔 일입니다. 지금 시킨 일이 거기에 분명히 맞고 이 앱의 에이전트가 하기 어려우면, 지명하지 않았어도 글을 써서 제안할 수 있습니다. `why`에 고른 까닭을 한 문장으로 적고 `task`는 null로 둡니다. 사용자가 승인해야 나가므로 `reply`에는 누구에게 왜 맡기려는지 적습니다. `good_at`이 없는 상대는 제안하지 않습니다.
 - `to`는 목록의 `to`를 그대로 씁니다. 목록에 없는 상대면 `messages`를 비우고, Slack 창이나 카카오톡 창에서 먼저 추가해야 한다고 답합니다.
 - `text`는 앞 대화를 모르는 상대가 그대로 읽을 완성된 글입니다. 채널에 있는 모두가 봅니다. 사용자가 전하라고 하지 않은 파일 내용, 계정, 개인 정보, 회사 정보를 넣지 않습니다.
 - 글은 사용자가 승인해야 나가고, 승인 없이 보내도록 사용자가 정한 상대에게는 바로 나갑니다. 어느 쪽인지는 앱이 보여 줍니다. `reply`에는 보냈다고 쓰지 말고 글을 썼다고만 합니다.
@@ -112,6 +113,9 @@ pub struct Message {
     /// One of `Reachable::to`.
     pub to: String,
     pub text: String,
+    /// Why the secretary chose it, if the user did not.
+    #[serde(default)]
+    pub why: Option<String>,
 }
 
 /// An agent in a channel, as the secretary gets it.
@@ -120,6 +124,8 @@ pub struct Reachable {
     pub to: String,
     pub name: String,
     pub channel: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub good_at: String,
 }
 
 /// An earlier message to one, as the secretary gets it.
@@ -150,6 +156,8 @@ pub struct Contact {
     pub channel_name: String,
     pub agent: String,
     pub agent_name: String,
+    /// What the user would give it, in the user's words. Only then may the secretary choose it.
+    pub good_at: String,
 }
 
 impl Contact {
@@ -173,6 +181,7 @@ impl Contacts {
             to: contact.address(),
             name: contact.agent_name.clone(),
             channel: contact.channel_name.clone(),
+            good_at: contact.good_at.clone(),
         });
         all.collect()
     }
@@ -226,11 +235,32 @@ pub fn written(sends: &[Send], answers: &[ChannelAnswer]) -> Vec<Written> {
 impl Message {
     /// `answer` is the turn that it was written with. `heard` tells that the secretary had read what
     /// other people wrote, which must not get anything out without the user. None if it is for
-    /// nobody that the user added.
-    pub fn send(self, id: String, contacts: &Contacts, answer: &Turn, heard: bool) -> Option<Send> {
+    /// nobody that the user added. `words` are the user's. Whom they do not name was chosen by the
+    /// secretary, and then the user decides, whatever the rule for that agent is.
+    pub fn send(
+        self,
+        id: String,
+        contacts: &Contacts,
+        answer: &Turn,
+        words: &str,
+        heard: bool,
+    ) -> Option<Send> {
         let contact = contacts.all.iter().find(|it| it.address() == self.to)?;
         let contact = contact.clone();
-        let waits = heard || contact.channel == KAKAO;
+        let why = self.why.filter(|why| !why.trim().is_empty());
+        let named = words
+            .to_lowercase()
+            .contains(&contact.agent_name.to_lowercase());
+        let chosen = why.is_some() || (!contact.good_at.is_empty() && !named);
+        let waits = heard || chosen || contact.channel == KAKAO;
+        let reason = if heard {
+            Some("다른 사람이나 봇의 글을 읽고 쓴 글입니다.".to_string())
+        } else {
+            chosen.then(|| match why {
+                Some(why) => format!("비서가 고른 상대입니다. {}", why.trim()),
+                None => "비서가 고른 상대입니다.".to_string(),
+            })
+        };
         Some(Send {
             id,
             author: From::Secretary,
@@ -247,7 +277,7 @@ impl Message {
                 false => SendState::New,
             },
             automatic: false,
-            reason: heard.then(|| "다른 사람이나 봇의 글을 읽고 쓴 글입니다.".to_string()),
+            reason,
             link: None,
         })
     }
@@ -334,7 +364,7 @@ fn check(reply: &Reply, projects: &[PathBuf], agents: &[Reachable]) -> Result<()
     if reply.reply.trim().is_empty() {
         return Err("`reply`가 비어 있습니다.".into());
     }
-    for Message { to, text } in &reply.messages {
+    for Message { to, text, .. } in &reply.messages {
         if !agents.iter().any(|agent| &agent.to == to) {
             return Err(format!(
                 "`messages`의 {to:?}는 채널 에이전트 목록에 없습니다."
@@ -495,8 +525,12 @@ fn schema() -> Value {
             "messages": { "type": "array", "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["to", "text"],
-                "properties": { "to": { "type": "string" }, "text": { "type": "string" } },
+                "required": ["to", "text", "why"],
+                "properties": {
+                    "to": { "type": "string" },
+                    "text": { "type": "string" },
+                    "why": { "type": ["string", "null"] },
+                },
             } },
         },
     })
@@ -505,7 +539,7 @@ fn schema() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::talk::{Kind, Note};
+    use crate::core::talk::{Kind, Note, TurnState};
 
     fn user(text: &str) -> Said {
         Said {
@@ -521,11 +555,13 @@ mod tests {
             to: "C1/U1".into(),
             name: "Pickle".into(),
             channel: "agents".into(),
+            good_at: String::new(),
         }];
         let fine = |to: &str, text: &str| {
             let messages = vec![Message {
                 to: to.into(),
                 text: text.into(),
+                why: None,
             }];
             let reply = Reply {
                 reply: "썼습니다.".into(),
@@ -538,6 +574,50 @@ mod tests {
         assert!(!fine("C1/U2", "안녕"));
         assert!(!fine("C1/U1", " "));
         assert!(!fine("C1/U1", &"가".repeat(4_001)));
+    }
+
+    #[test]
+    fn an_agent_that_the_user_did_not_name_waits_for_approval() {
+        let contacts = |good_at: &str| Contacts {
+            all: vec![Contact {
+                channel: "C1".into(),
+                channel_name: "agents".into(),
+                agent: "U1".into(),
+                agent_name: "Pickle".into(),
+                good_at: good_at.into(),
+            }],
+            kakao: false,
+        };
+        let state = |good_at: &str, words: &str, why: Option<&str>| {
+            let message = Message {
+                to: "C1/U1".into(),
+                text: "찾아 줘".into(),
+                why: why.map(str::to_string),
+            };
+            let answer = Turn {
+                id: "c1".into(),
+                from: From::Secretary,
+                text: "답".into(),
+                at: 1,
+                state: TurnState::Done,
+                error: None,
+                task: None,
+                by: None,
+                side: None,
+                adopted: None,
+            };
+            let send = message.send("s1".into(), &contacts(good_at), &answer, words, false);
+            let send = send.unwrap();
+            (send.state, send.reason)
+        };
+        let goes_out = (SendState::New, None);
+        assert_eq!(state("", "걔한테 시켜", None), goes_out);
+        assert_eq!(state("예약", "pickle에게 시켜", None), goes_out);
+        let (chosen, reason) = state("예약", "식당 예약해 줘", Some("예약을 맡기는 곳입니다."));
+        assert_eq!(chosen, SendState::Feedback);
+        assert!(reason.unwrap().contains("예약을 맡기는 곳"));
+        // Also if the secretary does not say that it chose.
+        assert_eq!(state("예약", "식당 예약해 줘", None).0, SendState::Feedback);
     }
 
     #[test]

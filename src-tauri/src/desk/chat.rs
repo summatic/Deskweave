@@ -349,7 +349,7 @@ impl Desk {
                 answer.leave_it_to_the_user();
                 let mut sends = Vec::new();
                 for message in answer.messages {
-                    let send = message.send(new_id('s')?, &contacts, turn, true);
+                    let send = message.send(new_id('s')?, &contacts, turn, "", true);
                     sends.extend(send.map(|send| Send { at: now(), ..send }));
                 }
                 records.report(&next.id, &answer.reply, &by, &sends)?;
@@ -409,7 +409,13 @@ impl Desk {
                 };
                 let mut sends = Vec::new();
                 for message in answer.messages {
-                    sends.extend(message.send(new_id('s')?, &contacts, &reply, heard_any));
+                    sends.extend(message.send(
+                        new_id('s')?,
+                        &contacts,
+                        &reply,
+                        &next.text,
+                        heard_any,
+                    ));
                 }
                 records.reply(&next.id, &reply, task.as_ref(), &sends)?;
                 if let Some(task) = task {

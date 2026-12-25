@@ -47,13 +47,21 @@ export function AgentChooser({ settings, channel, change, open }: AgentChooserPr
             />
             비서의 글을 승인 없이 보내기
           </label>
+          <input
+            aria-label={`${agent.name}에게 맡길 일`}
+            title="적어 두면 비서가 이런 일에 이 봇을 제안합니다. 제안한 글은 늘 승인해야 나갑니다."
+            placeholder="맡길 일 (예: 식당 예약)"
+            maxLength={200}
+            defaultValue={agent.good_at}
+            onBlur={({ target }) => target.value.trim() !== agent.good_at && set({ ...agent, good_at: target.value.trim() })}
+          />
           <button onClick={() => change("slack_remove_agent", { channel: channel.id, id: agent.id })}>빼기</button>
         </div>
       ))}
       {others.map((poster) => (
         <div key={poster.id} className="slack-bot">
           <span>{poster.name}</span>
-          <button onClick={() => set({ ...poster, channel: channel.id, automatic: false })}>추가</button>
+          <button onClick={() => set({ ...poster, channel: channel.id, automatic: false, good_at: "" })}>추가</button>
         </div>
       ))}
       {posters && added.length + others.length === 0 && <p>이 채널에서 찾은 봇이 없습니다. 봇이 글을 올리면 나옵니다.</p>}

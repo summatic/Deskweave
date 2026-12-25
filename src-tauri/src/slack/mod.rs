@@ -54,6 +54,9 @@ pub struct ChannelAgent {
     pub channel: String,
     /// The secretary's messages to it go out without approval.
     pub automatic: bool,
+    /// What the user would give it. The secretary may propose it for that without being told to.
+    #[serde(default)]
+    pub good_at: String,
 }
 
 /// Kept where agents cannot add a channel. The token is not here but in the keychain.

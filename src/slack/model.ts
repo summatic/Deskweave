@@ -19,6 +19,8 @@ export interface ChannelAgent extends Poster {
   channel: string;
   /** The secretary's messages to it go out without approval. */
   automatic: boolean;
+  /** What the user would give it. The secretary may propose it for that. Empty for nothing. */
+  good_at: string;
 }
 
 export interface Settings {
