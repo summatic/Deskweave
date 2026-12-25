@@ -60,7 +60,7 @@ export function QuestionForm({ question, from, onAnswered }: QuestionFormProps) 
         />
         {own && <button disabled={sending || text.trim() === ""}>답 보내기</button>}
       </div>
-      {error && <p className="flow-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
 }

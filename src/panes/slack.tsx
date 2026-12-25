@@ -150,7 +150,7 @@ function ChannelChooser({ chosen, choose }: { chosen: Channel[]; choose(channels
         볼 채널에서 <code>/invite @Deskweave</code>를 입력한 뒤 여기서 고릅니다.{" "}
         <button onClick={load}>목록 새로 고침</button>
       </p>
-      {error && <p className="slack-error">{error}</p>}
+      {error && <p className="error">{error}</p>}
       {invited?.length === 0 && <p>아직 앱을 초대한 채널이 없습니다.</p>}
       {[...(invited ?? []), ...gone].map((channel) => (
         <label key={channel.id}>
@@ -220,7 +220,7 @@ function ChannelFeed({ channel, visible, open }: FeedProps) {
 
   return (
     <>
-      {error && <p className="slack-error">{error}</p>}
+      {error && <p className="error">{error}</p>}
       <div className="slack-scroll">
         <div>
           {feed?.hasMore && (
@@ -297,7 +297,7 @@ function Replies({ channel, message, open }: { channel: string; message: Message
       <button className="slack-link" aria-expanded={shown} onClick={() => setShown(!shown)}>
         답글 {message.replies}개 {shown ? "접기" : "보기"}
       </button>
-      {shown && error && <p className="slack-error">{error}</p>}
+      {shown && error && <p className="error">{error}</p>}
       {shown && replies.map((reply) => <MessageView key={reply.ts} message={reply} open={open} />)}
     </div>
   );

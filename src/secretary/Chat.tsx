@@ -50,17 +50,18 @@ export function Chat(props: ChatProps) {
       <LookNow {...props} />
       <div className="chat-bar">
         <div className="chat-places" role="group" aria-label="대화 고르기">
-          <button aria-pressed={place === null} onClick={() => setPlace(null)}>
+          <button className="quiet" aria-pressed={place === null} onClick={() => setPlace(null)}>
             본 대화
           </button>
           {sides
             .filter(({ id, closed }) => !closed || id === place)
             .map(({ id, title, closed }) => (
               <span key={id} className="chat-place">
-                <button aria-pressed={place === id} title={title} onClick={() => setPlace(id)}>
+                <button className="quiet" aria-pressed={place === id} title={title} onClick={() => setPlace(id)}>
                   {title}
                 </button>
                 <button
+                  className="quiet"
                   aria-label={`${title} 닫기`}
                   title="닫기. 나눈 말은 남습니다"
                   onClick={() => {
@@ -73,6 +74,7 @@ export function Chat(props: ChatProps) {
               </span>
             ))}
           <button
+            className="quiet"
             aria-pressed={place === NEW_SIDE}
             title="본 대화를 아는 채로 다른 이야기를 따로 합니다"
             onClick={() => setPlace(NEW_SIDE)}
@@ -80,10 +82,11 @@ export function Chat(props: ChatProps) {
             <PlusIcon /> 사이드 대화
           </button>
         </div>
-        <button aria-pressed={remembering} title="비서가 이 대화에서 무엇을 기억하는지 봅니다" onClick={() => setRemembering(!remembering)}>
+        <button className="quiet" aria-pressed={remembering} title="비서가 이 대화에서 무엇을 기억하는지 봅니다" onClick={() => setRemembering(!remembering)}>
           기억
         </button>
         <button
+          className="quiet"
           disabled={!canBeginTopic(chat)}
           title="지난 대화를 접어 둡니다. 결정, 남은 일, 진행 중인 작업은 계속 기억합니다"
           onClick={() => {
@@ -167,7 +170,7 @@ function SideStart({ sides, onPlace }: { sides: Side[]; onPlace(side: string): v
         <div className="chat-closed">
           <h2>닫은 대화</h2>
           {closed.map(({ id, title }) => (
-            <button key={id} onClick={() => onPlace(id)}>
+            <button key={id} className="quiet" onClick={() => onPlace(id)}>
               {title}
             </button>
           ))}
@@ -234,7 +237,7 @@ function LookNow({ waiting, failed, onOpen, onFeedback }: ChatProps) {
     <div className="look-now" role="region" aria-label="지금 확인할 것">
       <h2>지금 확인할 것</h2>
       {waiting > 0 && (
-        <button onClick={onFeedback}>
+        <button className="quiet" onClick={onFeedback}>
           <StateMark state="feedback" />
           피드백 대기 {waiting}개
         </button>
@@ -242,6 +245,7 @@ function LookNow({ waiting, failed, onOpen, onFeedback }: ChatProps) {
       {failed.slice(0, SHOWN_FAILURES).map((item) => (
         <div key={item.id} className="look-row">
           <button
+            className="quiet"
             onClick={() => {
               markSeen(item);
               onOpen(item.open.kind, item.open.params);
@@ -251,7 +255,7 @@ function LookNow({ waiting, failed, onOpen, onFeedback }: ChatProps) {
             <span>{item.title || item.agent}</span>
             <StateName state="failed" />
           </button>
-          <button aria-label={`${item.title} 확인함`} title="확인함" onClick={() => markSeen(item)}>
+          <button className="quiet" aria-label={`${item.title} 확인함`} title="확인함" onClick={() => markSeen(item)}>
             <CloseIcon />
           </button>
         </div>
@@ -326,7 +330,7 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
           ))}
           {task.result && <p>{task.result.conclusion}</p>}
           {task.result?.applied && <p>원본 폴더에 적용했습니다. 커밋은 직접 해 주세요.</p>}
-          {task.error && <p className="task-error">{task.error}</p>}
+          {task.error && <p className="error">{task.error}</p>}
           <div>
             {task.workflow && (
               <button

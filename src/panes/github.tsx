@@ -84,11 +84,11 @@ function GitHubPane({ space, visible, setTitle }: PaneProps) {
   return (
     <div className="github">
       {error && (
-        <p className="github-error" role="alert">
+        <p className="error" role="alert">
           {error}
         </p>
       )}
-      {!inbox && busy && <p className="github-muted">불러오는 중…</p>}
+      {!inbox && busy && <p className="muted">불러오는 중…</p>}
       {inbox?.state === "ready" && (
         <>
           <div className="github-account">
@@ -131,15 +131,15 @@ function List({ title, section, onOpen }: ListProps) {
   return (
     <section>
       <h2>
-        {title} <span className="github-muted">{section.total}</span>
+        {title} <span className="muted">{section.total}</span>
       </h2>
-      {section.items.length === 0 && <p className="github-muted">없습니다.</p>}
+      {section.items.length === 0 && <p className="muted">없습니다.</p>}
       <ul>
         {section.items.map((item) => (
           <li key={item.url}>
-            <button className="github-item" title={item.title} onClick={() => onOpen(item.url)}>
+            <button className="quiet github-item" title={item.title} onClick={() => onOpen(item.url)}>
               <span className="github-title">{item.title}</span>
-              <span className="github-muted">
+              <span className="muted">
                 {item.repo} #{item.number}
                 {item.draft && " · 초안"} · {new Date(item.updatedAt).toLocaleDateString("ko-KR")}
               </span>
@@ -147,8 +147,8 @@ function List({ title, section, onOpen }: ListProps) {
           </li>
         ))}
       </ul>
-      {hidden > 0 && <p className="github-muted">이 밖에 {hidden}개가 더 있습니다.</p>}
-      {section.incomplete && <p className="github-muted">GitHub 검색이 중간에 끝나 일부가 빠졌을 수 있습니다.</p>}
+      {hidden > 0 && <p className="muted">이 밖에 {hidden}개가 더 있습니다.</p>}
+      {section.incomplete && <p className="muted">GitHub 검색이 중간에 끝나 일부가 빠졌을 수 있습니다.</p>}
     </section>
   );
 }

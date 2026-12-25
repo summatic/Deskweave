@@ -74,7 +74,7 @@ export function Connect({ spaceTitle, known, onOpen, onConnected }: ConnectProps
               </label>
             </li>
           </ol>
-          <p className="drive-muted">
+          <p className="muted">
             외부로 만든 연결이 테스트 상태로 있으면 Google이 7일마다 다시 로그인하게 합니다. 그때는 버튼 하나만 누르면 됩니다. 회사 계정은 관리자가 막아 두었을 수 있습니다.
           </p>
         </>
@@ -86,11 +86,11 @@ export function Connect({ spaceTitle, known, onOpen, onConnected }: ConnectProps
           </button>
         </p>
       )}
-      <p className="drive-muted">
+      <p className="muted">
         파일을 찾아 읽고 저장할 수 있도록 Drive 전체 권한을 받습니다. 앱은 파일을 지우거나 공유하지 않습니다. 확인되지 않은 앱이라는 경고는 직접 만든 연결이라 나옵니다.
       </p>
       {error && (
-        <p className="drive-error" role="alert">
+        <p className="error" role="alert">
           {error}
         </p>
       )}

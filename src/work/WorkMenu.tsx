@@ -128,7 +128,7 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, onRemove
       {shown.length === 0 && (
         <p className="empty">{items.length > 0 ? "찾는 작업이 없습니다." : "아직 작업이 없습니다. +를 눌러 시작하세요."}</p>
       )}
-      <button className="work-row work-past" onClick={() => onOpen("records")}>
+      <button className="quiet work-row work-past" onClick={() => onOpen("records")}>
         <HistoryIcon />
         <span className="work-title">지난 기록</span>
       </button>
@@ -173,7 +173,7 @@ function Row({ item, onOpen, onMenu }: RowProps) {
   };
   return (
     <div className="work-item" onContextMenu={onContextMenu}>
-      <button className="work-row" title={item.title} onClick={onOpen}>
+      <button className="quiet work-row" title={item.title} onClick={onOpen}>
         <Icon />
         <span className="work-title">
           {item.title}
@@ -182,7 +182,7 @@ function Row({ item, onOpen, onMenu }: RowProps) {
         {item.state && <StateMark state={item.state} />}
       </button>
       <button
-        className="work-more"
+        className="quiet work-more"
         aria-label={`${item.title} 메뉴`}
         title="이름 바꾸기, 삭제"
         onClick={({ currentTarget }) => {

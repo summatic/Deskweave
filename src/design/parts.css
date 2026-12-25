@@ -1,0 +1,176 @@
+/* Shared by every pane. A pane's own CSS only arranges them. `npm run design` shows them all. */
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 3px var(--space-10);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+/* The one thing to do next. A form's own button is it already. The root lets it win over the rules of a pane. */
+form button:not([type="button"]),
+:root button.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+input:not([type="checkbox"]),
+select,
+textarea {
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
+input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+:is(button, input, select, textarea, summary, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Without a frame, for rows, tabs and buttons that show only an icon. */
+button.quiet {
+  border: 0;
+  background: none;
+}
+
+button.quiet:hover:enabled {
+  background: var(--raised);
+}
+
+:root .muted {
+  color: var(--muted);
+}
+
+:root .error {
+  color: var(--error);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--chrome);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: var(--backdrop);
+}
+
+.icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+
+.count {
+  display: inline-block;
+  min-width: 18px;
+  box-sizing: border-box;
+  margin-left: var(--space-4);
+  padding: 0 5px;
+  border-radius: var(--radius-round);
+  background: var(--state-feedback);
+  color: var(--bg);
+  font-size: var(--font-small);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.unread {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: var(--space-6);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.empty {
+  padding: var(--space-12);
+  color: var(--muted);
+}
+
+.popover {
+  position: relative;
+}
+
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-backdrop);
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  z-index: var(--layer-menu);
+  min-width: 200px;
+  max-height: calc(100vh - 60px);
+  box-sizing: border-box;
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-float);
+  background: var(--chrome);
+  box-shadow: var(--shadow-menu);
+}
+
+.menu button {
+  padding: var(--space-4) var(--space-8);
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.menu button:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.menu-title {
+  padding: var(--space-10) var(--space-8) var(--space-4);
+  font-size: var(--font-small);
+  color: var(--muted);
+}
+
+.menu-row {
+  display: flex;
+  justify-content: space-between;
+}

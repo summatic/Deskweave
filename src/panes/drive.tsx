@@ -179,7 +179,7 @@ function Browser({ account, params, setParams, onOpen, onLink, onSignedOut, noti
             </button>
             {folders.length > 1 && <button onClick={() => go(folders.slice(0, -1))}>↑ 위로</button>}
           </div>
-          <p className="drive-muted">{listing ? place : "불러오는 중…"}</p>
+          <p className="muted">{listing ? place : "불러오는 중…"}</p>
           {listing?.files.length === 0 && <p>파일이 없습니다.</p>}
           <ul>
             {listing?.files.map((file) => (
@@ -192,15 +192,15 @@ function Browser({ account, params, setParams, onOpen, onLink, onSignedOut, noti
               </li>
             ))}
           </ul>
-          {listing?.more && <p className="drive-muted">더 있습니다. 찾기로 좁혀 보세요.</p>}
-          <footer className="drive-muted">
+          {listing?.more && <p className="muted">더 있습니다. 찾기로 좁혀 보세요.</p>}
+          <footer className="muted">
             {account}
             <button onClick={() => void run(async () => { await invoke("drive_disconnect"); onSignedOut(); })}>연결 끊기</button>
           </footer>
         </nav>
         <section>
           {error && (
-            <p className="drive-error" role="alert">
+            <p className="error" role="alert">
               {error}
             </p>
           )}
@@ -273,7 +273,7 @@ function FileView({ file, text, draft, busy, onDraft, onSave, onCopy, onLink }: 
         )}
         <button onClick={() => onLink(file.link)}>브라우저에서 열기</button>
       </header>
-      {limit && <p className="drive-muted">{limit}</p>}
+      {limit && <p className="muted">{limit}</p>}
       {draft ? (
         <textarea
           className="drive-draft"

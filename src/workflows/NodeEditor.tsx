@@ -51,7 +51,7 @@ export function NodeEditor({ space, node, nodes, levels, bots, onChange, onOpenL
           onChange={(event) => onChange({ prompt: event.target.value })}
         />
       </label>
-      <p className="flow-hint">실행할 때 적는 전체 요청과 앞 노드의 결과는 자동으로 함께 전달됩니다.</p>
+      <p className="muted">실행할 때 적는 전체 요청과 앞 노드의 결과는 자동으로 함께 전달됩니다.</p>
       <label>
         작업 방식
         <select value={node.mode} onChange={(event) => onChange({ mode: event.target.value as Mode })}>
@@ -95,7 +95,7 @@ export function NodeEditor({ space, node, nodes, levels, bots, onChange, onOpenL
           ))}
         </select>
       </label>
-      {worker.by === "bot" && !bot && <p className="flow-error">맡은 봇을 찾지 못했습니다. 다시 골라 주세요.</p>}
+      {worker.by === "bot" && !bot && <p className="error">맡은 봇을 찾지 못했습니다. 다시 골라 주세요.</p>}
       {worker.by === "bot" && bot && !bot.choice && (
         <label>
           난이도
@@ -108,7 +108,7 @@ export function NodeEditor({ space, node, nodes, levels, bots, onChange, onOpenL
           </select>
         </label>
       )}
-      {bot?.mode === "ask" && node.mode === "change" && <p className="flow-error">이 봇은 읽기만 할 수 있습니다.</p>}
+      {bot?.mode === "ask" && node.mode === "change" && <p className="error">이 봇은 읽기만 할 수 있습니다.</p>}
       {worker.by === "choice" ? (
         <ChoicePicker
           label="노드"
@@ -119,7 +119,7 @@ export function NodeEditor({ space, node, nodes, levels, bots, onChange, onOpenL
         />
       ) : chosen ? (
         <div className="flow-row">
-          <span className="flow-hint">{describeChoice(chosen, AGENT_NAMES)}</span>
+          <span className="muted">{describeChoice(chosen, AGENT_NAMES)}</span>
           {!bot?.choice && (
             <button type="button" onClick={onOpenLevels}>
               바꾸기
@@ -143,7 +143,7 @@ export function NodeEditor({ space, node, nodes, levels, bots, onChange, onOpenL
         </div>
       )}
       {chosen && !agents.includes(chosen.agent) && (
-        <p className="flow-error">
+        <p className="error">
           {chosen.agent === "codex" && space === "personal"
             ? "Codex는 파일을 바꾸지 않는다는 보장이 없어 ‘읽고 답하기’에는 쓸 수 없습니다."
             : `${AGENT_NAMES[chosen.agent]}는 이 창에서 쓸 수 없습니다.`}
@@ -159,7 +159,7 @@ export function NodeEditor({ space, node, nodes, levels, bots, onChange, onOpenL
             autoCapitalize="off"
             onChange={(event) => onChange({ check: event.target.value })}
           />
-          <span className="flow-hint">명령이 성공해야 완료됩니다. 실패하면 이유를 알려 주고 두 번까지 다시 고치게 합니다.</span>
+          <span className="muted">명령이 성공해야 완료됩니다. 실패하면 이유를 알려 주고 두 번까지 다시 고치게 합니다.</span>
         </label>
       )}
       <label className="flow-check">

@@ -1,0 +1,22 @@
+/** What can be looked at: a name, the kind of the pane and its params. Without a kind, only the conversation. */
+export const SCREENS: [name: string, kind?: string, params?: object][] = [
+  ["대화와 피드백"],
+  ["워크플로우 편집", "workflows", { workflow: "w1" }],
+  ["워크플로우 실행", "workflows", { workflow: "w1", view: "run", run: "r1" }],
+  ["난이도별 모델", "workflows", { view: "levels" }],
+  ["에이전트 작업", "agents", { selected: "m3" }],
+  ["결과와 코멘트", "task-result", { task: "t000001" }],
+  ["버전 비교", "task-result", { task: "t000001", base: 1 }],
+  ["변경 내용", "changes"],
+  ["지난 기록", "records"],
+  ["예약 실행", "schedules"],
+  ["봇 설정", "bot", { bot: "b1" }],
+  ["Second brain", "brain", { path: "요리/된장찌개.md" }],
+  ["Artifacts", "artifacts", { path: "검색 속도 개선 t000001 v2.md" }],
+  ["GitHub", "github"],
+  ["Google Drive", "drive"],
+  ["Slack", "slack", { channel: "C1" }],
+  ["Slack 봇 관리", "slack", { manage: true }],
+  ["카카오톡", "kakao"],
+  ["가상 기기", "device"],
+];

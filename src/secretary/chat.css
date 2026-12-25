@@ -12,7 +12,7 @@
   max-width: 760px;
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 var(--space-20);
 }
 
 .chat :is(h1, h2, p) {
@@ -22,19 +22,19 @@
 .look-now {
   flex: none;
   max-height: 40%;
-  padding-block: 12px;
+  padding-block: var(--space-12);
   overflow-y: auto;
   border-bottom: 1px solid var(--line);
 }
 
 .look-now h2 {
-  padding-bottom: 4px;
-  font-size: 11px;
+  padding-bottom: var(--space-4);
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
 .look-now p {
-  padding: 2px 8px;
+  padding: var(--space-2) var(--space-8);
   color: var(--muted);
 }
 
@@ -45,14 +45,8 @@
 .look-now button {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border: 0;
-  background: none;
-}
-
-.look-now button:hover {
-  background: var(--raised);
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
 }
 
 .look-now button > span:not([class]) {
@@ -94,7 +88,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-6);
   min-height: 100%;
   text-align: center;
   color: var(--muted);
@@ -108,23 +102,23 @@
 }
 
 .chat-start h1 {
-  font-size: 15px;
+  font-size: var(--font-title);
   color: var(--text);
 }
 
 .chat-day {
-  padding: 14px 0 4px;
+  padding: var(--space-12) 0 var(--space-4);
   text-align: center;
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
 .turn {
-  padding: 8px 0;
+  padding: var(--space-8) 0;
 }
 
 .turn > header {
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -146,29 +140,29 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .turn[data-from="user"] > p:not(.turn-state) {
   max-width: 85%;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-float);
   background: var(--raised);
 }
 
 .turn > .turn-state {
-  font-size: 12px;
+  font-size: var(--font-note);
   color: var(--muted);
 }
 
 .task-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 10px 12px;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-float);
   background: var(--chrome);
 }
 
@@ -176,7 +170,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .task-card > div:empty {
@@ -189,31 +183,30 @@
 
 .turn-by,
 .task-handover {
-  font-size: 12px;
+  font-size: var(--font-note);
   color: var(--muted);
 }
 
 .turn-by {
-  margin-left: 4px;
+  margin-left: var(--space-4);
 }
 
-.task-error,
 .composer p {
   color: var(--error);
 }
 
 .composer {
   flex: none;
-  padding-block: 10px 14px;
+  padding-block: var(--space-10) var(--space-12);
 }
 
 .composer > div {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  padding: 6px;
+  gap: var(--space-6);
+  padding: var(--space-6);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-dialog);
   background: var(--chrome);
 }
 
@@ -237,7 +230,7 @@
 }
 
 .composer button {
-  padding: 7px;
+  padding: var(--space-8);
 }
 
 .task-card .send-text {
@@ -249,7 +242,7 @@
 }
 
 .send-answer {
-  padding-top: 8px;
+  padding-top: var(--space-8);
   border-top: 1px solid var(--line);
 }
 
@@ -262,14 +255,14 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding-block: 6px;
+  gap: var(--space-4);
+  padding-block: var(--space-6);
 }
 
 .chat-places {
   flex: 1;
   display: flex;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
   overflow-x: auto;
 }
@@ -283,12 +276,10 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   max-width: 180px;
-  padding: 3px 8px;
+  padding: var(--space-4) var(--space-8);
   overflow: hidden;
-  border: 0;
-  background: none;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
@@ -299,11 +290,7 @@
 }
 
 .chat-bar .chat-place > button:last-child {
-  padding-inline: 4px;
-}
-
-.chat-bar button:hover:enabled {
-  background: var(--raised);
+  padding-inline: var(--space-4);
 }
 
 .chat-bar button[aria-pressed="true"] {
@@ -311,16 +298,12 @@
   color: var(--text);
 }
 
-.chat-bar button:disabled {
-  opacity: 0.5;
-}
-
 .chat-mark {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 0;
-  font-size: 11px;
+  gap: var(--space-10);
+  padding: var(--space-12) 0;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -335,30 +318,24 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding-top: 16px;
+  gap: var(--space-2);
+  padding-top: var(--space-16);
 }
 
 .chat-closed h2 {
-  font-size: 11px;
+  font-size: var(--font-small);
 }
 
 .chat-closed button {
-  border: 0;
-  background: none;
   color: var(--text);
-}
-
-.chat-closed button:hover {
-  background: var(--raised);
 }
 
 .adopt {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-block: 6px;
+  gap: var(--space-6);
+  padding-block: var(--space-6);
 }
 
 .adopt > button {
@@ -368,7 +345,7 @@
 .adopt label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
   color: var(--muted);
 }
 
@@ -380,13 +357,13 @@
 .adopt > div {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .memory {
   flex: 0 1 auto;
   max-height: 50%;
-  padding-block: 10px;
+  padding-block: var(--space-10);
   overflow-y: auto;
   border-block: 1px solid var(--line);
   user-select: text;
@@ -399,18 +376,18 @@
 }
 
 .memory :is(h2, h3) {
-  font-size: 11px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
 .memory h3 {
-  margin: 10px 0 2px;
+  margin: var(--space-10) 0 var(--space-2);
 }
 
 .memory header button,
 .memory li > button {
   flex: none;
-  padding: 2px;
+  padding: var(--space-2);
   border: 0;
   background: none;
   color: var(--muted);
@@ -426,8 +403,8 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 8px;
-  padding: 3px 0;
+  gap: var(--space-8);
+  padding: var(--space-4) 0;
 }
 
 .memory .quote {

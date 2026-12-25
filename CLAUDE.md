@@ -1,6 +1,6 @@
 # Deskweave 작업 규칙
 
-macOS용 데스크톱 작업 공간 앱입니다(Tauri 2, 화면은 React, 나머지는 Rust). 목표와 설치는 [README.md](README.md), 기능 설명은 [docs/guide.md](docs/guide.md), 창과 테마를 더하는 방법은 [docs/development.md](docs/development.md), Mac에서 손으로 확인할 것은 [docs/mac-checks.md](docs/mac-checks.md), 화면과 동작의 결정은 [design/interaction-spec.md](design/interaction-spec.md)에 있습니다. 새 기능의 설명은 `docs/guide.md`에 씁니다.
+macOS용 데스크톱 작업 공간 앱입니다(Tauri 2, 화면은 React, 나머지는 Rust). 목표와 설치는 [README.md](README.md), 기능 설명은 [docs/guide.md](docs/guide.md), 창을 더하는 방법과 디자인 규칙은 [docs/development.md](docs/development.md), Mac에서 손으로 확인할 것은 [docs/mac-checks.md](docs/mac-checks.md), 화면과 동작의 결정은 [design/interaction-spec.md](design/interaction-spec.md)에 있습니다. 새 기능의 설명은 `docs/guide.md`에 씁니다.
 
 ## 일하는 원칙
 Andrej Karpathy가 짚은 코딩 에이전트의 흔한 실수를 막는 네 가지입니다.
@@ -13,6 +13,7 @@ Andrej Karpathy가 짚은 코딩 에이전트의 흔한 실수를 막는 네 가
 ## 명령
 ```sh
 npm test                               # 화면 쪽 테스트
+npm run design                         # 앱의 화면을 지어낸 답으로 브라우저에서 보기
 npm run build                          # 타입 검사와 화면 빌드. Rust 빌드보다 먼저 한 번 필요
 cd src-tauri
 cargo fmt && cargo clippy --all-targets
@@ -28,6 +29,8 @@ cd .. && npm run tauri dev             # 앱 실행
 - `desk`: 대화와 작업의 흐름. 규칙은 `core`에 두고 여기서는 순서와 기록을 맡습니다.
 - `agents/`: Claude Code와 Codex 실행. 답하는 에이전트는 항상 `agents/mod.rs`를 거쳐 `guard.rs`의 차단 안에서 실행합니다.
 - 나머지 파일은 Evoroute, Herdr, Slack, 카카오톡, 기록 저장 같은 바깥 도구를 하나씩 맡습니다.
+
+화면을 만들기 전에 [design/system.md](design/system.md)를 읽습니다. 색, 글자 크기, 간격, 모서리는 `src/themes.ts`와 `src/design/`에만 적고, 창의 CSS는 배치만 맡습니다. `test/design.test.ts`가 검사합니다.
 
 개인 창과 회사 창은 계정과 폴더가 나뉩니다. 에이전트가 다른 창의 폴더에 닿을 수 있는 변경은 하지 않습니다.
 

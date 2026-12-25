@@ -32,7 +32,7 @@ export function Connect({ open, connect }: ConnectProps) {
         <input type="checkbox" checked={sending} onChange={() => setSending(!sending)} />
         봇에게 글 보내기도 준비
       </label>
-      <p className="slack-hint">
+      <p className="muted">
         {sending
           ? "글은 내 Slack 이름으로 올라갑니다. 비서가 쓴 글은 내가 승인해야 나갑니다."
           : "고른 채널을 읽기만 합니다. 보내기는 나중에 켤 수 있습니다."}
@@ -66,7 +66,7 @@ export function Connect({ open, connect }: ConnectProps) {
         </li>
       </ol>
       {error && (
-        <p className="slack-error" role="alert">
+        <p className="error" role="alert">
           {error}
         </p>
       )}

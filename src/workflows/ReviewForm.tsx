@@ -59,7 +59,7 @@ export function ReviewForm({ run, attempt, name, rejected, blocked, onBefore, on
         <input aria-label="고칠 점" placeholder="고칠 점" value={note} maxLength={4000} onChange={(event) => setNote(event.target.value)} />
         <button disabled={off || note.trim() === ""}>수정 지시</button>
       </div>
-      {error && <p className="flow-error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
 }

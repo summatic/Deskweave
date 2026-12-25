@@ -1,0 +1,43 @@
+<!-- @dsCard height=288 -->
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<style>
+  body { position: relative; width: 960px; height: 288px; padding: 0; overflow: hidden; }
+  svg { position: absolute; inset: 0; }
+  .gap { fill: var(--raised); }
+  .personal { fill: var(--personal); }
+  .work { fill: var(--work); }
+  .stitch { fill: none; stroke: var(--bg); stroke-width: 2; stroke-dasharray: 8 3; }
+  .name { position: absolute; left: var(--space-24); bottom: var(--space-24); max-width: 440px; }
+  .name strong { display: block; font-size: 80px; font-weight: 600; line-height: .95; letter-spacing: -.03em; }
+  .name span { display: block; margin-top: var(--space-12); color: var(--muted); }
+</style>
+<body>
+  <!--
+    blocks: raised 480 x 288 as the loom, three work bands and two personal bands of 80.
+    arrangement: threads that cross and leave the frame, over one and under the next.
+    pattern: the running stitch of a selected tab, in bg. "여러 도구를 한 책상에 엮는 앱입니다."
+    scales: gaps of space-4, stitch of 8 and 3 as in --stitch, square ends because a thread has no corner.
+  -->
+  <svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
+    <rect class="gap" x="480" y="0" width="480" height="288"/>
+    <rect class="work" x="520" y="0" width="80" height="288"/>
+    <rect class="work" x="648" y="0" width="80" height="288"/>
+    <rect class="work" x="776" y="0" width="80" height="288"/>
+    <rect class="gap" x="480" y="36" width="480" height="88"/>
+    <rect class="personal" x="480" y="40" width="480" height="80"/>
+    <rect class="gap" x="480" y="164" width="480" height="88"/>
+    <rect class="personal" x="480" y="168" width="480" height="80"/>
+    <path class="stitch" d="M480 80H960"/>
+    <path class="stitch" d="M480 208H960"/>
+    <rect class="gap" x="516" y="36" width="88" height="88"/>
+    <rect class="work" x="520" y="32" width="80" height="96"/>
+    <rect class="gap" x="772" y="36" width="88" height="88"/>
+    <rect class="work" x="776" y="32" width="80" height="96"/>
+    <rect class="gap" x="644" y="164" width="88" height="88"/>
+    <rect class="work" x="648" y="160" width="80" height="96"/>
+  </svg>
+  <div class="name"><strong>Deskweave</strong><span>여러 도구를 한 책상에 엮는 앱</span></div>
+</body>
+</html>
