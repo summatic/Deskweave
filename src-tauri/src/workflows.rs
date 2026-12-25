@@ -17,6 +17,7 @@ use crate::core::agent::AGENTS;
 pub use crate::core::agent::{Assistants, Choice, Level, Levels};
 use crate::core::way::way;
 pub use crate::core::workflow::{Given, Node, Worker, Workflow};
+use crate::device::sdk::Sdk;
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
 use crate::own_checks::{self, HOW_TO_CHECK};
 use crate::space::Space;
@@ -78,10 +79,11 @@ impl Workflow {
         levels: &Levels,
         version: u64,
     ) -> Result<(String, Vec<&'static str>), String> {
-        self.compile_part(space, levels, &self.registered_id(), version, None)
+        self.compile_part(space, levels, &self.registered_id(), version, None, false)
     }
 
-    /// Without `rest`, the part up to the first results that the user has to approve.
+    /// Without `rest`, the part up to the first results that the user has to approve. `one_by_one`
+    /// keeps nodes from running at the same time.
     fn compile_part(
         &self,
         space: Space,
@@ -89,6 +91,7 @@ impl Workflow {
         id: &str,
         version: u64,
         rest: Option<&Rest>,
+        one_by_one: bool,
     ) -> Result<(String, Vec<&'static str>), String> {
         let first;
         let part = match rest {
@@ -264,7 +267,7 @@ impl Workflow {
             steps.push(step);
         }
         let most = steps.len() * CHECKED_ATTEMPTS + ATTEMPTS_FOR_QUESTIONS;
-        let definition = json!({
+        let mut definition = json!({
             "id": id,
             "version": version,
             "description": self.name,
@@ -276,6 +279,9 @@ impl Workflow {
             "defaults": { "timeout_minutes": NODE_MINUTES },
             "steps": steps,
         });
+        if one_by_one {
+            definition["limits"]["max_parallel"] = json!(1);
+        }
         // JSON is also YAML, and its strings cannot end the comment line early.
         let drawn = serde_json::to_string(&drawn).map_err(|err| err.to_string())?;
         Ok((
@@ -484,11 +490,14 @@ impl Workflows {
         let space = self.engine.dirs().space;
         let levels = self.levels()?;
         let workflow = &self.staffed(workflow)?;
-        workflow.compile(space, &levels, 1)?;
         let id = workflow.registered_id();
+        let one_by_one = self.memory_is_short();
+        let compile =
+            |version| workflow.compile_part(space, &levels, &id, version, None, one_by_one);
+        compile(1)?;
         let latest = self.latest(&id)?;
         if let Some(version) = latest {
-            let (definition, agents) = workflow.compile(space, &levels, version)?;
+            let (definition, agents) = compile(version)?;
             if self.definition(&id, version)? == definition {
                 return Ok(Published {
                     id,
@@ -498,7 +507,7 @@ impl Workflows {
             }
         }
         let version = latest.unwrap_or(0) + 1;
-        let (definition, agents) = workflow.compile(space, &levels, version)?;
+        let (definition, agents) = compile(version)?;
         self.register(&id, version, &definition)?;
         Ok(Published {
             id,
@@ -527,15 +536,22 @@ impl Workflows {
     ) -> Result<Published, String> {
         let version = self.latest(id)?.unwrap_or(0) + 1;
         let space = self.engine.dirs().space;
-        let (definition, agents) =
-            self.staffed(graph)?
-                .compile_part(space, &self.levels()?, id, version, rest)?;
+        let levels = self.levels()?;
+        let one_by_one = self.memory_is_short();
+        let (definition, agents) = self
+            .staffed(graph)?
+            .compile_part(space, &levels, id, version, rest, one_by_one)?;
         self.register(id, version, &definition)?;
         Ok(Published {
             id: id.to_string(),
             version,
             agents,
         })
+    }
+
+    /// The virtual device takes 4 to 5 GB, and the app has to do with 16.
+    fn memory_is_short(&self) -> bool {
+        Sdk::new(&self.engine.dirs().home).is_running()
     }
 
     fn latest(&self, id: &str) -> Result<Option<u64>, String> {
@@ -774,6 +790,21 @@ mod tests {
     fn definition(workflow: &Workflow, levels: &Levels) -> Value {
         let (text, _) = workflow.compile(Space::Personal, levels, 1).unwrap();
         serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
+    }
+
+    #[test]
+    fn nodes_take_turns_while_memory_is_short() {
+        let flow = workflow(vec![node("a", Mode::Ask, Agent::Claude, &[])]);
+        let most = |one_by_one| {
+            let levels = Levels::default();
+            let made = flow.compile_part(Space::Personal, &levels, "x", 1, None, one_by_one);
+            let (text, _) = made.unwrap();
+            let definition: Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+            definition["limits"]["max_parallel"].clone()
+        };
+        assert_eq!(most(true), 1);
+        // Evoroute's own limit counts.
+        assert_eq!(most(false), Value::Null);
     }
 
     #[test]
