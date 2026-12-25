@@ -122,11 +122,6 @@
   transform: translateY(-50%);
 }
 
-.work-more .icon {
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
 .work-item:hover .work-more,
 .work-more:focus-visible {
   opacity: 1;
@@ -134,13 +129,6 @@
 
 .work-item:hover .work-row {
   background: var(--raised);
-}
-
-.work-item-menu {
-  position: fixed;
-  right: auto;
-  min-width: 140px;
-  margin: 0;
 }
 
 .work-rename {

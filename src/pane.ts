@@ -20,10 +20,19 @@ export interface PaneProps<Params extends object = object> {
   params: Partial<Params>;
   setParams(change: Partial<Params>): void;
   setTitle(title: string): void;
+  /** What can be done with the pane, for the menu of its tab. */
+  setActions(actions: PaneAction[]): void;
   /** Shows another pane with these params, in a new tab if none fits. `kind` is its file name in src/panes. */
   open(kind: string, params?: object): void;
   /** Shows a message at the top of the window. An empty string hides it. */
   notify(message: string): void;
+}
+
+export interface PaneAction {
+  label: string;
+  /** Explains it, if the label does not say enough. */
+  title?: string;
+  run(): void;
 }
 
 export interface PaneDefinition<Params extends object = object> {

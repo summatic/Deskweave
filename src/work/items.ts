@@ -159,6 +159,15 @@ function isHidden({ state, begun }: WorkItem, hidden: number | null): boolean {
   return hidden !== null && state !== "running" && state !== "feedback" && (begun ?? 0) <= hidden;
 }
 
+/** The param that says which item of the list a pane of this kind shows. */
+const ITEM_PARAMS: Record<string, string> = { agents: "selected", artifacts: "path", terminal: "terminal", workflows: "workflow" };
+
+export function itemOf({ kind, params }: PaneState, items: WorkItem[]): WorkItem | undefined {
+  const shown = (params as Record<string, unknown>)[ITEM_PARAMS[kind]];
+  if (!shown) return undefined;
+  return items.find(({ open }) => open.kind === kind && (open.params as Record<string, unknown>)[ITEM_PARAMS[kind]] === shown);
+}
+
 /** What to ask before an item is deleted. Without an action it cannot be, for the reason in `text`. */
 export function removal({ kind, state }: WorkItem): { text: string; action: string | null } {
   if (kind === "session") {

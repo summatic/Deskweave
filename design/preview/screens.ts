@@ -1,6 +1,7 @@
 /** What can be looked at: a name, the kind of the pane and its params. Without a kind, only the conversation. */
 export const SCREENS: [name: string, kind?: string, params?: object][] = [
   ["대화와 피드백"],
+  ["터미널", "terminal", { terminal: "w1:p2" }],
   ["워크플로우 편집", "workflows", { workflow: "w1" }],
   ["워크플로우 실행", "workflows", { workflow: "w1", view: "run", run: "r1" }],
   ["난이도별 모델", "workflows", { view: "levels" }],

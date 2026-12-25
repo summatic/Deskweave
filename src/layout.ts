@@ -47,6 +47,14 @@ export function panesOf({ panes, queue }: Pick<Zone, "panes" | "queue">): PaneSt
   return [...Object.values(panes?.panels ?? {}).map((panel) => panel.params as PaneState), ...queue];
 }
 
+/** The panes that can be seen while the zone is open: the front tab of each group. */
+export function frontPanes({ panes, queue }: Pick<Zone, "panes" | "queue">): PaneState[] {
+  if (!panes) return queue.slice(-1);
+  const walk = ({ data }: SerializedDockview["grid"]["root"]): (string | undefined)[] =>
+    Array.isArray(data) ? data.flatMap(walk) : [data.activeView];
+  return walk(panes.grid.root).flatMap((id) => (id && panes.panels[id] ? [panes.panels[id].params as PaneState] : []));
+}
+
 /** Opens the pane's zone and leaves it to that zone to show the pane. */
 export function opened(layout: Layout, kind: string, params: object = {}): Layout {
   const name = zoneOf(kind);

@@ -3,8 +3,8 @@ import { type ComponentType, type MouseEvent, useState } from "react";
 import { BotMenu } from "../bots/BotMenu.tsx";
 import { AgentIcon, DocumentIcon, HistoryIcon, MoreIcon, PlusIcon, SessionIcon, WorkflowIcon } from "../icons.tsx";
 import { elapsed } from "../inbox/items.ts";
-import { Popover } from "../popover.tsx";
-import { PANES } from "../registry.ts";
+import { PaneMenu } from "../pane-menu.tsx";
+import { below, type Point, Popover } from "../popover.tsx";
 import type { Secretary } from "../secretary/model.ts";
 import { StateMark } from "../state.tsx";
 import { type State, STATE_NAMES, STATES } from "../states.ts";
@@ -25,6 +25,8 @@ interface WorkMenuProps {
   secretary: Secretary;
   work: Work;
   items: WorkItem[];
+  /** The keys of the items whose panes are in front. */
+  current: ReadonlySet<string>;
   onOpen(kind: string, params?: object): void;
   /** Goes to the chat. */
   onSecretary(): void;
@@ -33,10 +35,10 @@ interface WorkMenuProps {
 }
 
 /** The bots that are always there, and everything that is or was worked on in this window. */
-export function WorkMenu({ secretary, work, items, onOpen, onSecretary, onRemoved, notify }: WorkMenuProps) {
+export function WorkMenu({ secretary, work, items, current, onOpen, onSecretary, onRemoved, notify }: WorkMenuProps) {
   const [state, setState] = useState<State | "">("");
   const [search, setSearch] = useState("");
-  const [menu, setMenu] = useState<{ item: WorkItem; at: { x: number; y: number } }>();
+  const [menu, setMenu] = useState<{ item: WorkItem; at: Point }>();
   /** The key of the item whose name is being changed. */
   const [renaming, setRenaming] = useState("");
   const [removing, setRemoving] = useState<WorkItem>();
@@ -68,19 +70,14 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, onRemove
       <div className="work-head">
         <h2>작업</h2>
         <Popover label={<PlusIcon />} title="새로 열기">
-          {(close) =>
-            [...PANES].filter(([, pane]) => pane.listed !== false).map(([kind, pane]) => (
-              <button
-                key={kind}
-                onClick={() => {
-                  close();
-                  onOpen(kind);
-                }}
-              >
-                {kind === "terminal" ? "새 터미널" : pane.title}
-              </button>
-            ))
-          }
+          {(close) => (
+            <PaneMenu
+              onOpen={(kind) => {
+                close();
+                onOpen(kind);
+              }}
+            />
+          )}
         </Popover>
       </div>
       <div className="work-filter">
@@ -118,6 +115,7 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, onRemove
             ) : (
               <Row
                 item={item}
+                current={current.has(item.key)}
                 onOpen={() => onOpen(item.open.kind, item.open.params)}
                 onMenu={(at) => setMenu({ item, at })}
               />
@@ -160,11 +158,12 @@ export function WorkMenu({ secretary, work, items, onOpen, onSecretary, onRemove
 
 interface RowProps {
   item: WorkItem;
+  current: boolean;
   onOpen(): void;
-  onMenu(at: { x: number; y: number }): void;
+  onMenu(at: Point): void;
 }
 
-function Row({ item, onOpen, onMenu }: RowProps) {
+function Row({ item, current, onOpen, onMenu }: RowProps) {
   const Icon = ICONS[item.kind];
   const time = elapsed(item.at, Date.now());
   const onContextMenu = (event: MouseEvent) => {
@@ -173,7 +172,7 @@ function Row({ item, onOpen, onMenu }: RowProps) {
   };
   return (
     <div className="work-item" onContextMenu={onContextMenu}>
-      <button className="quiet row work-row" title={item.title} onClick={onOpen}>
+      <button className="quiet row work-row" title={item.title} aria-current={current || undefined} onClick={onOpen}>
         <Icon />
         <span className="work-title">
           {item.title}
@@ -185,10 +184,7 @@ function Row({ item, onOpen, onMenu }: RowProps) {
         className="quiet work-more"
         aria-label={`${item.title} 메뉴`}
         title="이름 바꾸기, 삭제"
-        onClick={({ currentTarget }) => {
-          const { left, bottom } = currentTarget.getBoundingClientRect();
-          onMenu({ x: left, y: bottom + 2 });
-        }}
+        onClick={({ currentTarget }) => onMenu(below(currentTarget))}
       >
         <MoreIcon />
       </button>
