@@ -234,6 +234,7 @@ fn asked(project: &Path) -> Asked {
             to: "C1/U1".into(),
             name: "Pickle".into(),
             channel: "talks".into(),
+            good_at: String::new(),
         }],
         sends: vec![Written {
             name: "Pickle".into(),

@@ -54,7 +54,7 @@ test("a missed stretch is not hidden", () => {
   assert.deepEqual(withNewest(feed(false, "1", "2"), feed(true, "8", "9")), feed(true, "8", "9"));
 });
 
-const agent: ChannelAgent = { id: "U1", name: "Pickle", channel: "C1", automatic: false };
+const agent: ChannelAgent = { id: "U1", name: "Pickle", channel: "C1", automatic: false, good_at: "" };
 const settings = (status: Partial<Settings["status"]>): Settings => ({
   enabled: true,
   team: "팀",

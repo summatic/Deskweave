@@ -2,6 +2,7 @@
 //! process behind an HTTP address, so work goes on when the app closes and the instance can later
 //! live on another machine behind an SSH tunnel.
 
+mod far;
 pub mod runs;
 
 use std::collections::HashMap;
@@ -26,6 +27,7 @@ use crate::guard::Guard;
 use crate::herdr::find_program;
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::Workflows;
+use far::Far;
 
 /// 0.6 starts agents through the launcher. An older one would give them its own, looser limits. 0.7
 /// can pause a run, and 0.8 keeps the limits of a bot.
@@ -78,6 +80,8 @@ pub enum Status {
 struct Remote {
     address: String,
     token_file: PathBuf,
+    /// The other machine as `ssh` knows it. Without it the app cannot give it workflows.
+    ssh: Option<String>,
 }
 
 impl Remote {
@@ -135,7 +139,13 @@ impl Evoroute {
     pub fn start(&self) -> Result<Status, String> {
         let _starting = STARTING.lock().unwrap_or_else(|err| err.into_inner());
         let status = self.status();
-        if self.remote.is_some() || !matches!(status, Status::Stopped { .. }) {
+        if self.remote.is_some() {
+            if matches!(status, Status::Running { .. }) {
+                self.register_far_workflows()?;
+            }
+            return Ok(status);
+        }
+        if !matches!(status, Status::Stopped { .. }) {
             return Ok(status);
         }
         self.dirs
@@ -236,13 +246,57 @@ impl Evoroute {
         Ok(())
     }
 
-    /// Registers a workflow file of this space. Evoroute has no request for it, so an instance on
-    /// another machine cannot get one from here.
-    pub(crate) fn register(&self, file: &Path) -> Result<(), String> {
-        if self.remote.is_some() {
-            return Err("다른 기기의 Evoroute에는 아직 워크플로우를 등록할 수 없습니다.".into());
+    /// The app's own two workflows, unless the other machine has them already.
+    fn register_far_workflows(&self) -> Result<(), String> {
+        let Some(far) = self.far() else {
+            return Ok(());
+        };
+        let known = self.call("GET", "/api/workflows", None)?;
+        let known = known["workflows"].as_array();
+        for (name, content) in WORKFLOWS {
+            let id = name.trim_end_matches(".yaml");
+            let has = known.into_iter().flatten().any(|row| {
+                row["id"] == id && row["version"].as_u64() >= Some(u64::from(WORKFLOW_VERSION))
+            });
+            if !has {
+                let name = format!("{id}-{WORKFLOW_VERSION}.yaml");
+                far.register(&name, content.as_bytes())?;
+            }
         }
-        register(self.launcher()?, file)
+        Ok(())
+    }
+
+    fn far(&self) -> Option<Far<'_>> {
+        let host = self.remote.as_ref()?.ssh.as_deref()?;
+        Some(Far {
+            host,
+            space: self.dirs.space,
+        })
+    }
+
+    /// Registers a workflow file of this space. Evoroute has no request for it, because a workflow
+    /// can hold commands, so it goes to another machine through SSH.
+    pub(crate) fn register(&self, file: &Path) -> Result<(), String> {
+        if self.remote.is_none() {
+            return register(self.launcher()?, file);
+        }
+        let far = self.far().ok_or(
+            "다른 컴퓨터의 Evoroute에 워크플로우를 등록하려면 engines.json에 ssh를 적어 주세요.",
+        )?;
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let content = fs::read(file).map_err(|err| format!("{}: {err}", file.display()))?;
+        far.register(&name, &content)
+    }
+
+    /// Where the app can read the copy that a run worked in. One on another machine is brought here.
+    fn near(&self, run: &str, copy: String) -> Result<String, String> {
+        let Some(far) = self.far() else {
+            return Ok(copy);
+        };
+        let here = self.dirs.copies.join(format!("far-{}", checked(run)?));
+        // Anew every time, because a run that went on after a limit has changed more.
+        far.bring(&copy, &here)?;
+        Ok(here.display().to_string())
     }
 
     pub(crate) fn dirs(&self) -> &SpaceDirs {
@@ -494,6 +548,12 @@ fn read_remotes(file: &Path) -> Result<Remotes, String> {
     if remotes.values().any(|remote| remote.port().is_none()) {
         return Err(describe(
             &"address는 http://127.0.0.1:<포트> 형식이어야 합니다",
+        ));
+    }
+    let hosts = remotes.values().filter_map(|remote| remote.ssh.as_deref());
+    if hosts.into_iter().any(|host| !far::is_host(host)) {
+        return Err(describe(
+            &"ssh는 ~/.ssh/config에 적은 이름이나 사용자@주소여야 합니다",
         ));
     }
     Ok(remotes)

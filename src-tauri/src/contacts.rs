@@ -23,6 +23,7 @@ pub fn contacts(slack: &slack::Settings, kakao: &kakao::Settings) -> Contacts {
             channel_name: channel.map_or(&agent.channel, |it| &it.name).clone(),
             agent: agent.id.clone(),
             agent_name: agent.name.clone(),
+            good_at: agent.good_at.trim().to_string(),
         }
     });
     let rooms = kakao.rooms.iter().filter(|_| kakao.enabled);
@@ -31,6 +32,7 @@ pub fn contacts(slack: &slack::Settings, kakao: &kakao::Settings) -> Contacts {
         channel_name: kakao::NAME.into(),
         agent: room.clone(),
         agent_name: room.clone(),
+        good_at: String::new(),
     });
     Contacts {
         all: agents.chain(rooms).collect(),

@@ -351,6 +351,7 @@ impl Window {
                 name: "Pickle".into(),
                 channel: "C1".into(),
                 automatic: false,
+                good_at: String::new(),
             }],
             sender: Some("han".into()),
         };
@@ -580,6 +581,7 @@ fn the_watch_tells_a_lost_connection_from_a_lost_channel() {
             name: id.into(),
             channel: channel.into(),
             automatic: false,
+            good_at: String::new(),
         });
     }
     let watch = Watch::default();

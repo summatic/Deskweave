@@ -83,10 +83,11 @@ fn run(home: PathBuf, words: Words, real: SpaceDirs, dirs: &SpaceDirs) -> Result
     let message = Message {
         to: format!("{CHANNEL}/{room}"),
         text: text.clone(),
+        why: None,
     };
     let contacts = contacts::load(&dirs.settings);
     let send = message
-        .send("s".into(), &contacts, &answer, true)
+        .send("s".into(), &contacts, &answer, "", true)
         .ok_or("no such room")?;
     store.reply("c", &answer, None, &[send.clone()])?;
     let sent = service.decide(&send.id, Decision::Send, &text)?;

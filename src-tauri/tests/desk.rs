@@ -216,6 +216,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
         name: "Pickle".into(),
         channel: "C1".into(),
         automatic: false,
+        good_at: String::new(),
     });
     slack.save(&dirs.settings).unwrap();
     desk.say("r2b", "전해 줘").unwrap();
