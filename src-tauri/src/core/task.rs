@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::agent::{Choice, Level, Mode};
-use super::workflow::Workflow;
+use super::workflow::{Worker, Workflow};
 
 /// Why something ended that the user stopped. A task that ended by this is no news to them.
 pub const STOPPED: &str = "중단했습니다.";
@@ -63,6 +63,17 @@ pub struct PlannedStep<'a> {
 }
 
 impl Plan {
+    /// How hard its nodes are. A node of the user's own workflow may have a model instead.
+    pub fn levels(&self) -> Vec<(&str, Level)> {
+        let own = self.nodes.iter().map(|it| (it.id.as_str(), it.level));
+        let saved = self.saved.iter().flat_map(|saved| &saved.nodes);
+        let saved = saved.filter_map(|node| match node.worker {
+            Worker::Level { level } => Some((node.id.as_str(), level)),
+            _ => None,
+        });
+        own.chain(saved).collect()
+    }
+
     /// What it consists of, whoever drew it.
     pub fn steps(&self) -> Vec<PlannedStep<'_>> {
         let saved = self.saved.iter().flat_map(|saved| &saved.nodes);

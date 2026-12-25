@@ -207,8 +207,14 @@
   gap: 10px;
 }
 
-.flow-levels {
+.flow-levels,
+.flow-proposals {
   max-width: 620px;
+}
+
+.flow-proposals p {
+  flex: 1;
+  margin: 0;
 }
 
 .flow :is(h3, h4) {

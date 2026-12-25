@@ -20,7 +20,7 @@ pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::device::sdk::Sdk;
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
 use crate::own_checks::{self, HOW_TO_CHECK};
-use crate::space::Space;
+use crate::space::{Space, SpaceDirs};
 
 /// Marks the first line of a definition, which holds the graph as it was drawn. A past run is shown
 /// with it, whatever the workflow looks like by then.
@@ -347,6 +347,10 @@ impl Workflows {
     pub fn new(engine: Evoroute) -> Self {
         let folder = engine.dirs().workflows.clone();
         Self { engine, folder }
+    }
+
+    pub(crate) fn dirs(&self) -> &SpaceDirs {
+        self.engine.dirs()
     }
 
     pub fn library(&self) -> Result<Library, String> {

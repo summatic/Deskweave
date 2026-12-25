@@ -8,6 +8,7 @@ import { PANES } from "../registry.ts";
 import { Graph } from "../workflows/Graph.tsx";
 import { JoinedView } from "../workflows/JoinedView.tsx";
 import { LevelsForm } from "../workflows/LevelsForm.tsx";
+import { Proposals } from "../workflows/Proposals.tsx";
 import {
   addNode,
   connect,
@@ -296,16 +297,20 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
           </div>
         )}
         {view === "levels" ? (
-          <LevelsForm
-            space={space.id}
-            levels={levels}
-            onSave={(next) =>
-              guarded(async () => {
-                await saveLevels(next);
-                setParams({ view: "edit" });
-              })
-            }
-          />
+          <>
+            <Proposals onTaken={load} />
+            <LevelsForm
+              key={JSON.stringify(levels)}
+              space={space.id}
+              levels={levels}
+              onSave={(next) =>
+                guarded(async () => {
+                  await saveLevels(next);
+                  setParams({ view: "edit" });
+                })
+              }
+            />
+          </>
         ) : showsJoined ? (
           joined ? (
             <JoinedView

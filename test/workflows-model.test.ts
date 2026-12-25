@@ -16,6 +16,7 @@ import {
   type StartedMember,
   type FlowNode,
   NO_LEVELS,
+  proposalText,
   removeNodes,
   type RunDetail,
   SUGGESTED_LEVELS,
@@ -134,4 +135,11 @@ test("a workflow added to a join goes below the others", () => {
   assert.equal(items[0].y, 0);
   assert.ok(items[1].y > 0);
   assert.deepEqual(items[1].after, []);
+});
+
+test("a proposal tells what finished work says for it", () => {
+  const tally = (model: string, nodes: number, well: number) => ({ choice: { agent: "claude" as const, model, effort: "" }, nodes, well });
+  const proposal = { level: "med" as const, now: tally("a", 12, 5), other: tally("b", 9, 8), back: false };
+  assert.match(proposalText(proposal), /지금 모델은 12개 중 5개, 제안하는 모델은 9개 중 8개/);
+  assert.match(proposalText({ ...proposal, back: true }), /전에는 9개 중 8개, 바꾼 뒤에는 12개 중 5개/);
 });

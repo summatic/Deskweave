@@ -4,6 +4,7 @@
 pub mod agent;
 pub mod balance;
 pub mod lead;
+pub mod learn;
 pub mod memory;
 pub mod ports;
 pub mod secretary;

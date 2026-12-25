@@ -151,6 +151,15 @@ impl Levels {
             Level::Easy => self.easy.as_ref(),
         }
     }
+
+    pub fn set(&mut self, level: Level, choice: Choice) {
+        let place = match level {
+            Level::High => &mut self.high,
+            Level::Med => &mut self.med,
+            Level::Easy => &mut self.easy,
+        };
+        *place = Some(choice);
+    }
 }
 
 /// Who the secretary and the leads are.

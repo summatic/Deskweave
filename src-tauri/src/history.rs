@@ -946,7 +946,7 @@ impl Histories {
         store.as_ref().map_err(Clone::clone)
     }
 
-    fn of_window(&self, window: &WebviewWindow) -> Result<&Store, String> {
+    pub(crate) fn of_window(&self, window: &WebviewWindow) -> Result<&Store, String> {
         self.of(Space::from_label(window.label()).ok_or("알 수 없는 창입니다.")?)
     }
 }
