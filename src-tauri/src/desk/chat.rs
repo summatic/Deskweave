@@ -378,7 +378,7 @@ impl Desk {
         // Fixed for the whole answer, so that it cannot name anybody who was not on its list.
         let contacts = contacts::load(&self.dirs().settings);
         let heard = match contacts.asks_about_rooms(&next.text) {
-            true => self.0.rooms.heard(),
+            true => self.0.records.heard(&contacts.rooms(), &next.text)?,
             false => Vec::new(),
         };
         let heard_any = !heard.is_empty();

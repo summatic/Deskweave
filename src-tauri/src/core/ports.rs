@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::agent::Choice;
 use super::balance::Accounts;
-use super::talk::{ChannelAnswer, Digest, Send, Side, Topic, Turn, TurnState};
+use super::talk::{ChannelAnswer, Digest, Heard, Send, Side, Topic, Turn, TurnState};
 use super::task::Task;
 use super::workflow::Workflow;
 
@@ -35,6 +35,9 @@ pub trait Records: std::marker::Send + Sync {
     /// All messages to agents in channels, in the order they were written.
     fn sends(&self) -> Result<Vec<Send>, String>;
     /// All that agents in channels answered to the secretary, in the order it came.
+    /// What was read in these KakaoTalk rooms: the newest, and older messages that `words` ask for.
+    fn heard(&self, rooms: &[String], words: &str) -> Result<Vec<Heard>, String>;
+
     fn answers(&self) -> Result<Vec<ChannelAnswer>, String>;
     fn add_answer(&self, answer: &ChannelAnswer) -> Result<(), String>;
     fn set_answer(&self, id: &str, state: TurnState, error: Option<&str>) -> Result<(), String>;

@@ -20,6 +20,8 @@ export interface KakaoView {
   enabled: boolean;
   /** The names of the rooms that agents may see. */
   rooms: string[];
+  /** Every room that comes into view is picked, but for those that the user took off. */
+  all: { left_out: string[] } | null;
   /** Why nothing can be read now. */
   problem: string | null;
   /** A room is open in the device, where everything that comes in counts as read. */
@@ -38,8 +40,8 @@ export function describeKakao(view: KakaoView | null): string {
 }
 
 /** The rooms to pick from. Picked ones stay in the list when they are out of view, so that they can be taken off. */
-export function choices({ rooms, seen }: KakaoView): { name: string; picked: boolean; twice: boolean }[] {
-  const names = [...new Set([...rooms, ...seen.map(({ name }) => name)])];
+export function choices({ rooms, all, seen }: KakaoView): { name: string; picked: boolean; twice: boolean }[] {
+  const names = [...new Set([...rooms, ...(all?.left_out ?? []), ...seen.map(({ name }) => name)])];
   return names.map((name) => ({
     name,
     picked: rooms.includes(name),

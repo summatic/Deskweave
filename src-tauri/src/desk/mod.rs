@@ -127,8 +127,6 @@ struct Inner {
     assistant: Box<dyn Assistant>,
     allowances: Box<dyn Allowances>,
     runs: Box<dyn Runs>,
-    /// What came in on KakaoTalk.
-    rooms: Arc<kakao::Seen>,
     changed: Box<dyn Fn() + std::marker::Send + Sync>,
     /// Held while the secretary answers, so that it answers one thing after the other.
     talking: Mutex<()>,
@@ -209,7 +207,6 @@ impl Desk {
             assistant: ports.assistant,
             allowances: ports.allowances,
             runs: ports.runs,
-            rooms: Arc::default(),
             changed: Box::new(changed),
             talking: Mutex::default(),
             deciding: Mutex::default(),
@@ -294,10 +291,6 @@ impl Desk {
         self.look_again();
         self.announce();
         Ok(())
-    }
-
-    pub fn rooms(&self) -> Arc<kakao::Seen> {
-        self.0.rooms.clone()
     }
 
     pub(crate) fn task(&self, id: &str) -> Result<Task, String> {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use deskweave_lib::contacts;
 use deskweave_lib::desk::{From, Records, Turn, TurnState};
-use deskweave_lib::kakao::{Phone, Seen, Service, VirtualPhone, CHANNEL};
+use deskweave_lib::kakao::{Phone, Service, VirtualPhone, CHANNEL};
 use deskweave_lib::records::Store;
 use deskweave_lib::secretary::Message;
 use deskweave_lib::slack::Decision;
@@ -49,14 +49,13 @@ fn run(home: PathBuf, words: Words, real: SpaceDirs, dirs: &SpaceDirs) -> Result
         ));
     }
     let store = Arc::new(Store::open(dirs)?);
-    let seen = Arc::<Seen>::default();
     let connect = move || VirtualPhone::new(&home, &real).map(|it| Box::new(it) as Box<dyn Phone>);
-    let service = Service::new(dirs.settings.clone(), store.clone(), seen.clone(), connect);
+    let service = Service::new(dirs.settings.clone(), store.clone(), connect);
     service.enable(true)?;
     service.look()?;
     service.set_room(&room, true)?;
     service.read(&room)?;
-    let heard = seen.heard();
+    let heard = store.heard(&[room.clone()], "")?;
     let messages = heard.first().map_or(&[][..], |it| &it.messages);
     println!("messages read: {}", messages.len());
     let first = messages

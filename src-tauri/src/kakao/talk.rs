@@ -156,7 +156,8 @@ fn write(phone: &mut dyn Phone, name: &str, text: &str) -> Result<(i64, i64), St
     Err("입력칸의 글이 보낼 글과 같은지 확인하지 못해 보내지 않았습니다.".into())
 }
 
-fn is_shown_as(text: &str, message: &str) -> bool {
+/// Whether KakaoTalk shows `text` as `message`, which it may cut.
+pub fn is_shown_as(text: &str, message: &str) -> bool {
     let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
     let (text, message) = (plain(text), plain(message));
     let start: String = message.chars().take(SURE_CHARS).collect();

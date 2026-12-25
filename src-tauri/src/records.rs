@@ -5,6 +5,7 @@
 //! refuses to change or delete what was written, so it also holds if this code has a mistake.
 
 mod answers;
+mod rooms;
 mod sends;
 
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
@@ -21,7 +22,7 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::core::agent::Choice;
-use crate::core::talk::ChannelAnswer;
+use crate::core::talk::{ChannelAnswer, Heard};
 use crate::desk::{From as Speaker, Pass, Records, Task, Turn, TurnState};
 use crate::memory::{Digest, Side, Topic};
 use crate::space::SpaceDirs;
@@ -35,6 +36,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("records/sends.sql"),
     include_str!("history.sql"),
     include_str!("records/answers.sql"),
+    include_str!("records/rooms.sql"),
 ];
 const MAX_EVENTS: usize = 500;
 /// The fields of a `Pass` that are written once. The others can change, and each change is an event.
@@ -287,6 +289,10 @@ impl Records for Store {
 
     fn sends(&self) -> Result<Vec<Send>, String> {
         Store::sends(self)
+    }
+
+    fn heard(&self, rooms: &[String], words: &str) -> Result<Vec<Heard>, String> {
+        self.read(|db| rooms::heard(db, rooms, words))
     }
 
     fn answers(&self) -> Result<Vec<ChannelAnswer>, String> {
