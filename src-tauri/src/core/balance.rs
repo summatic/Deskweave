@@ -4,8 +4,9 @@
 use super::agent::{agent_name, agents_for, Agent, Assistants, Choice, Mode, Space};
 pub use super::task::{Handover, Hold};
 
-/// Below this many percent another agent takes over.
-const LOW: f64 = 15.0;
+/// A limit with less than this is one that a waiting agent has to see start over. The line for handing
+/// over is the user's, see `Assistants::line`.
+const SHORT: f64 = 15.0;
 /// An agent takes over, or comes back, only with this much more, so that two that are both close to
 /// the limit do not take turns.
 const MARGIN: f64 = 5.0;
@@ -115,6 +116,7 @@ pub fn pick(
     current: Option<Agent>,
 ) -> Pick {
     let wanted = role.choice(assistants);
+    let low = f64::from(assistants.line);
     let own = left(accounts, wanted);
     let other = other(space, accounts, assistants, wanted);
     let Some((other, others)) = other else {
@@ -126,9 +128,9 @@ pub fn pick(
     };
     let holds = current == Some(other.agent);
     let (own_needs, other_needs) = if holds {
-        (LOW + MARGIN, LOW)
+        (low + MARGIN, low)
     } else {
-        (LOW, LOW + MARGIN)
+        (low, low + MARGIN)
     };
     // An agent that does not say what it has left cannot be known to have more than this one.
     let other_has = |percent| others.percent.is_some() && others.has(percent);
@@ -157,10 +159,11 @@ pub fn stand_in(
     wanted: &Choice,
     mode: Mode,
 ) -> Option<Choice> {
+    let low = f64::from(assistants.line);
     let (choice, others) = other(space, accounts, assistants, wanted)?;
-    let more = others.percent.is_some() && others.has(LOW + MARGIN);
+    let more = others.percent.is_some() && others.has(low + MARGIN);
     let may = agents_for(space, mode, choice.agent).is_ok();
-    (!left(accounts, wanted).has(LOW) && more && may).then_some(choice)
+    (!left(accounts, wanted).has(low) && more && may).then_some(choice)
 }
 
 /// Who can stand in for the user's choice, if anyone may.
@@ -198,10 +201,16 @@ fn hold(out: &[(&Choice, &Left)]) -> Hold {
 }
 
 /// Why `from` was left, for the task's history.
-pub fn reason(accounts: &Accounts, from: &Choice, to: &Choice, wanted: &Choice) -> String {
+pub fn reason(
+    accounts: &Accounts,
+    line: u8,
+    from: &Choice,
+    to: &Choice,
+    wanted: &Choice,
+) -> String {
     let name = agent_name(from.agent.id());
     match left(accounts, from).percent {
-        Some(percent) if percent < LOW => {
+        Some(percent) if percent < f64::from(line) => {
             format!("{name}의 남은 사용량이 {}%입니다.", percent.floor())
         }
         _ if to.agent == wanted.agent => format!(
@@ -221,7 +230,7 @@ fn left(accounts: &Accounts, choice: &Choice) -> Left {
         .map(|limit| (100.0 - limit.used).max(0.0))
         .reduce(f64::min);
     // It can go on once every limit that is low now has started over.
-    let low = limits.iter().filter(|limit| 100.0 - limit.used < LOW);
+    let low = limits.iter().filter(|limit| 100.0 - limit.used < SHORT);
     Left {
         percent,
         until: low.filter_map(|limit| limit.until).max(),
@@ -313,6 +322,25 @@ mod tests {
             let got = picked(Space::Personal, &accounts, true, current);
             assert_eq!(got, expected, "{left:?} {current:?}");
         }
+    }
+
+    #[test]
+    fn the_line_is_the_users() {
+        let assistants = Assistants {
+            line: 40,
+            ..Assistants::default()
+        };
+        let agent = |left| match pick(
+            Space::Personal,
+            &accounts(Some(left), Some(90.0)),
+            &assistants,
+            Role::Lead,
+            None,
+        ) {
+            Pick::Use(choice) => choice.agent,
+            Pick::Wait(hold) => panic!("{hold:?}"),
+        };
+        assert_eq!([agent(40.0), agent(39.0)], [Agent::Claude, Agent::Codex]);
     }
 
     #[test]

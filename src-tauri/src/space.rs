@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use serde_json::{json, Value};
 
 pub use crate::core::agent::Space;
+use crate::preferences::Preferences;
 
 /// Credentials that would override a space's own login if they leaked in from the parent process.
 const SCRUBBED_ENV: &[&str] = &[
@@ -285,6 +286,7 @@ impl SpaceDirs {
     /// of the space's terminals.
     pub fn apply_engine_env(&self, command: &mut Command, launcher: &Path) {
         self.apply_env(command);
+        let runs = u32::from(Preferences::of(self).runs_per_hour);
         command
             .env("TMUX_TMPDIR", &self.engine_run)
             .env("EVOROUTE_AGENT_LAUNCHER", launcher)
@@ -299,8 +301,8 @@ impl SpaceDirs {
             // Nodes of one workflow that run together. The other window can run as many at the same time.
             .env("EVOROUTE_MAX_PARALLEL", "2")
             // Every task of a lead is a run. Evoroute's own 6 an hour and 60 tries a day are too few.
-            .env("EVOROUTE_MAX_MISSIONS_PER_HOUR", "60")
-            .env("EVOROUTE_MAX_ATTEMPTS_PER_DAY", "600")
+            .env("EVOROUTE_MAX_MISSIONS_PER_HOUR", runs.to_string())
+            .env("EVOROUTE_MAX_ATTEMPTS_PER_DAY", (runs * 10).to_string())
             // The guard is that sandbox, and macOS cannot start Codex's own one inside it.
             .env("EVOROUTE_EXTERNAL_SANDBOX", "1");
     }
@@ -361,7 +363,7 @@ pub(crate) fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {
 
 /// Agents can write in the space, and a link that they put there could lead the app to a file that is
 /// closed to them. A link counts as a missing file.
-fn read_own_file(path: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn read_own_file(path: &Path) -> io::Result<Vec<u8>> {
     let mut content = Vec::new();
     fs::File::options()
         .read(true)

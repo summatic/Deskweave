@@ -24,6 +24,8 @@ export function useListing(): Listed[] {
 
 /** Tells an open workflow pane, whose unsaved draft has the name too. */
 export const WORKFLOW_RENAMED = "deskweave-workflow-renamed";
+/** Tells it that the models of the difficulties were changed in the settings. */
+export const LEVELS_CHANGED = "deskweave-levels-changed";
 
 /** An empty name brings the first one back. A workflow has only one name, which is changed itself. */
 export async function renameWork({ key, open }: WorkItem, name: string): Promise<void> {

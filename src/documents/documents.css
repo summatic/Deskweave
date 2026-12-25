@@ -140,7 +140,7 @@
 .documents article {
   max-width: 720px;
   padding: 4px 16px 24px;
-  font-size: 14px;
+  font-size: var(--reading-size);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }

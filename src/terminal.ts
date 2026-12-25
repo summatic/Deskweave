@@ -4,6 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import { asPaste, trimSelection } from "./copy.ts";
 import { HangulInput } from "./hangul-input.ts";
 import { onThemeChange, terminalTheme } from "./theme.ts";
+import { onUiChange, terminalOptions, uiSettings } from "./ui-settings.ts";
 import { WheelLines } from "./wheel.ts";
 
 type HerdrEvent =
@@ -42,8 +43,7 @@ export interface TerminalViewOptions {
 export class TerminalView {
   private term = new Terminal({
     scrollback: 0,
-    fontFamily: 'Menlo, "Apple SD Gothic Neo", "Noto Sans Mono CJK KR", monospace',
-    fontSize: 13,
+    ...terminalOptions(uiSettings()),
     ...terminalTheme(),
   });
   private fit = new FitAddon();
@@ -51,6 +51,10 @@ export class TerminalView {
   private previewElement = document.createElement("div");
   private resizing: ResizeObserver;
   private stopTheme = onThemeChange(() => Object.assign(this.term.options, terminalTheme()));
+  private stopUi = onUiChange(() => {
+    Object.assign(this.term.options, terminalOptions(uiSettings()));
+    this.resize();
+  });
   private hangul: HangulInput;
   /** The core's ID for this view while it is connected. */
   private view: number | undefined;
@@ -80,6 +84,10 @@ export class TerminalView {
     this.term.attachCustomWheelEventHandler((event) => this.onWheel(event));
     host.addEventListener("paste", (event) => this.onPaste(event), true);
     host.addEventListener("copy", (event) => this.onCopy(event), true);
+    // The drag can end outside the terminal.
+    host.addEventListener("mousedown", () =>
+      window.addEventListener("mouseup", () => this.copySelected(), { once: true }),
+    );
 
     let pending = 0;
     this.resizing = new ResizeObserver(() => {
@@ -124,6 +132,7 @@ export class TerminalView {
     this.disposed = true;
     this.resizing.disconnect();
     this.stopTheme();
+    this.stopUi();
     this.leave();
     this.term.dispose();
     this.previewElement.remove();
@@ -203,6 +212,13 @@ export class TerminalView {
     event.clipboardData?.setData("text/plain", trimSelection(this.term.getSelection()));
     event.preventDefault();
     event.stopPropagation();
+  }
+
+  private copySelected(): void {
+    if (this.disposed || !uiSettings().copyOnSelect || !this.term.hasSelection()) return;
+    navigator.clipboard
+      .writeText(trimSelection(this.term.getSelection()))
+      .catch((error) => this.options.onError(`복사하지 못했습니다: ${error}`));
   }
 
   private preview(text: string): void {

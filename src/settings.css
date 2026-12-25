@@ -1,13 +1,20 @@
 .settings {
-  width: 520px;
+  width: 760px;
   max-width: calc(100vw - 48px);
+  height: 640px;
   max-height: calc(100vh - 80px);
   box-sizing: border-box;
-  padding: 0 20px 20px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--chrome);
   color: var(--text);
+  overflow: hidden;
+}
+
+.settings[open] {
+  display: flex;
+  flex-direction: column;
 }
 
 .settings::backdrop {
@@ -15,14 +22,119 @@
 }
 
 .settings > header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 0 6px;
-  background: inherit;
+  padding: 12px 14px 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 128px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--line);
+}
+
+.settings-tab {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 20px 20px;
+  overflow-y: auto;
+}
+
+.settings-tab[hidden] {
+  display: none;
+}
+
+.settings-check small,
+.settings-line small {
+  display: block;
+  color: var(--muted);
+}
+
+.settings .settings-check {
+  align-items: flex-start;
+}
+
+.settings-check input {
+  margin-top: 4px;
+}
+
+.settings .settings-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+}
+
+.settings-line > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-line > :is(select, input) {
+  flex: none;
+  max-width: 240px;
+}
+
+.settings-line > input[type="number"] {
+  width: 72px;
+}
+
+.settings-line > button {
+  flex: none;
+}
+
+.settings-line.account-row {
+  padding: 8px 0;
+}
+
+.settings kbd {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  font: inherit;
+}
+
+.settings-times {
+  padding: 4px 9px 4px 30px;
+}
+
+.settings-reset {
+  margin-top: 16px;
+}
+
+.settings-instructions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-instructions select {
+  align-self: flex-start;
+}
+
+.settings-instructions textarea {
+  resize: vertical;
+}
+
+.settings-instructions .account-buttons {
+  justify-content: flex-end;
+}
+
+.settings .flow-hint {
+  color: var(--muted);
 }
 
 .settings :is(h2, h3, p) {
@@ -41,6 +153,7 @@
 }
 
 .settings > header button,
+.settings nav button,
 .settings section > button,
 .themes button {
   border-color: transparent;
@@ -52,13 +165,13 @@
   width: 100%;
 }
 
-.settings :is(section > button, .themes button, header button):hover,
-.settings button[aria-pressed="true"] {
+.settings :is(section > button, .themes button, header button, nav button):hover,
+.settings button:is([aria-pressed="true"], [aria-current]) {
   border-color: transparent;
   background: var(--raised);
 }
 
-.settings button[aria-pressed="true"] {
+.settings button:is([aria-pressed="true"], [aria-current]) {
   font-weight: 600;
 }
 

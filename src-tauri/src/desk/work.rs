@@ -540,7 +540,7 @@ impl Desk {
                     "‘{}’ 노드는 {}에게 맡겼습니다. {}",
                     node.name,
                     agent_name(to.agent.id()),
-                    balance::reason(&accounts, wanted, &to, wanted)
+                    balance::reason(&accounts, assistants.line, wanted, &to, wanted)
                 ));
                 node.worker = Worker::Choice(to);
             }

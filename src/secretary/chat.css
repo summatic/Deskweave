@@ -137,7 +137,7 @@
 }
 
 .turn > p {
-  font-size: 14px;
+  font-size: var(--reading-size);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -227,7 +227,7 @@
   max-height: 160px;
   border: 0;
   background: none;
-  font-size: 14px;
+  font-size: var(--reading-size);
   resize: none;
   field-sizing: content;
 }

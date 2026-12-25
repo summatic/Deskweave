@@ -28,7 +28,7 @@ import {
 } from "../workflows/model.ts";
 import { NodeEditor } from "../workflows/NodeEditor.tsx";
 import { RunView } from "../workflows/RunView.tsx";
-import { WORKFLOW_RENAMED } from "../work/listing.ts";
+import { LEVELS_CHANGED, WORKFLOW_RENAMED } from "../work/listing.ts";
 import { AGENT_NAMES, type EngineStatus } from "./agents-model.ts";
 import { describeSchedules, type ScheduleRow } from "./schedules-model.ts";
 import "../workflows/workflows.css";
@@ -99,6 +99,12 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
     window.addEventListener(WORKFLOW_RENAMED, onRenamed);
     return () => window.removeEventListener(WORKFLOW_RENAMED, onRenamed);
   });
+
+  // Changed in the settings.
+  useEffect(() => {
+    window.addEventListener(LEVELS_CHANGED, load);
+    return () => window.removeEventListener(LEVELS_CHANGED, load);
+  }, []);
 
   usePolling(visible && engine === "", String(asked), async (isCurrent) => {
     try {

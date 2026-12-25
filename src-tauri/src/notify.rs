@@ -7,6 +7,7 @@ pub struct Notice {
     pub id: String,
     pub title: String,
     pub body: String,
+    pub sound: bool,
 }
 
 #[cfg(target_os = "macos")]
@@ -28,8 +29,12 @@ mod elsewhere {
             id,
             title,
             body,
+            sound,
         } = notice;
-        eprintln!("notification {}|{id}: {title} / {body}", space.id());
+        eprintln!(
+            "notification {}|{id}: {title} / {body} (sound: {sound})",
+            space.id()
+        );
     }
 
     pub fn remove(_space: Space, _ids: &[String]) {}
@@ -136,7 +141,9 @@ mod macos {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(&notice.title));
         content.setBody(&NSString::from_str(&notice.body));
-        content.setSound(Some(&UNNotificationSound::defaultSound()));
+        if notice.sound {
+            content.setSound(Some(&UNNotificationSound::defaultSound()));
+        }
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &NSString::from_str(&key(notice.space, &notice.id)),
             &content,

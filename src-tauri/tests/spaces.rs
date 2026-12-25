@@ -7,6 +7,7 @@ use std::process::Command;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
+use deskweave_lib::background::stop_terminals;
 use deskweave_lib::herdr::{Controller, Herdr, ScrollDirection, TerminalCommand};
 use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 
@@ -340,4 +341,13 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
     }
     herdr.ensure_server().unwrap();
     assert_eq!(herdr.panes().unwrap(), [first, third]);
+
+    // The user can end them all from the settings. The other window's go on.
+    let theirs = Herdr::new(&home.0, Space::Work).unwrap();
+    theirs.ensure_server().unwrap();
+    let kept = theirs.create_pane().unwrap();
+    stop_terminals(&home.0, Space::Personal).unwrap();
+    assert_eq!(herdr.running_panes().unwrap(), Vec::<String>::new());
+    assert!(theirs.running_panes().unwrap().contains(&kept));
+    stop_terminals(&home.0, Space::Personal).unwrap();
 }

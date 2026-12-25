@@ -140,6 +140,14 @@ impl Herdr {
             .collect())
     }
 
+    /// The same, and none if the server is not running, which starts with the first terminal.
+    pub fn running_panes(&self) -> Result<Vec<String>, String> {
+        match self.panes() {
+            Err(err) if err.contains("server_not_running") => Ok(Vec::new()),
+            panes => panes,
+        }
+    }
+
     /// Each terminal gets its own Herdr tab, so that resizing one never affects another.
     pub fn create_pane(&self) -> Result<String, String> {
         let root = self.dirs.root.to_string_lossy();
@@ -228,6 +236,15 @@ impl Herdr {
 
     pub fn close_pane(&self, pane: &str) -> Result<(), String> {
         self.call(&["pane", "close", pane]).map(drop)
+    }
+
+    /// Ends the server, and with it whatever still runs in a terminal.
+    pub fn stop_server(&self) -> Result<(), String> {
+        match self.call(&["server", "stop"]) {
+            // It also ends by itself with its last terminal.
+            Err(err) if self.panes().is_ok() => Err(err),
+            _ => Ok(()),
+        }
     }
 
     fn start_server(&self) -> Result<(), String> {

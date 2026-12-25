@@ -2,6 +2,8 @@ pub mod accounts;
 pub mod agents;
 pub mod apply;
 pub mod attention;
+mod awake;
+pub mod background;
 pub mod bots;
 pub mod chain;
 pub mod changes;
@@ -16,15 +18,18 @@ pub mod github;
 pub mod guard;
 pub mod herdr;
 pub mod history;
+pub mod instructions;
 pub mod joined;
 pub mod kakao;
 pub mod layout;
 pub mod learn;
 pub mod links;
 pub mod login;
+pub mod login_item;
 pub mod models;
 mod notify;
 mod own_checks;
+pub mod preferences;
 pub mod reader;
 pub mod records;
 pub mod review;
@@ -33,6 +38,7 @@ pub mod schedules;
 pub mod secrets;
 pub mod slack;
 pub mod space;
+pub mod storage;
 pub mod sync;
 pub mod workflows;
 
@@ -258,12 +264,8 @@ fn close_terminal(
 #[tauri::command(async)]
 fn list_terminals(window: WebviewWindow) -> Result<Vec<RunningTerminal>, String> {
     let herdr = herdr_of(&window)?;
-    let panes = match herdr.panes() {
-        // The server starts with the first terminal, so there are none yet.
-        Err(err) if err.contains("server_not_running") => return Ok(Vec::new()),
-        panes => panes?,
-    };
-    panes
+    herdr
+        .running_panes()?
         .into_iter()
         .map(|terminal| {
             let program = herdr.running(&terminal)?;
@@ -420,6 +422,21 @@ pub fn run() {
             drive::drive_create,
             drive::drive_update,
             drive::drive_copy,
+            preferences::general,
+            preferences::save_general,
+            preferences::preferences,
+            preferences::save_notices,
+            preferences::save_runs_per_hour,
+            preferences::try_notice,
+            login_item::login_item,
+            login_item::set_login_item,
+            instructions::instructions,
+            instructions::save_instructions,
+            storage::storage_use,
+            storage::storage_clear_cache,
+            background::background_work,
+            background::background_stop_terminals,
+            background::background_stop_engine,
             load_layout,
             save_layout,
             open_terminal,

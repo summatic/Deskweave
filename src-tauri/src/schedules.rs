@@ -53,16 +53,22 @@ impl Evoroute {
                 id == ASK || id == CHANGE || own.iter().any(|own| own == id)
             });
         }
+        self.mark(&schedules)?;
+        Ok(json!({ "schedules": schedules, "workflows": workflows }))
+    }
+
+    /// Remembers whether a schedule still has to run, see `waits`.
+    pub(crate) fn mark(&self, schedules: &Value) -> Result<(), String> {
         let waiting = schedules
             .as_array()
             .is_some_and(|list| list.iter().any(|one| !one["next_run_at"].is_null()));
         let marker = marker(self.home(), self.dirs().space);
-        if waiting {
-            fs::write(&marker, "").map_err(|err| format!("{}: {err}", marker.display()))?;
-        } else {
+        if !waiting {
             let _ = fs::remove_file(&marker);
+        } else if !marker.exists() {
+            fs::write(&marker, "").map_err(|err| format!("{}: {err}", marker.display()))?;
         }
-        Ok(json!({ "schedules": schedules, "workflows": workflows }))
+        Ok(())
     }
 
     pub fn save_schedule(&self, schedule: &Schedule) -> Result<Value, String> {
@@ -93,10 +99,15 @@ impl Evoroute {
 /// Starts the space's Evoroute if a schedule is waiting there, so that it does not depend on a pane
 /// being opened first.
 pub fn resume(home: &Path, space: Space) -> Result<(), String> {
-    if marker(home, space).exists() {
+    if waits(home, space) {
         Evoroute::new(home, space)?.start()?;
     }
     Ok(())
+}
+
+/// Whether the space has a schedule that still has to run, as far as Evoroute last said.
+pub fn waits(home: &Path, space: Space) -> bool {
+    marker(home, space).exists()
 }
 
 /// Exists while the space has a schedule that still has to run. The spaces' programs cannot write here.

@@ -170,10 +170,20 @@ pub struct Assistants {
     /// Whether another agent stands in for them when they run low. See `balance`.
     #[serde(default = "on")]
     pub balance: bool,
+    /// Below this many percent left another agent takes over.
+    #[serde(default = "usual_line")]
+    pub line: u8,
 }
+
+/// The lines that can be chosen. Higher ones would leave most of a plan unused.
+pub const LINES: std::ops::RangeInclusive<u8> = 5..=50;
 
 fn on() -> bool {
     true
+}
+
+fn usual_line() -> u8 {
+    15
 }
 
 impl Default for Assistants {
@@ -182,6 +192,7 @@ impl Default for Assistants {
             secretary: Choice::default_of(Agent::Claude),
             lead: Choice::default_of(Agent::Claude),
             balance: true,
+            line: usual_line(),
         }
     }
 }

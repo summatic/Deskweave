@@ -194,6 +194,36 @@ impl Evoroute {
         ))
     }
 
+    /// Asks the space's own instance to end. What waits in it goes on after the next start.
+    pub fn stop(&self) -> Result<(), String> {
+        let _starting = STARTING.lock().unwrap_or_else(|err| err.into_inner());
+        if self.remote.is_some() {
+            return Err("다른 컴퓨터의 Evoroute는 그 컴퓨터에서 끝내 주세요.".into());
+        }
+        let Ok(health) = self.request("GET", "/api/health", None, None) else {
+            return Ok(());
+        };
+        let pid = health["pid"]
+            .as_i64()
+            .and_then(|pid| libc::pid_t::try_from(pid).ok())
+            // Others stand for whole groups of processes.
+            .filter(|pid| *pid > 1)
+            .ok_or("Evoroute의 프로세스를 찾지 못했습니다.")?;
+        // SAFETY: sends a signal and touches no memory.
+        if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
+            let err = io::Error::last_os_error();
+            return Err(format!("Evoroute를 끝내지 못했습니다: {err}"));
+        }
+        let deadline = Instant::now() + START_TIMEOUT;
+        while Instant::now() < deadline {
+            if matches!(self.status(), Status::Stopped { .. }) {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        Err("Evoroute가 아직 끝나지 않았습니다.".into())
+    }
+
     /// Makes commands that run `evoroute` inside the guard with the space's settings.
     fn launcher(&self) -> Result<impl Fn() -> io::Result<Command> + '_, String> {
         let path = accounts::login_path(&self.dirs)?;

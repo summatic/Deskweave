@@ -20,7 +20,7 @@ import type { CloseQuestion, SpaceInfo } from "./pane.ts";
 import { Resizer } from "./resizer.tsx";
 import { Chat } from "./secretary/Chat.tsx";
 import { startChat, useChat } from "./secretary/store.ts";
-import { Settings } from "./settings.tsx";
+import { Settings, type Tab } from "./settings.tsx";
 import { StatusBar } from "./status-bar.tsx";
 import { useUnreadTerminals } from "./terminal-output.ts";
 import { AccountContext, useAccounts } from "./use-accounts.ts";
@@ -39,7 +39,7 @@ export function App() {
   const [layout, setLayout] = useState<Layout>();
   const [notice, setNotice] = useState("");
   const [tracing, setTracing] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<Tab>();
   /** The zone that takes the place of the conversation. */
   const [large, setLarge] = useState<ZoneName>();
   const [closing, setClosing] = useState<{ question: CloseQuestion; answer(close: boolean): void }>();
@@ -84,7 +84,7 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (event.key === ",") setSettingsOpen(true);
+      if (event.key === ",") setSettings((tab) => tab ?? "general");
       else if (event.code === "KeyJ") toggle("work");
       else return;
       event.preventDefault();
@@ -177,7 +177,7 @@ export function App() {
         <button aria-pressed={layout.side.open} title="피드백, Artifacts, Second brain" onClick={() => toggle("side")}>
           오른쪽 패널 {waiting > 0 && <span className="count">{waiting}</span>}
         </button>
-        <button aria-label="환경설정" title="환경설정 (⌘,)" onClick={() => setSettingsOpen(true)}>
+        <button aria-label="환경설정" title="환경설정 (⌘,)" onClick={() => setSettings("general")}>
           <SettingsIcon />
         </button>
       </header>
@@ -223,10 +223,11 @@ export function App() {
         waiting={waiting}
         accounts={accounts}
         onFeedback={showFeedback}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => setSettings("accounts")}
       />
-      {settingsOpen && (
+      {settings && (
         <Settings
+          first={settings}
           space={space}
           accounts={accounts}
           onRename={(title) => setSpace({ ...space, title })}
@@ -236,7 +237,8 @@ export function App() {
             inputSettings.trace.enabled = on;
             setTracing(on);
           }}
-          onClose={() => setSettingsOpen(false)}
+          onOpen={open}
+          onClose={() => setSettings(undefined)}
         />
       )}
       {closing && (

@@ -44,6 +44,7 @@ fn main() -> Result<(), String> {
         secretary: Choice::default_of(agent),
         lead: Choice::default_of(agent),
         balance: false,
+        ..Assistants::default()
     };
     let never = AtomicBool::new(false);
 
