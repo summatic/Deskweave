@@ -25,6 +25,19 @@ impl Engine {
     fn workflows(&self) -> Result<Workflows, String> {
         Ok(Workflows::new(self.evoroute()?))
     }
+
+    /// The result of a run on another machine, with its copy brought here.
+    fn brought(&self, mut run: Run) -> Run {
+        if let (Some(id), RunState::Ended(ended)) = (&run.part, &mut run.state) {
+            if let Some(copy) = ended.workspace.take() {
+                match self.evoroute().and_then(|engine| engine.near(id, copy)) {
+                    Ok(copy) => ended.workspace = Some(copy),
+                    Err(reason) => run.state = RunState::OutOfReach(reason),
+                }
+            }
+        }
+        run
+    }
 }
 
 impl Runs for Engine {
@@ -59,7 +72,7 @@ impl Runs for Engine {
     fn look(&self, run: &str) -> Result<Run, String> {
         let workflows = self.workflows()?;
         Ok(match workflows.run_detail(run) {
-            Ok(detail) => read(&detail),
+            Ok(detail) => self.brought(read(&detail)),
             Err(reason) => Run {
                 part: None,
                 state: RunState::OutOfReach(reason),
