@@ -19,8 +19,8 @@ body {
 .logo {
   display: block;
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .titlebar {
@@ -30,7 +30,7 @@ body {
   height: 40px;
   box-sizing: border-box;
   flex: none;
-  padding: 0 var(--space-8) 0 var(--space-12);
+  padding: 0 var(--space-8) 0 var(--space-16);
   border-bottom: 1px solid var(--line);
   background: var(--chrome);
   white-space: nowrap;
@@ -39,7 +39,7 @@ body {
 
 /* The header is the window's title bar there. This leaves room for the red, yellow and green buttons. */
 :root[data-platform="mac"] .titlebar {
-  padding-left: 84px;
+  padding-left: 88px;
 }
 
 /* So that the bar can be dragged by them. */
@@ -63,14 +63,14 @@ body {
 }
 
 .titlebar button:has(> .icon) {
-  padding: var(--space-6) var(--space-6);
+  padding: var(--icon-room);
 }
 
 .notice {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-16);
   border-bottom: 1px solid var(--line);
   background: var(--raised);
   white-space: pre-wrap;
@@ -178,7 +178,7 @@ main {
 .close-dialog {
   width: 420px;
   box-sizing: border-box;
-  padding: var(--space-16) var(--space-20);
+  padding: var(--space-24);
 }
 
 .close-dialog p {
@@ -188,7 +188,7 @@ main {
 .close-dialog div {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .workbench {
@@ -218,7 +218,7 @@ main {
   --dv-drag-over-background-color: var(--drop);
   --dv-edge-dock-indicator-color: var(--accent);
   --dv-active-sash-color: var(--accent);
-  --dv-tabs-and-actions-container-font-size: var(--font-note);
+  --dv-tabs-and-actions-container-font-size: var(--font-body);
   --dv-tabs-and-actions-container-height: 32px;
 }
 
@@ -240,7 +240,7 @@ main {
 /* Room for a few more, before the rest moves into the list at the end. */
 .workbench .dv-tabs-container:not(.dv-tabs-container-vertical) > .dv-tab {
   flex: 0 1 auto;
-  min-width: 116px;
+  min-width: 120px;
   max-width: 220px;
   padding: 0;
 }
@@ -248,11 +248,11 @@ main {
 .tab {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
   height: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 0 var(--space-6) 0 var(--space-10);
+  padding: 0 var(--space-8) 0 var(--space-16);
   user-select: none;
 }
 
@@ -283,7 +283,7 @@ main {
   flex: none;
   display: grid;
   place-items: center;
-  min-width: 20px;
+  min-width: 24px;
 }
 
 .tab-end > * {
@@ -292,7 +292,7 @@ main {
 }
 
 .tab-end > button {
-  padding: var(--space-2);
+  padding: var(--icon-room);
   color: var(--muted);
   opacity: 0;
 }
@@ -320,7 +320,7 @@ main {
 }
 
 .group-actions > button {
-  padding: var(--space-4);
+  padding: var(--icon-room);
   color: var(--muted);
 }
 
@@ -331,7 +331,7 @@ main {
 
 /* Before the buttons of the whole zone. */
 .group-actions .apart {
-  margin-left: var(--space-6);
+  margin-left: var(--space-8);
 }
 
 .context-menu {
@@ -380,7 +380,7 @@ main {
 
 .terminal-screen {
   position: absolute;
-  inset: 8px 6px 6px 10px;
+  inset: 8px 8px 8px 16px;
 }
 
 .terminal .xterm-viewport {

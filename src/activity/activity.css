@@ -6,7 +6,7 @@
 
 .activity p {
   margin: 0;
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-4) var(--space-8);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -37,11 +37,11 @@
 }
 
 .call > .code {
-  margin-left: var(--space-20);
+  margin-left: var(--space-24);
 }
 
 .call > .muted {
-  padding-left: var(--space-20);
+  padding-left: var(--space-24);
 }
 
 .call > .code {
@@ -57,7 +57,7 @@
   display: grid;
   grid-template-columns: minmax(80px, 22%) minmax(60px, 1fr) 76px 84px;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-12);
 }
 
 .times-name {
@@ -86,7 +86,7 @@
 
 .times-value {
   color: var(--muted);
-  font-size: var(--font-note);
+  font-size: var(--font-body);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }

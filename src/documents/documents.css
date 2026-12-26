@@ -38,7 +38,7 @@
 }
 
 .documents p {
-  margin: var(--space-10) var(--space-12);
+  margin: var(--space-12) var(--space-16);
   overflow-wrap: anywhere;
 }
 
@@ -64,7 +64,7 @@
 .documents nav ul {
   flex: 1;
   min-height: 100px;
-  padding: var(--space-4);
+  padding: var(--space-8);
   overflow-y: auto;
 }
 
@@ -81,7 +81,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-12);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-16);
   border: 0;
   border-bottom: 1px solid var(--line);
   white-space: normal;
@@ -113,8 +113,8 @@
 
 .documents-raw {
   margin: 0;
-  padding: var(--space-12);
-  font: var(--font-note) / 1.6 var(--mono);
+  padding: var(--space-12) var(--space-16);
+  font: var(--font-body) / var(--leading) var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -163,10 +163,10 @@
 
 .documents article pre {
   overflow: auto;
-  padding: var(--space-10) var(--space-12);
+  padding: var(--space-12) var(--space-12);
   border-radius: var(--radius-card);
   background: var(--chrome);
-  font-size: var(--font-note);
+  font-size: var(--font-body);
 }
 
 .documents article pre.front-matter {
@@ -189,7 +189,7 @@
 }
 
 .documents article :is(th, td) {
-  padding: var(--space-4) var(--space-10);
+  padding: var(--space-4) var(--space-12);
   border: 1px solid var(--line);
 }
 
@@ -198,18 +198,18 @@
 }
 
 .documents-sync summary {
-  padding: var(--space-6) var(--space-12);
+  padding: var(--space-4) var(--space-16);
   color: var(--muted);
 }
 
 .documents-sync form {
-  padding: 0 var(--space-12);
+  padding: 0 var(--space-16);
 }
 
 .documents-sync form > * {
-  margin: var(--space-6) 0 0;
+  margin: var(--space-8) 0 0;
 }
 
 .documents-sync button {
-  margin: var(--space-6) 0 var(--space-6) var(--space-12);
+  margin: var(--space-8) 0 var(--space-8) var(--space-16);
 }

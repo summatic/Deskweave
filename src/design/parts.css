@@ -17,10 +17,11 @@ textarea {
 }
 
 button {
-  padding: 3px var(--space-10);
+  padding: var(--space-4) var(--space-12);
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-small);
   background: var(--raised);
+  min-height: var(--control);
 }
 
 button:hover:not(:disabled) {
@@ -45,8 +46,10 @@ select,
 textarea {
   padding: var(--space-4) var(--space-8);
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-small);
   background: var(--bg);
+  box-sizing: border-box;
+  min-height: var(--control);
 }
 
 input::placeholder,
@@ -64,6 +67,18 @@ input[type="checkbox"] {
   outline-offset: -1px;
 }
 
+/* In the middle of a text or beside one line of it. */
+:is(p, .note, ol) button {
+  min-height: var(--control-small);
+  padding: 0 var(--space-8);
+}
+
+/* The second line of a row, and what explains a field. */
+small {
+  font-size: var(--font-small);
+  line-height: 16px;
+}
+
 /* Without a frame, for rows, tabs and buttons that show only an icon. */
 button.quiet {
   border: 0;
@@ -74,11 +89,17 @@ button.quiet:hover:enabled {
   background: var(--raised);
 }
 
+/* Shows only an icon, so it has a label. */
+button.quiet[aria-label] {
+  min-height: var(--control-small);
+  padding: var(--icon-room);
+}
+
 /* One of a list, as wide as the list. Goes with quiet. */
 .row {
   display: block;
   width: 100%;
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-4) var(--space-8);
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -104,7 +125,7 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding: var(--space-10) var(--space-12);
+  padding: var(--space-12);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--bg);
@@ -122,7 +143,7 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
   width: 32px;
   height: 32px;
   overflow: hidden;
-  border-radius: var(--radius-float);
+  border-radius: var(--radius-card);
   background: var(--raised);
   color: var(--muted);
   font-weight: 600;
@@ -137,8 +158,8 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
 /* What was said in a messenger. data-mine is for what the user wrote. */
 .bubble {
   width: fit-content;
-  padding: var(--space-6) var(--space-10);
-  border-radius: var(--radius-float);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-card);
   background: var(--raised);
   font-size: var(--reading-size);
   white-space: pre-wrap;
@@ -153,7 +174,7 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
 .day {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-12);
   padding: var(--space-12);
   color: var(--muted);
   font-size: var(--font-small);
@@ -171,12 +192,14 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-6) var(--space-8);
-  border-radius: var(--radius-control);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-small);
   font-weight: 600;
   list-style: none;
   cursor: default;
   user-select: none;
+  box-sizing: border-box;
+  min-height: var(--control);
 }
 
 .fold > summary::-webkit-details-marker {
@@ -202,7 +225,6 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
 }
 
 .fold > summary > small {
-  font-size: var(--font-note);
   font-weight: 400;
   color: var(--muted);
 }
@@ -210,7 +232,7 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
 /* How far something with several steps is, one piece per step. The words beside it say the same. */
 .progress {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-4);
 }
 
 .progress > span {
@@ -226,7 +248,7 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
 
 /* Something to know about the whole list or pane, above it. */
 .note {
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-8);
   border-radius: var(--radius-card);
   background: var(--raised);
   overflow-wrap: anywhere;
@@ -251,7 +273,7 @@ pre code {
   overflow: auto;
   border-radius: var(--radius-card);
   background: var(--chrome);
-  font: var(--font-note) / 1.5 var(--mono);
+  font: var(--font-body) / var(--leading) var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -278,30 +300,30 @@ dialog::backdrop {
 
 .count {
   display: inline-block;
-  min-width: 18px;
+  min-width: 16px;
   box-sizing: border-box;
   margin-left: var(--space-4);
-  padding: 0 5px;
+  padding: 0 var(--space-4);
   border-radius: var(--radius-round);
   background: var(--state-feedback);
   color: var(--bg);
   font-size: var(--font-small);
   font-weight: 600;
-  line-height: 18px;
+  line-height: 16px;
   text-align: center;
 }
 
 .unread {
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: var(--space-6);
+  width: 8px;
+  height: 8px;
+  margin-left: var(--space-8);
   border-radius: 50%;
   background: var(--accent);
 }
 
 .empty {
-  padding: var(--space-12);
+  padding: var(--space-16);
   color: var(--muted);
 }
 
@@ -322,13 +344,13 @@ dialog::backdrop {
   min-width: 200px;
   max-height: calc(100vh - 60px);
   box-sizing: border-box;
-  margin-top: var(--space-6);
+  margin-top: var(--space-8);
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
   overflow-y: auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius-float);
+  border-radius: var(--radius-card);
   background: var(--chrome);
   box-shadow: var(--shadow-menu);
 }
@@ -345,7 +367,7 @@ dialog::backdrop {
 }
 
 .menu-title {
-  padding: var(--space-10) var(--space-8) var(--space-4);
+  padding: var(--space-12) var(--space-8) var(--space-4);
   font-size: var(--font-small);
   color: var(--muted);
 }

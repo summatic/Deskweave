@@ -29,6 +29,15 @@ test("sizes of text come from the tokens", () => {
   assert.deepEqual(found(/\bfont(-size)?:[^;]*\d(px|rem|pt)\b/), []);
 });
 
+test("text, room, corners and controls keep to a few steps", () => {
+  const steps = (start: string) =>
+    [...uncommented(read(TOKENS)).matchAll(/^ {2}--([\w-]+): (\d+)px;/gm)].filter(([, name]) => name.startsWith(start)).map(([, , size]) => Number(size));
+  assert.deepEqual(steps("font-"), [11, 13, 16, 20]);
+  assert.deepEqual(steps("space-"), [4, 8, 12, 16, 24]);
+  assert.deepEqual(steps("control"), [32, 24]);
+  assert.deepEqual([...new Set(steps("radius-"))], [4, 8, 12]);
+});
+
 test("room around and between things comes from the tokens", () => {
   // The parts have measures of their own, and more than 24 pixels is where something stands, not its room.
   const wrong = found(/(^|[ ;{])(gap|(padding|margin)(-[a-z]+)*):(?!.*calc)[^;]*[ (]([2-9]|1\d|2[0-4])px/);

@@ -8,7 +8,7 @@
 .slack-window > nav {
   flex: 0 0 200px;
   box-sizing: border-box;
-  padding: var(--space-6);
+  padding: var(--space-8);
   overflow-y: auto;
   border-right: 1px solid var(--line);
   background: var(--chrome);
@@ -42,7 +42,7 @@
 }
 
 .slack p {
-  margin: var(--space-6) 0;
+  margin: var(--space-8) 0;
 }
 
 .slack-bar {
@@ -50,7 +50,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-6) var(--space-12);
+  padding: var(--space-4) var(--space-16);
   border-bottom: 1px solid var(--line);
 }
 
@@ -72,7 +72,7 @@
 }
 
 .slack-connect {
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-16);
   box-sizing: border-box;
   overflow-y: auto;
 }
@@ -83,15 +83,15 @@
 }
 
 .slack-connect ol {
-  padding-left: var(--space-20);
+  padding-left: var(--space-24);
 }
 
 .slack-connect li {
-  margin: var(--space-6) 0;
+  margin: var(--space-8) 0;
 }
 
 .slack-connect summary {
-  margin-top: var(--space-6);
+  margin-top: var(--space-8);
   color: var(--muted);
 }
 
@@ -104,7 +104,7 @@
 }
 
 .slack-connect input[type="checkbox"] {
-  margin: 0 var(--space-6) 0 0;
+  margin: 0 var(--space-8) 0 0;
 }
 
 .slack-manifest pre {
@@ -121,12 +121,12 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 480px;
-  margin-top: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 .slack-token {
   display: flex;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .slack-token input {
@@ -137,21 +137,21 @@
 .slack-manage {
   max-height: 50%;
   overflow-y: auto;
-  padding: var(--space-6) var(--space-12);
+  padding: var(--space-8) var(--space-16);
   background: var(--chrome);
 }
 
 .slack-manage label {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-2) 0;
+  gap: var(--space-8);
+  padding: var(--space-4) 0;
 }
 
 .slack-manage footer {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
   margin-top: var(--space-8);
   color: var(--muted);
 }
@@ -161,7 +161,7 @@
 }
 
 .slack .error {
-  padding: 0 var(--space-12);
+  padding: 0 var(--space-16);
 }
 
 /* Reversed so that it starts at the newest message and stays there as messages arrive. */
@@ -182,8 +182,8 @@
 .slack-message {
   display: grid;
   grid-template-columns: 32px 1fr;
-  column-gap: var(--space-10);
-  padding: var(--space-4) var(--space-12);
+  column-gap: var(--space-8);
+  padding: var(--space-4) var(--space-16);
 }
 
 .slack-message:has(> .avatar) {
@@ -202,7 +202,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 var(--space-6);
+  gap: 0 var(--space-8);
 }
 
 .slack-via {
@@ -219,12 +219,13 @@
   background: none;
   color: var(--muted);
   font-size: var(--font-small);
+  min-height: 0;
 }
 
 /* In the place of the picture, only when it is looked for. */
 .slack-message > .slack-time {
   align-self: start;
-  padding-top: var(--space-2);
+  padding-top: var(--space-4);
   opacity: 0;
   white-space: nowrap;
 }
@@ -241,7 +242,7 @@
 }
 
 .slack-mention {
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-4);
   border-radius: var(--radius-small);
   background: var(--picked);
   color: var(--accent);
@@ -250,9 +251,9 @@
 .slack-file {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
   margin-top: var(--space-4);
-  padding: var(--space-6) var(--space-10);
+  padding: var(--space-4) var(--space-12);
   overflow-wrap: anywhere;
 }
 
@@ -260,9 +261,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  margin: var(--space-2) 0 0 calc(-1 * var(--space-6));
-  padding: var(--space-2) var(--space-6);
+  margin: var(--space-4) 0 0 calc(-1 * var(--space-8));
+  padding: var(--space-4) var(--space-8);
   color: var(--accent);
+  min-height: var(--control-small);
 }
 
 .slack-link {
@@ -274,6 +276,7 @@
   text-align: left;
   cursor: pointer;
   user-select: text;
+  min-height: 0;
 }
 
 .slack-replies .slack-message {
@@ -313,11 +316,11 @@
 .kakao-more {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-8) var(--space-12);
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-16);
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: var(--font-note);
+  font-size: var(--font-body);
 }
 
 .kakao-more button {
@@ -328,12 +331,12 @@
 .kakao-line {
   display: grid;
   grid-template-columns: 32px fit-content(70%) minmax(max-content, 1fr);
-  gap: var(--space-2) var(--space-8);
-  padding: var(--space-2) var(--space-12);
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-4) var(--space-16) 0;
 }
 
 .kakao-line:has(> header) {
-  padding-top: var(--space-10);
+  padding-top: var(--space-12);
 }
 
 .kakao-line > .avatar {
@@ -347,7 +350,7 @@
 .kakao-line > header {
   grid-column-end: span 2;
   color: var(--muted);
-  font-size: var(--font-note);
+  font-size: var(--font-small);
 }
 
 .kakao-line > time {
@@ -388,11 +391,11 @@
 }
 
 .slack-manage ol {
-  padding-left: var(--space-20);
+  padding-left: var(--space-24);
 }
 
 .slack-send {
-  padding: var(--space-6) var(--space-12) var(--space-8);
+  padding: var(--space-8) var(--space-16);
 }
 
 .slack-send form {
@@ -424,8 +427,8 @@
 .slack-send form > div {
   display: flex;
   justify-content: space-between;
-  gap: var(--space-6);
-  padding: var(--space-4) var(--space-6) var(--space-6);
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-8);
 }
 
 .slack-send select {
@@ -437,14 +440,14 @@
 }
 
 .slack-send summary {
-  padding-bottom: var(--space-6);
-  font-size: var(--font-note);
+  padding-bottom: var(--space-4);
+  font-size: var(--font-body);
   color: var(--muted);
 }
 
 .slack-send ul {
   max-height: 160px;
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--space-8);
   padding: 0;
   overflow-y: auto;
   list-style: none;

@@ -2,16 +2,16 @@
   height: 100%;
   box-sizing: border-box;
   overflow-y: auto;
-  padding: var(--space-10) var(--space-12);
+  padding: var(--space-16);
 }
 
 .machine h2 {
   margin: var(--space-16) 0 var(--space-4);
-  font-size: var(--font-note);
+  font-size: var(--font-body);
 }
 
 .machine p {
-  margin: var(--space-6) 0;
+  margin: var(--space-8) 0;
 }
 
 .machine footer {
@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  margin: var(--space-6) 0;
+  margin: var(--space-8) 0;
 }
 
 .machine-head > :first-child,

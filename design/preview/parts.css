@@ -54,7 +54,7 @@
   display: block;
   height: 32px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-small);
   background: var(--color);
 }
 
