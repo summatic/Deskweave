@@ -99,11 +99,12 @@ impl Test {
             ),
         )
         .unwrap();
+        // Made here, so that it can be read also when the server runs as root.
+        fs::write(ssh.join("log"), "").unwrap();
         let network = network();
         let sudo = || Command::new("sudo").args(["-n", "true"]).output();
         let enter = match &network {
             Some(child) => format!("nsenter -n -t {} ", child.id()),
-            // Without root, the server of macOS ends the connection right after the sign-in.
             None if sudo().is_ok_and(|it| it.status.success()) => "sudo -n ".into(),
             None => String::new(),
         };
@@ -176,12 +177,37 @@ impl Test {
                 return view;
             }
             if Instant::now() > deadline {
-                let log = fs::read_to_string(self.root.join("ssh/log")).unwrap_or_default();
+                let log = fs::read_to_string(self.root.join("ssh/log")).unwrap();
                 let end = log.len().saturating_sub(3000);
-                panic!("not {state}: {view}\n{}", &log[end..]);
+                panic!("not {state}: {view}\n{}\n{}", &log[end..], self.compare());
             }
             thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// For now: which setting makes the server of macOS end the connection.
+    fn compare(&self) -> String {
+        let script = r#"
+cd "$1/ssh"
+for root in "" "sudo -n "; do
+  for without in none UsePAM SetEnv 'UsePAM|SetEnv'; do
+    grep -vE "^($without) " sshd > try-sshd
+    : > try-log
+    printf 'Host studio\n ProxyCommand %s/usr/sbin/sshd -i -f %s/try-sshd -E %s/try-log\n' "$root" "$PWD" "$PWD" > try
+    printf ' IdentityFile %s/user\n IdentitiesOnly yes\n UserKnownHostsFile %s/known\n' "$PWD" "$PWD" >> try
+    echo "=== root='$root' without=$without"
+    /usr/bin/ssh -F try studio 'echo "ok $HOME $SHELL"' < /dev/null 2>&1
+    echo "exit $?"
+    tail -n 25 try-log
+  done
+done
+"#;
+        let output = Command::new("bash")
+            .args(["-c", script, "compare"])
+            .arg(&self.root)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
     fn allow(&self) {
