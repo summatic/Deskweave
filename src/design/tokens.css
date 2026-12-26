@@ -38,33 +38,33 @@
   --waiting-edge: linear-gradient(90deg, transparent, var(--state-feedback), transparent);
   --waiting-light: linear-gradient(color-mix(in srgb, var(--state-feedback) 12%, transparent), transparent 64px);
 
-  /* Text. The user sets --reading-size, for the conversation and documents. */
+  /* Text. The user sets --reading-size, for the conversation and documents. A line of the body is 20 pixels high. */
   --font-small: 11px;
-  --font-note: 12px;
   --font-body: 13px;
-  --font-title: 15px;
-  --font-large: 18px;
+  --font-title: 16px;
+  --font-large: 20px;
+  --leading: calc(20 / 13);
   --mono: ui-monospace, Menlo, monospace;
 
-  /* Room around and between things. 1px only moves a mark into line. */
-  --space-2: 2px;
+  /* Room around and between things, in steps of 8. The 4 and the 12 are for inside something small. */
   --space-4: 4px;
-  --space-6: 6px;
   --space-8: 8px;
-  --space-10: 10px;
   --space-12: 12px;
   --space-16: 16px;
-  --space-20: 20px;
   --space-24: 24px;
 
-  /* Corners, from marks in the text to dialogs. */
+  /* How high a button or a field is, and one inside a line, a tab or a bar. */
+  --control: 32px;
+  --control-small: 24px;
+  /* Around an icon of 16 pixels, with the border, for the small height. */
+  --icon-room: 3px;
+
+  /* Corners: of what is pressed or typed in, of what holds that, and of what holds the card. */
   --radius-small: 4px;
-  --radius-control: 5px;
-  --radius-card: 6px;
-  --radius-float: 8px;
-  --radius-dialog: 10px;
+  --radius-card: 8px;
+  --radius-dialog: 12px;
   /* Fully round at the height of a count. */
-  --radius-round: 9px;
+  --radius-round: 8px;
 
   /* What lies over the whole window, from back to front. */
   --layer-large: 200;
@@ -76,7 +76,7 @@
   /* The same in every theme: pages that agents made expect white, and a device's screen is black. */
   --paper: #ffffff;
   --screen: #000000;
-  font: var(--font-body) / 1.5 "Pretendard Variable", -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
+  font: var(--font-body) / var(--leading) "Pretendard Variable", -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
 }
 
 :root[data-space="work"] {

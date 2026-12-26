@@ -14,13 +14,13 @@
 |---|---|
 | 색, 테마 | `src/themes.ts`의 `THEMES`. 글자가 잘 읽히는 대비인지 `npm test`가 확인합니다 |
 | 모양(유리, 빛, 전부 투명, 기본) | 목록은 `src/looks.ts`, 바탕과 빛은 `src/design/tokens.css`의 `data-look`, 조각의 자리는 `src/design/looks.css` |
-| 글자 크기, 간격, 모서리, 겹치는 순서, 그림자 | `src/design/tokens.css` |
+| 글자 크기, 간격, 버튼 높이, 모서리, 겹치는 순서, 그림자 | `src/design/tokens.css` |
 | 버튼, 입력칸, 목록의 줄, 카드, 코드, 메뉴, 대화상자, 흐린 글과 오류 글 | `src/design/parts.css` |
 | 아이콘 | `src/icons.tsx` |
 | 창 하나의 배치 | 그 창의 CSS |
 | 미리보기에 화면 더하기 | `design/preview/screens.ts`, 답은 `answers.ts` |
 
-- 창의 CSS에는 색, 글자 크기, 간격, 모서리를 값으로 적지 않고 `var(--bg)`, `var(--font-note)`, `var(--space-8)`, `var(--radius-card)` 같은 변수를 씁니다. 값을 적거나 없는 변수를 쓰면 `test/design.test.ts`가 파일과 줄을 알려 줍니다.
+- 창의 CSS에는 색, 글자 크기, 간격, 모서리를 값으로 적지 않고 `var(--bg)`, `var(--font-small)`, `var(--space-8)`, `var(--radius-card)` 같은 변수를 씁니다. 값을 적거나 없는 변수를 쓰면 `test/design.test.ts`가 파일과 줄을 알려 줍니다.
 - 부품이나 값을 더하면 `design/system.md`에도 쓰임을 적습니다. `node design/publish.ts <폴더>`는 이 코드와 문서에서 디자인 시스템 페이지의 파일을 만듭니다. 코드가 정본이고 페이지는 따라옵니다.
 
 ## 언어

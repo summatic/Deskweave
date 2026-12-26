@@ -5,7 +5,7 @@
 
 .flow {
   display: grid;
-  grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-columns: 176px minmax(0, 1fr);
   height: 100%;
   background: var(--pane);
   color: var(--text);
@@ -16,8 +16,12 @@
   flex-direction: column;
   gap: var(--space-8);
   min-height: 0;
-  padding: var(--space-10);
+  padding: var(--space-8);
   border-right: 1px solid var(--line);
+}
+
+.flow-side strong {
+  padding-left: var(--space-8);
 }
 
 .flow-side ul {
@@ -58,7 +62,7 @@
 }
 
 .flow-main {
-  padding: var(--space-10);
+  padding: var(--space-16);
 }
 
 .flow-run {
@@ -69,7 +73,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .flow-row > input {
@@ -101,13 +105,13 @@
 }
 
 .flow-canvas .flow-question {
-  margin-bottom: var(--space-10);
+  margin-bottom: var(--space-12);
 }
 
 .flow-start {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .flow-engine {
@@ -148,7 +152,7 @@
 .flow-canvas > aside {
   min-width: 0;
   overflow-y: auto;
-  padding: var(--space-10);
+  padding: var(--space-16);
   border-left: 1px solid var(--line);
   user-select: text;
 }
@@ -162,6 +166,10 @@
     flex-direction: row;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .flow-side > :not(ul) {
+    flex: none;
   }
 
   .flow-side ul {
@@ -189,7 +197,7 @@
 
 .flow-form,
 .flow-levels {
-  gap: var(--space-10);
+  gap: var(--space-12);
 }
 
 .flow-levels,
@@ -210,7 +218,7 @@
 .flow-level {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-12);
 }
 
 .flow-level > strong {
@@ -221,7 +229,7 @@
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .flow-choice > * {
@@ -231,7 +239,7 @@
 
 .flow fieldset {
   margin: 0;
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-4) var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
@@ -239,11 +247,11 @@
 .flow-check {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .flow-question {
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .flow-question p {
@@ -253,13 +261,13 @@
 
 .flow-attempts {
   margin: 0;
-  padding-left: var(--space-20);
+  padding-left: var(--space-24);
 }
 
 .flow-node {
   display: flex;
   flex-direction: column;
-  width: 180px;
+  width: 184px;
   box-sizing: border-box;
   padding: var(--space-8) var(--space-12);
   border: 1px solid var(--line);
@@ -307,8 +315,8 @@
 }
 
 .flow .react-flow__handle {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 
 .flow .react-flow__attribution a {
@@ -316,10 +324,14 @@
 }
 
 .flow .react-flow__controls-button {
+  box-sizing: border-box;
+  width: var(--control-small);
+  height: var(--control-small);
   padding: var(--space-4);
   border-color: var(--line);
   background: var(--raised);
   color: var(--text);
+  min-height: var(--control-small);
 }
 
 .flow .react-flow__controls-button svg {

@@ -9,8 +9,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6) var(--space-8);
-  padding: var(--space-6) var(--space-12);
+  gap: var(--space-8) var(--space-8);
+  padding: var(--space-4) var(--space-16);
   border-bottom: 1px solid var(--line);
 }
 
@@ -33,7 +33,7 @@
 }
 
 .changes-message {
-  margin: var(--space-12);
+  margin: var(--space-12) var(--space-16);
   overflow-wrap: anywhere;
 }
 
@@ -54,7 +54,7 @@
 }
 
 .changes nav p {
-  margin: var(--space-8) var(--space-12);
+  margin: var(--space-8) var(--space-16);
   color: var(--muted);
 }
 
@@ -80,7 +80,7 @@
 }
 
 .changes ul {
-  padding: var(--space-4);
+  padding: var(--space-8);
   margin: 0;
   list-style: none;
 }
@@ -93,7 +93,7 @@
 .changes-name small,
 .changes-meta {
   color: var(--muted);
-  font-size: var(--font-note);
+  font-size: var(--font-body);
 }
 
 .changes-counts {
@@ -109,7 +109,7 @@
 }
 
 .changes-file {
-  padding: var(--space-6) var(--space-12);
+  padding: var(--space-4) var(--space-16);
   border-bottom: 1px solid var(--line);
 }
 
@@ -122,11 +122,11 @@
 .changes-rows {
   min-width: 100%;
   border-collapse: collapse;
-  font: var(--font-note) / 1.6 var(--mono);
+  font: var(--font-body) / var(--leading) var(--mono);
 }
 
 .changes-rows td {
-  padding: 0 var(--space-6);
+  padding: 0 var(--space-8);
   white-space: pre;
   tab-size: 4;
   user-select: text;

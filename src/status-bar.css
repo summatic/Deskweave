@@ -11,6 +11,7 @@
   font-size: var(--font-small);
   white-space: nowrap;
   user-select: none;
+  box-sizing: border-box;
 }
 
 /* A narrow window cuts off the account names, and never the usage. */
@@ -22,7 +23,8 @@
   display: flex;
   gap: var(--space-8);
   max-width: 100%;
-  padding: 1px var(--space-6);
+  padding: 0 var(--space-8);
+  min-height: 0;
 }
 
 .status-bar button > * {
@@ -63,14 +65,14 @@
   bottom: 100%;
   left: 0;
   right: auto;
-  margin: 0 0 var(--space-6);
-  padding: var(--space-10) var(--space-12);
-  font-size: var(--font-note);
+  margin: 0 0 var(--space-8);
+  padding: var(--space-12) var(--space-16);
+  font-size: var(--font-body);
   user-select: text;
 }
 
 .status-bar p {
-  margin: var(--space-6) 0 0;
+  margin: var(--space-8) 0 0;
 }
 
 .agent-details table {
@@ -84,7 +86,7 @@
 }
 
 .agent-details :is(th, td) {
-  padding: var(--space-2) var(--space-16) var(--space-2) 0;
+  padding: var(--space-4) var(--space-16) var(--space-4) 0;
 }
 
 .agent-details td {

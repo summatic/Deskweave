@@ -5,7 +5,7 @@
 
 .drive-connect {
   max-width: 620px;
-  padding: var(--space-10) var(--space-16) var(--space-24);
+  padding: var(--space-16) var(--space-16) var(--space-24);
 }
 
 .drive-connect h2 {
@@ -13,7 +13,7 @@
 }
 
 .drive-connect ol {
-  padding-left: var(--space-20);
+  padding-left: var(--space-24);
 }
 
 .drive-connect li {
@@ -23,7 +23,7 @@
 
 .drive-connect label {
   display: block;
-  margin-top: var(--space-6);
+  margin-top: var(--space-8);
 }
 
 .drive-connect input {
@@ -36,17 +36,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-  padding: var(--space-6) var(--space-12) 0;
+  padding: var(--space-8) var(--space-8) 0;
 }
 
 .drive-files nav footer {
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-16);
   overflow-wrap: anywhere;
 }
 
 .drive-files nav footer button {
   display: block;
-  margin-top: var(--space-6);
+  margin-top: var(--space-8);
 }
 
 .drive-draft {
@@ -54,5 +54,5 @@
   min-height: 0;
   margin: var(--space-8);
   resize: none;
-  font: var(--font-note) / 1.6 var(--mono);
+  font: var(--font-body) / var(--leading) var(--mono);
 }

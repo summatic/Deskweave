@@ -9,10 +9,10 @@
 
 .chat > * {
   width: 100%;
-  max-width: 760px;
+  max-width: 752px;
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 0 var(--space-20);
+  padding: 0 var(--space-16);
 }
 
 .chat :is(h1, h2, p) {
@@ -34,7 +34,7 @@
 }
 
 .look-now p {
-  padding: var(--space-2) var(--space-8);
+  padding: var(--space-4) var(--space-8);
   color: var(--muted);
 }
 
@@ -72,7 +72,7 @@
   min-height: 0;
   /* The scrollbar belongs at the edge of the chat, not of its column. */
   max-width: none;
-  padding-inline: max(20px, calc(50% - 360px));
+  padding-inline: max(var(--space-16), calc(50% - 360px));
   overflow-y: auto;
   user-select: text;
 }
@@ -88,15 +88,15 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
   min-height: 100%;
   text-align: center;
   color: var(--muted);
 }
 
 .chat-start .icon {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   color: var(--accent);
   stroke-width: 1;
 }
@@ -146,12 +146,12 @@
 .turn[data-from="user"] > p:not(.turn-state) {
   max-width: 85%;
   padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-float);
+  border-radius: var(--radius-card);
   background: var(--raised);
 }
 
 .turn > .turn-state {
-  font-size: var(--font-note);
+  font-size: var(--font-body);
 }
 
 .task-card {
@@ -176,7 +176,7 @@
 
 .turn-by,
 .task-handover {
-  font-size: var(--font-note);
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -186,14 +186,14 @@
 
 .composer {
   flex: none;
-  padding-block: var(--space-10) var(--space-12);
+  padding-block: var(--space-12) var(--space-12);
 }
 
 .composer > div {
   display: flex;
   align-items: flex-end;
-  gap: var(--space-6);
-  padding: var(--space-6);
+  gap: var(--space-8);
+  padding: var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
   background: var(--chrome);
@@ -219,7 +219,10 @@
 }
 
 .composer button {
-  padding: var(--space-8);
+  width: var(--control);
+  padding: 0;
+  place-items: center;
+  display: grid;
 }
 
 .task-card .send-text {
@@ -245,13 +248,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding-block: var(--space-6);
+  padding-block: var(--space-4);
 }
 
 .chat-places {
   flex: 1;
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-4);
   min-width: 0;
   overflow-x: auto;
 }
@@ -289,7 +292,7 @@
 .chat-mark {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-12);
   padding: var(--space-12) 0;
   font-size: var(--font-small);
   color: var(--muted);
@@ -306,7 +309,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-4);
   padding-top: var(--space-16);
 }
 
@@ -322,8 +325,8 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  padding-block: var(--space-6);
+  gap: var(--space-8);
+  padding-block: var(--space-4);
 }
 
 .adopt > button {
@@ -344,13 +347,13 @@
 .adopt > div {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .memory {
   flex: 0 1 auto;
   max-height: 50%;
-  padding-block: var(--space-10);
+  padding-block: var(--space-12);
   overflow-y: auto;
   border-block: 1px solid var(--line);
   user-select: text;
@@ -368,13 +371,13 @@
 }
 
 .memory h3 {
-  margin: var(--space-10) 0 var(--space-2);
+  margin: var(--space-12) 0 var(--space-4);
 }
 
 .memory header button,
 .memory li > button {
   flex: none;
-  padding: var(--space-2);
+  padding: var(--icon-room);
   color: var(--muted);
 }
 
@@ -397,6 +400,7 @@
   padding: 0;
   text-align: start;
   color: var(--muted);
+  min-height: 0;
 }
 
 .memory .quote:hover {

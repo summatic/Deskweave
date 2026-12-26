@@ -48,24 +48,17 @@ const USAGE: Record<string, string> = {
   "added-mark": "한 줄 안에서 더한 글자의 바탕.",
   "removed-mark": "한 줄 안에서 지운 글자의 바탕.",
   "font-small": "목록의 둘째 줄, 시각, 묶음 이름, 수.",
-  "font-note": "설명, 코드.",
-  "font-body": "화면의 기본 글.",
+  "font-body": "화면의 기본 글, 설명, 코드. 한 줄은 20px입니다.",
   "font-title": "창과 대화상자의 제목.",
   "font-large": "문서의 큰 제목처럼 드물게 쓰는 크기.",
-  "space-2": "글 두 줄 사이.",
   "space-4": "한 덩어리 안의 좁은 틈.",
-  "space-6": "아이콘과 글 사이.",
-  "space-8": "나란한 버튼 사이, 입력칸 안쪽.",
-  "space-10": "카드 안의 덩어리 사이.",
-  "space-12": "창 가장자리와 카드 안쪽.",
-  "space-16": "묶음 사이.",
-  "space-20": "대화와 대화상자의 가장자리.",
-  "space-24": "큰 묶음 사이.",
-  "radius-small": "글 속의 코드.",
-  "radius-control": "버튼과 입력칸.",
-  "radius-card": "카드.",
-  "radius-float": "메뉴와 말풍선.",
-  "radius-dialog": "대화상자.",
+  "space-8": "아이콘과 글 사이, 나란한 버튼 사이, 입력칸 안쪽.",
+  "space-12": "카드 안쪽, 버튼의 좌우.",
+  "space-16": "창의 가장자리, 묶음 사이.",
+  "space-24": "대화상자의 가장자리, 큰 묶음 사이.",
+  "radius-small": "버튼, 입력칸, 글 속의 코드.",
+  "radius-card": "카드, 메뉴, 말풍선.",
+  "radius-dialog": "대화상자와 비서의 입력칸.",
   "radius-round": "기다리는 수.",
   "shadow-menu": "메뉴에만 씁니다.",
 };
@@ -103,7 +96,7 @@ const colors = Object.keys(palettes[0]).map((name) => ({
 }));
 
 const families = {
-  sans: measures.match(/font: .+? \/ 1\.5 (.+);/)![1],
+  sans: measures.match(/font: .+? \/ var\(--leading\) (.+);/)![1],
   mono: measures.match(/--mono: (.+);/)![1],
 };
 const shadow = measured("shadow-");
@@ -278,6 +271,18 @@ ${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}
     html: `<details class="fold"><summary>스킬 <small>없음</small></summary></details>
 <details class="fold" open><summary>가드레일</summary><p class="muted">지시문과 달리 봇이 어길 수 없습니다.</p></details>`,
   },
+  Progress: {
+    group: "담기",
+    height: 80,
+    html: `<div class="progress" aria-hidden="true"><span data-state="done"></span><span data-state="running"></span><span data-state="waiting"></span></div>
+<p style="margin: var(--space-8) 0 0">노드 3개 중 1개 완료 · 지금: 색인 만들기</p>`,
+  },
+  Call: {
+    group: "담기",
+    height: 130,
+    html: `<details class="fold"><summary style="font-weight: 400">읽기 <code>src/search.ts</code> <small>0.1초</small></summary></details>
+<details class="fold" open><summary style="font-weight: 400">명령 <code>npm test</code> <small>실패 · 4초</small></summary><pre class="code">1 failed</pre></details>`,
+  },
   Avatar: {
     group: "담기",
     height: 64,
@@ -316,7 +321,7 @@ ${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}
   Dialog: {
     group: "띄우기",
     height: 190,
-    html: `<dialog open style="position: static; margin: 0; width: 360px; padding: var(--space-20)">
+    html: `<dialog open style="position: static; margin: 0; width: 360px; padding: var(--space-24)">
   <strong class="font-title">작업을 목록에서 지울까요?</strong>
   <p style="margin: var(--space-8) 0 var(--space-16)">목록에서만 사라지고 기록은 지난 기록에 남습니다.</p>
   <div class="line" style="justify-content: flex-end">
@@ -329,7 +334,7 @@ ${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}
     group: "그림",
     height: 130,
     html: `<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-16)">
-${icons.map(({ name, svg }) => `  <span class="muted font-small" style="display: grid; justify-items: center; gap: var(--space-6)"><span style="color: var(--text)">${svg}</span>${name}</span>`).join("\n")}
+${icons.map(({ name, svg }) => `  <span class="muted font-small" style="display: grid; justify-items: center; gap: var(--space-8)"><span style="color: var(--text)">${svg}</span>${name}</span>`).join("\n")}
 </div>`,
   },
 };

@@ -26,8 +26,6 @@ const POLL: Duration = Duration::from_millis(500);
 /// The first start of a device takes longer than any later one.
 const MOST_STARTING: Duration = Duration::from_secs(180);
 const MOST_STOPPING: Duration = Duration::from_secs(60);
-/// How long one takes at most to end after the app that had it closed.
-const LEAVING: Duration = Duration::from_secs(8);
 const KEYS: &[&str] = &[
     "GoBack",
     "GoHome",
@@ -147,10 +145,11 @@ impl Device {
             return Err(format!("{} 가상 기기가 없습니다.", sdk::DEVICE));
         }
         let mut fresh = false;
-        // It outlived the app, or is still ending since the app closed.
-        if self.connect().is_some() {
-            thread::sleep(LEAVING);
+        // Still saving its state since the app closed. One that does not end is used as it is.
+        if sdk.is_ending() {
+            let _ = self.wait_for_end();
         }
+        // Otherwise it may have outlived an app that crashed.
         if self.connect().is_none() {
             if sdk.is_running() {
                 if let Some(serial) = sdk.serial()? {
