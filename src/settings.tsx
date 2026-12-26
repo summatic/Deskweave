@@ -6,6 +6,7 @@ import { AgentSettings } from "./settings/Agents.tsx";
 import { Connections } from "./settings/Connections.tsx";
 import { DisplaySettings } from "./settings/Display.tsx";
 import { GeneralSettings } from "./settings/General.tsx";
+import { NetworkSettings } from "./settings/Network.tsx";
 import { NotificationSettings } from "./settings/Notifications.tsx";
 import { UpkeepSettings } from "./settings/Upkeep.tsx";
 import type { Accounts } from "./use-accounts.ts";
@@ -54,6 +55,7 @@ export function Settings({ first, space, accounts, onRename, tracing, onTrace, o
             dialog.current!.close();
           }}
         />
+        <NetworkSettings />
       </>
     ),
     agents: <AgentSettings space={space} />,

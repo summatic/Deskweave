@@ -142,6 +142,7 @@ impl Client {
             .build();
         let agent = Agent::config_builder()
             .tls_config(tls)
+            .proxy(crate::network::proxy())
             .timeout_global(Some(Duration::from_secs(20)))
             .http_status_as_error(false)
             .user_agent("deskweave")

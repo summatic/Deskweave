@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import type { DriveStatus } from "../drive/model.ts";
 import type { KakaoView } from "../kakao/model.ts";
+import { type MachineView, STATE_TEXT } from "../machine/model.ts";
 import type { SpaceInfo } from "../pane.ts";
 import type { Settings as Slack } from "../slack/model.ts";
 
@@ -24,6 +25,16 @@ interface Service {
 const OFF: Found = { connected: false, detail: "연결 안 됨" };
 
 const SERVICES: Service[] = [
+  {
+    pane: "machine",
+    name: "다른 컴퓨터 (SSH)",
+    async look() {
+      const { machine, state } = await invoke<MachineView>("machine_view");
+      return machine ? { connected: true, detail: `${machine.host} · ${STATE_TEXT[state]}` } : OFF;
+    },
+    disconnect: ["machine_forget"],
+    warning: "이 Mac과의 연결만 끊습니다. 그 컴퓨터의 터미널과 진행 중인 일은 계속됩니다.",
+  },
   {
     pane: "github",
     name: "GitHub",

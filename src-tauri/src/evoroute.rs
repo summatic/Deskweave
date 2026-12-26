@@ -1,8 +1,8 @@
 //! Talks to Evoroute, which runs delegated agent work. Each space has its own instance, a separate
 //! process behind an HTTP address, so work goes on when the app closes and the instance can later
-//! live on another machine behind an SSH tunnel.
+//! live on another machine behind an SSH tunnel. The app opens that tunnel and starts that instance
+//! for the window's `Machine`. In `engines.json` the user can name an instance to look after by hand.
 
-mod far;
 pub mod runs;
 
 use std::collections::HashMap;
@@ -25,9 +25,10 @@ pub use crate::core::agent::{Agent, Mode};
 pub(crate) use crate::core::workflow::checked;
 use crate::guard::Guard;
 use crate::herdr::find_program;
+use crate::machine::far::{is_host, Far};
+use crate::machine::Machine;
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::Workflows;
-use far::Far;
 
 /// 0.6 starts agents through the launcher. An older one would give them its own, looser limits. 0.7
 /// can pause a run, and 0.8 keeps the limits of a bot.
@@ -99,29 +100,40 @@ pub struct Evoroute {
     other: SpaceDirs,
     address: String,
     remote: Option<Remote>,
+    /// The machine that the app runs the instance on, if that is not this one.
+    machine: Option<Machine>,
 }
 
 impl Evoroute {
     pub fn new(home: &Path, space: Space) -> Result<Self, String> {
         let remote = read_remotes(&remotes_file(home))?.remove(space.id());
-        let address = match &remote {
-            Some(remote) => remote.address.trim_end_matches('/').to_string(),
-            None => format!("http://127.0.0.1:{}", space.evoroute_port()),
+        let dirs = SpaceDirs::new(home, space);
+        let machine = Machine::of(&dirs).filter(|it| it.work && remote.is_none());
+        let address = match (&remote, &machine) {
+            (Some(remote), _) => remote.address.trim_end_matches('/').to_string(),
+            (None, Some(_)) => format!("http://127.0.0.1:{}", space.far_port()),
+            (None, None) => format!("http://127.0.0.1:{}", space.evoroute_port()),
         };
         Ok(Self {
             home: home.to_path_buf(),
-            dirs: SpaceDirs::new(home, space),
+            dirs,
             other: SpaceDirs::new(home, space.other()),
             address,
             remote,
+            machine,
         })
+    }
+
+    /// Whether the files of its runs are on another machine.
+    fn is_far(&self) -> bool {
+        self.remote.is_some() || self.machine.is_some()
     }
 
     pub fn status(&self) -> Status {
         let Ok(health) = self.request("GET", "/api/health", None, None) else {
             return Status::Stopped {
                 address: self.address.clone(),
-                managed: self.remote.is_none(),
+                managed: !self.is_far(),
             };
         };
         let version = health["version"].as_str().unwrap_or_default().to_string();
@@ -144,6 +156,9 @@ impl Evoroute {
                 self.register_far_workflows()?;
             }
             return Ok(status);
+        }
+        if let Some(machine) = &self.machine {
+            return self.start_far(machine, status);
         }
         if !matches!(status, Status::Stopped { .. }) {
             return Ok(status);
@@ -194,6 +209,28 @@ impl Evoroute {
         ))
     }
 
+    fn start_far(&self, machine: &Machine, mut status: Status) -> Result<Status, String> {
+        if matches!(status, Status::Stopped { .. }) {
+            machine.start_evoroute(&self.dirs)?;
+            let deadline = Instant::now() + START_TIMEOUT;
+            while matches!(status, Status::Stopped { .. }) {
+                if Instant::now() > deadline {
+                    return Err(format!(
+                        "{host}의 evoroute가 응답하지 않습니다. 기록: {host}의 ~/Deskweave/far/{space}/evoroute/daemon.log",
+                        host = machine.host,
+                        space = self.dirs.space.id()
+                    ));
+                }
+                thread::sleep(Duration::from_millis(200));
+                status = self.status();
+            }
+        }
+        if matches!(status, Status::Running { .. }) {
+            self.register_far_workflows()?;
+        }
+        Ok(status)
+    }
+
     /// Asks the space's own instance to end. What waits in it goes on after the next start.
     pub fn stop(&self) -> Result<(), String> {
         let _starting = STARTING.lock().unwrap_or_else(|err| err.into_inner());
@@ -209,8 +246,10 @@ impl Evoroute {
             // Others stand for whole groups of processes.
             .filter(|pid| *pid > 1)
             .ok_or("Evoroute의 프로세스를 찾지 못했습니다.")?;
+        if let Some(machine) = &self.machine {
+            machine.stop_evoroute(&self.dirs, pid)?;
         // SAFETY: sends a signal and touches no memory.
-        if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
+        } else if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
             let err = io::Error::last_os_error();
             return Err(format!("Evoroute를 끝내지 못했습니다: {err}"));
         }
@@ -255,12 +294,7 @@ impl Evoroute {
             return Ok(());
         }
         let detail = String::from_utf8_lossy(&output.stderr);
-        Err(format!(
-            "evoroute {}.{} 이상이 필요합니다. {}",
-            MIN_VERSION.0,
-            MIN_VERSION.1,
-            detail.lines().next().unwrap_or_default()
-        ))
+        Err(too_old(detail.lines().next().unwrap_or_default()))
     }
 
     fn register_workflows(&self, command: impl Fn() -> io::Result<Command>) -> Result<(), String> {
@@ -278,7 +312,7 @@ impl Evoroute {
 
     /// The app's own two workflows, unless the other machine has them already.
     fn register_far_workflows(&self) -> Result<(), String> {
-        let Some(far) = self.far() else {
+        let Some(far) = self.far()? else {
             return Ok(());
         };
         let known = self.call("GET", "/api/workflows", None)?;
@@ -296,21 +330,27 @@ impl Evoroute {
         Ok(())
     }
 
-    fn far(&self) -> Option<Far<'_>> {
-        let host = self.remote.as_ref()?.ssh.as_deref()?;
-        Some(Far {
+    /// The other machine, if there is one that the app can give commands to.
+    fn far(&self) -> Result<Option<Far>, String> {
+        if let Some(machine) = &self.machine {
+            return Ok(Some(machine.reach(&self.dirs)?.0));
+        }
+        let host = self.remote.as_ref().and_then(|remote| remote.ssh.clone());
+        Ok(host.map(|host| Far {
             host,
             space: self.dirs.space,
-        })
+            socket: None,
+            evoroute_env: String::new(),
+        }))
     }
 
     /// Registers a workflow file of this space. Evoroute has no request for it, because a workflow
     /// can hold commands, so it goes to another machine through SSH.
     pub(crate) fn register(&self, file: &Path) -> Result<(), String> {
-        if self.remote.is_none() {
+        if !self.is_far() {
             return register(self.launcher()?, file);
         }
-        let far = self.far().ok_or(
+        let far = self.far()?.ok_or(
             "다른 컴퓨터의 Evoroute에 워크플로우를 등록하려면 engines.json에 ssh를 적어 주세요.",
         )?;
         let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -320,7 +360,7 @@ impl Evoroute {
 
     /// Where the app can read the copy that a run worked in. One on another machine is brought here.
     fn near(&self, run: &str, copy: String) -> Result<String, String> {
-        let Some(far) = self.far() else {
+        let Some(far) = self.far()? else {
             return Ok(copy);
         };
         let here = self.dirs.copies.join(format!("far-{}", checked(run)?));
@@ -333,10 +373,15 @@ impl Evoroute {
         &self.dirs
     }
 
-    /// `~` stands for the home folder of this Mac.
+    /// `~` stands for the home folder of the machine that runs it.
     pub(crate) fn folder(&self, typed: &str) -> String {
-        match typed.strip_prefix("~/") {
-            Some(rest) if self.remote.is_none() => self.home.join(rest).display().to_string(),
+        let Some(rest) = typed.strip_prefix("~/") else {
+            return typed.to_string();
+        };
+        let reached = self.machine.as_ref().map(|it| it.reach(&self.dirs));
+        match reached {
+            Some(Ok((_, found))) => format!("{}/{rest}", found.home),
+            None if self.remote.is_none() => self.home.join(rest).display().to_string(),
             _ => typed.to_string(),
         }
     }
@@ -424,12 +469,15 @@ impl Evoroute {
     }
 
     fn token(&self) -> Result<String, String> {
-        let file = match &self.remote {
-            Some(remote) => remote.token_file.clone(),
-            None => self.dirs.evoroute.join(".token"),
+        let read = |file: PathBuf| {
+            fs::read_to_string(file)
+                .map_err(|err| format!("evoroute 토큰을 읽지 못했습니다: {err}"))
         };
-        let token = fs::read_to_string(file)
-            .map_err(|err| format!("evoroute 토큰을 읽지 못했습니다: {err}"))?;
+        let token = match (&self.remote, &self.machine) {
+            (Some(remote), _) => read(remote.token_file.clone())?,
+            (None, Some(machine)) => machine.token(&self.dirs)?,
+            (None, None) => read(self.dirs.evoroute.join(".token"))?,
+        };
         let token = token.trim();
         if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("evoroute 토큰 형식이 올바르지 않습니다.".to_string());
@@ -444,6 +492,10 @@ impl Evoroute {
         body: Option<Value>,
         token: Option<&str>,
     ) -> Result<Value, String> {
+        // Without the connection, whatever answers at its port here is not the other machine.
+        if let Some(machine) = &self.machine {
+            machine.reach(&self.dirs)?;
+        }
         // No proxy and no redirects: the token goes to this address only.
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(if path.ends_with("/probe") {
@@ -562,6 +614,11 @@ pub(crate) fn remotes(home: &Path) -> Result<Vec<(u16, PathBuf)>, String> {
         .collect())
 }
 
+/// Whether the user looks after the space's instance by hand.
+pub(crate) fn is_elsewhere(home: &Path, space: Space) -> Result<bool, String> {
+    Ok(read_remotes(&remotes_file(home))?.contains_key(space.id()))
+}
+
 fn remotes_file(home: &Path) -> PathBuf {
     home.join("Deskweave").join("engines.json")
 }
@@ -581,7 +638,7 @@ fn read_remotes(file: &Path) -> Result<Remotes, String> {
         ));
     }
     let hosts = remotes.values().filter_map(|remote| remote.ssh.as_deref());
-    if hosts.into_iter().any(|host| !far::is_host(host)) {
+    if hosts.into_iter().any(|host| !is_host(host)) {
         return Err(describe(
             &"ssh는 ~/.ssh/config에 적은 이름이나 사용자@주소여야 합니다",
         ));
@@ -592,6 +649,18 @@ fn read_remotes(file: &Path) -> Result<Remotes, String> {
 fn is_supported(version: &str) -> bool {
     let mut parts = version.split('.').map(|part| part.parse::<u32>().ok());
     matches!((parts.next(), parts.next()), (Some(Some(major)), Some(Some(minor))) if (major, minor) >= MIN_VERSION)
+}
+
+fn too_old(detail: &str) -> String {
+    let (major, minor) = MIN_VERSION;
+    format!("evoroute {major}.{minor} 이상이 필요합니다. {detail}")
+}
+
+pub(crate) fn check_supported(version: &str) -> Result<(), String> {
+    if is_supported(version) {
+        return Ok(());
+    }
+    Err(too_old(&format!("그 컴퓨터의 버전: {version}")))
 }
 
 pub(crate) fn evoroute_for(window: &WebviewWindow) -> Result<Evoroute, String> {

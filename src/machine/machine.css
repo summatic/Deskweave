@@ -1,0 +1,42 @@
+.machine {
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--space-10) var(--space-12);
+}
+
+.machine h2 {
+  margin: var(--space-16) 0 var(--space-4);
+  font-size: var(--font-note);
+}
+
+.machine p {
+  margin: var(--space-6) 0;
+}
+
+.machine footer {
+  margin-top: var(--space-16);
+}
+
+.machine-head,
+.machine-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: var(--space-6) 0;
+}
+
+.machine-head > :first-child,
+.machine-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.machine .settings-check {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.machine .settings-check small {
+  display: block;
+}

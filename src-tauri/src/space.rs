@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use serde_json::{json, Value};
 
 pub use crate::core::agent::Space;
+use crate::network;
 use crate::preferences::Preferences;
 
 /// Credentials that would override a space's own login if they leaked in from the parent process.
@@ -51,6 +52,16 @@ impl Space {
             Space::Personal => first,
             Space::Work => first + 1,
         }
+    }
+
+    /// Port of the Evoroute that the app runs on the space's other machine, here and there.
+    pub fn far_port(self) -> u16 {
+        self.evoroute_port() + 10
+    }
+
+    /// Whether the app itself needs this port for the space.
+    pub fn takes(self, port: u16) -> bool {
+        port == self.evoroute_port() || port == self.far_port()
     }
 
     pub fn session(self) -> String {
@@ -269,7 +280,8 @@ impl SpaceDirs {
             .env("TMUX_TMPDIR", &self.run)
             .env("DESKWEAVE_ARTIFACTS", &self.artifacts)
             .env("ZDOTDIR", self.shell())
-            .envs(self.caches());
+            .envs(self.caches())
+            .envs(network::proxy_env(&self.home));
         if let Some(own) = std::env::var_os("ZDOTDIR") {
             command.env("DESKWEAVE_USER_ZDOTDIR", own);
         }

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -15,6 +15,7 @@ use crate::awake::Awake;
 pub(crate) use crate::core::agent::agent_name;
 use crate::desk::{Desks, News};
 use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
+use crate::machine::Machine;
 use crate::notify::{self, Notice};
 use crate::preferences::{minute_of_day, General, KeepAwake, Preferences};
 use crate::runs::runs;
@@ -30,7 +31,7 @@ const NEWS_FOR_MS: u64 = 60_000;
 type Source = fn(home: &Path, space: Space) -> Result<Vec<Item>, String>;
 
 /// Everything that the window knows to wait, run or be finished. Another kind of agent work needs only its function here.
-const SOURCES: &[Source] = &[terminals, runs];
+const SOURCES: &[Source] = &[terminals, far_terminals, runs];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -102,13 +103,38 @@ fn add_tasks(snapshot: &mut Snapshot, news: Result<News, String>) {
 pub fn terminals(home: &Path, space: Space) -> Result<Vec<Item>, String> {
     let herdr = Herdr::new(home, space)?;
     let agents = herdr.agents()?;
-    Ok(agents
+    Ok(items_of(&herdr, agents))
+}
+
+fn items_of(herdr: &Herdr, agents: Vec<TerminalAgent>) -> Vec<Item> {
+    agents
         .into_iter()
         .filter_map(|agent| {
-            let screen = || herdr.screen_end(&agent.pane).ok();
-            terminal_item(&agent, screen)
+            let named = TerminalAgent {
+                pane: herdr.name(&agent.pane),
+                terminal: herdr.name(&agent.terminal),
+                ..agent
+            };
+            terminal_item(&named, || herdr.screen_end(&agent.pane).ok())
         })
-        .collect())
+        .collect()
+}
+
+/// While the machine cannot be reached, what it said last. Otherwise its agents would be news again
+/// after every break of the connection.
+pub fn far_terminals(home: &Path, space: Space) -> Result<Vec<Item>, String> {
+    type Items = Vec<Item>;
+    static LAST: LazyLock<Mutex<HashMap<(Space, String), Items>>> = LazyLock::new(Mutex::default);
+    let Some(machine) = Machine::of(&SpaceDirs::new(home, space)) else {
+        return Ok(Vec::new());
+    };
+    let mut last = LAST.lock().unwrap_or_else(|err| err.into_inner());
+    let known = last.entry((space, machine.host.clone())).or_default();
+    let agents = |herdr: &Herdr| herdr.agents().map(|agents| items_of(herdr, agents));
+    if let Ok(items) = Herdr::far(home, space, &machine).and_then(|herdr| agents(&herdr)) {
+        *known = items;
+    }
+    Ok(known.clone())
 }
 
 fn terminal_item(agent: &TerminalAgent, screen: impl Fn() -> Option<String>) -> Option<Item> {

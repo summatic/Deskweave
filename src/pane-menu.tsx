@@ -29,6 +29,7 @@ const ICONS: Record<string, ComponentType> = {
   feedback: CheckIcon,
   github: BranchIcon,
   kakao: ChannelIcon,
+  machine: SessionIcon,
   manage: AgentIcon,
   records: HistoryIcon,
   schedules: CalendarIcon,
@@ -48,7 +49,7 @@ export function PaneIcon({ kind }: { kind: string }) {
 const GROUPS: [title: string, kinds: readonly string[]][] = [
   ["일 시작하기", ["terminal", "workflows", "agents"]],
   ["살펴보기", ["manage", "changes", "schedules", "records"]],
-  ["연결", ["github", "drive", "slack", "kakao", "device"]],
+  ["연결", ["github", "drive", "slack", "kakao", "device", "machine"]],
   ["오른쪽 패널", SIDE_KINDS],
 ];
 
