@@ -185,8 +185,9 @@ impl Store {
         })
     }
 
-    /// Keeps a run that has ended. The same end twice is kept once.
-    pub fn keep_run(&self, run: &Run) -> Result<(), String> {
+    /// Keeps a run that has ended. The same end twice is kept once. Returns the attempts that were
+    /// not known from an earlier end.
+    pub fn keep_run(&self, run: &Run) -> Result<HashSet<String>, String> {
         self.write(|db| {
             let added = db.execute(
                 "INSERT OR IGNORE INTO runs
@@ -197,8 +198,9 @@ impl Store {
                     run.folder, run.begun, run.ended
                 ],
             )?;
+            let mut new = HashSet::new();
             if added == 0 {
-                return Ok(());
+                return Ok(new);
             }
             let entry = db.last_insert_rowid();
             for (place, node) in run.nodes.iter().enumerate() {
@@ -215,7 +217,7 @@ impl Store {
                 )?;
                 // A later end of the run has the earlier attempts and questions as well.
                 for attempt in &node.attempts {
-                    db.execute(
+                    let added = db.execute(
                         "INSERT OR IGNORE INTO attempts
                          (id, run, node, agent, model, effort, status, failure, begun, ended, output, checks)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
@@ -225,6 +227,9 @@ impl Store {
                             attempt.ended, attempt.output, attempt.checks.to_string()
                         ],
                     )?;
+                    if added > 0 {
+                        new.insert(attempt.id.clone());
+                    }
                 }
                 for question in &node.questions {
                     db.execute(
@@ -238,7 +243,7 @@ impl Store {
                     )?;
                 }
             }
-            Ok(())
+            Ok(new)
         })
     }
 
@@ -803,7 +808,7 @@ impl Recorder {
             }
             let kept = match store.has_run(&end.0, &end.1, &end.2) {
                 Ok(false) => self.gather(&end.0).and_then(|run| match run {
-                    Some(run) => store.keep_run(&run),
+                    Some(run) => self.remember(&run, &store.keep_run(&run)?),
                     None => Ok(()),
                 }),
                 known => known.map(|_| ()),
@@ -815,6 +820,18 @@ impl Recorder {
                 Err(error) => *problem = Some(error),
             }
         }
+    }
+
+    /// Hands the bots what they wanted to keep of the work that went well.
+    fn remember(&self, run: &Run, new: &HashSet<String>) -> Result<(), String> {
+        for node in run.nodes.iter().filter(|node| node.status == "succeeded") {
+            if let (Some(bot), Some(last)) = (&node.bot, node.attempts.last()) {
+                if new.contains(&last.id) {
+                    self.flows.remember(bot, &last.output)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// None if it was carried on in the meantime.

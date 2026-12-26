@@ -9,8 +9,8 @@ const MOST_TURNS: u32 = 1000;
 /// What a node gets without a bot, too.
 const MOST_MINUTES: u32 = 60;
 const MOST_INSTRUCTIONS: usize = 20_000;
-/// Evoroute takes one more, which `own_checks` adds.
-const MOST_HOOKS: usize = 19;
+/// Evoroute takes two more, which `own_checks` and `knowledge` add.
+const MOST_HOOKS: usize = 18;
 pub const WEB_TOOLS: [&str; 2] = ["WebSearch", "WebFetch"];
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -91,9 +91,65 @@ pub struct Bot {
     /// The secretary and the lead give it no new work. Workflows that have it go on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paused: bool,
+    #[serde(default, skip_serializing_if = "Knowledge::is_empty")]
+    pub knows: Knowledge,
+    /// MCP servers of the space's Claude Code. Only Claude Code gets them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp: Vec<McpServer>,
     /// Fields of the file that the app keeps but does not follow, by name.
     #[serde(default)]
     pub ignored: Vec<String>,
+}
+
+/// What a bot can read besides the project. The files are read as they are when the bot works.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct Knowledge {
+    /// Files and folders of the second brain, by their path in it.
+    pub documents: Vec<String>,
+    /// Folders in the space's Claude Code skills.
+    pub skills: Vec<String>,
+    /// Whether it keeps notes from one work to the next.
+    pub remembers: bool,
+}
+
+impl Knowledge {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let plain =
+            |part: &str| !part.is_empty() && !part.starts_with('.') && !part.contains(['\n', '\\']);
+        if !self.documents.iter().all(|path| path.split('/').all(plain)) {
+            return Err("참고 문서는 second brain 안의 경로로 적어 주세요.".into());
+        }
+        if !self
+            .skills
+            .iter()
+            .all(|name| plain(name) && !name.contains('/'))
+        {
+            return Err("스킬은 폴더 이름으로 적어 주세요.".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct McpServer {
+    pub name: String,
+    /// The tools it may use. Empty for all, which only a bot that changes nothing can have: Claude
+    /// Code then keeps it to the tools that the server calls read-only.
+    #[serde(default)]
+    pub tools: Vec<String>,
+}
+
+impl McpServer {
+    /// Whether Claude Code has the name unchanged in `mcp__<server>__<tool>`.
+    pub fn is_name(name: &str) -> bool {
+        let plain = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+        !name.is_empty() && name.chars().all(plain)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -168,6 +224,17 @@ impl Bot {
                 "훅마다 명령을 적어 주세요. {MOST_HOOKS}개까지 쓸 수 있습니다."
             ));
         }
+        self.knows.check()?;
+        for McpServer { name, tools } in &self.mcp {
+            if !McpServer::is_name(name) || !tools.iter().all(|tool| McpServer::is_name(tool)) {
+                return Err("MCP 서버와 도구의 이름은 영문, 숫자, _, -로만 적어 주세요.".into());
+            }
+            if self.mode == Mode::Change && tools.is_empty() {
+                return Err(format!(
+                    "MCP 서버 ‘{name}’에서 쓸 도구를 적어 주세요. 수정까지 하는 봇은 적은 도구를 묻지 않고 씁니다."
+                ));
+            }
+        }
         match &self.choice {
             Some(choice) => self.can_use(space, self.mode, choice.agent).map(|_| ()),
             None => Ok(()),
@@ -185,6 +252,19 @@ impl Bot {
         if agent != Agent::Claude && self.guard().is_some() {
             return Err(format!(
                 "‘{}’ 봇의 훅과 막을 것, 최대 차례 수는 Claude Code만 지킬 수 있습니다.",
+                self.name
+            ));
+        }
+        if agent != Agent::Claude && !self.mcp.is_empty() {
+            return Err(format!(
+                "‘{}’ 봇의 MCP는 Claude Code에서만 쓸 수 있습니다.",
+                self.name
+            ));
+        }
+        // Whether it can open files outside its folder has not been tried.
+        if agent == Agent::Agy && !self.knows.is_empty() {
+            return Err(format!(
+                "‘{}’ 봇의 참고 문서, 스킬, 기억은 Claude Code와 Codex에서만 쓸 수 있습니다.",
                 self.name
             ));
         }

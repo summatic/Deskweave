@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { TaskProgress } from "../activity/TaskProgress.tsx";
 import { AgentIcon, CloseIcon, PlusIcon, SendIcon } from "../icons.tsx";
 import type { Item } from "../inbox/items.ts";
 import { markSeen } from "../inbox/store.ts";
@@ -310,7 +311,11 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
             <strong>{task.title}</strong>
             <StateName state={task.state} />
           </div>
-          {task.state === "running" && task.stage && <p>{STAGE_NAMES[task.stage]}</p>}
+          {task.stage === "running" && task.run ? (
+            <TaskProgress key={task.run} run={task.run} fallback={STAGE_NAMES.running} />
+          ) : (
+            task.state === "running" && task.stage && <p>{STAGE_NAMES[task.stage]}</p>
+          )}
           {task.hold && <p role="status">인수 대기. {holdText(task.hold)}</p>}
           {task.handovers.length > 0 && (
             <p className="task-handover" title={task.handovers.map(({ reason }) => reason).join("\n")}>

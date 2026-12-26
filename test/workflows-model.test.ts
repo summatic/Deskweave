@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { copyOf, describeRecord, needsClaude, newBot, tidy } from "../src/bots/model.ts";
+import { copyOf, describeRecord, givable, needsClaude, newBot, summaries, tidy } from "../src/bots/model.ts";
 import {
   addMember,
   addNode,
@@ -157,4 +157,18 @@ test("a copy of a bot has a free name that is not too long, and works", () => {
   assert.deepEqual(copy, { ...bot, id: "b2", name: "검토자 복사본", paused: false, ignored: [] });
   assert.equal(copyOf(bot, "b3", ["검토자", "검토자 복사본"]).name, "검토자 복사본 2");
   assert.equal(copyOf({ ...bot, name: "가".repeat(40) }, "b4", []).name.length, 40);
+});
+
+test("folders of the second brain can be given as well as its files", () => {
+  assert.deepEqual(givable(["b.md", "a/c/d.md", "a/e.md"]), { folders: ["a", "a/c"], files: ["a/c/d.md", "a/e.md", "b.md"] });
+});
+
+test("a folded part of the form says what is set in it", () => {
+  const bot = newBot("b1");
+  assert.deepEqual(summaries(bot), { knowledge: "없음", skills: "없음", mcp: "없음", guardrails: "읽기만", hooks: "없음" });
+  const knows = { documents: ["a"], skills: ["x", "y"], remembers: true };
+  const mcp = [{ name: "notes", tools: ["search", " "] }];
+  assert.deepEqual(tidy({ ...bot, mcp }).mcp, [{ name: "notes", tools: ["search"] }]);
+  const set = summaries({ ...bot, knows, mcp, review: true, limits: { ...bot.limits, commands: ["git push", ""] } });
+  assert.deepEqual(set, { knowledge: "문서 1개, 기억함", skills: "2개", mcp: "notes", guardrails: "읽기만, 막을 것 1개, 내가 승인", hooks: "없음" });
 });

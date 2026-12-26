@@ -9,11 +9,12 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use deskweave_lib::attention::Turn;
-use deskweave_lib::bots::{Bot, Limits};
+use deskweave_lib::bots::{Bot, Knowledge, Limits, McpServer};
 use deskweave_lib::chain::Verdict;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
 use deskweave_lib::history::{Query, Recorder};
 use deskweave_lib::joined::{Joined, Member};
+use deskweave_lib::machine::Machine;
 use deskweave_lib::records::Store;
 use deskweave_lib::runs::runs;
 use deskweave_lib::schedules::{Schedule, Timing};
@@ -301,6 +302,8 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         hooks: Vec::new(),
         max_minutes: None,
         paused: false,
+        knows: Knowledge::default(),
+        mcp: Vec::new(),
         ignored: Vec::new(),
     };
     assert_eq!(flows.save_bot(&bot).unwrap(), None);
@@ -324,22 +327,76 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     assert!(flows.bots_at_work().unwrap().is_empty());
     let resting = &flows.bots().unwrap().bots[0];
     assert!(resting.paused && resting.limits == bot.limits);
+    let recipe = dirs.brain.join("요리.md");
+    let skill = dirs.claude.join("skills/pdf");
+    bot.knows = Knowledge {
+        documents: vec!["요리.md".into()],
+        skills: vec!["pdf".into()],
+        remembers: true,
+    };
+    bot.mcp = vec![McpServer {
+        name: "notes".into(),
+        tools: vec!["search".into()],
+    }];
+    let missing = flows.save_bot(&bot).unwrap().unwrap();
+    assert!(missing.contains("‘요리.md’"), "{missing}");
+    fs::write(&recipe, "된장").unwrap();
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(skill.join("SKILL.md"), "---\ndescription: PDF 읽기\n---\n").unwrap();
+    let missing = flows.save_bot(&bot).unwrap().unwrap();
+    assert!(missing.contains("MCP 서버 ‘notes’"), "{missing}");
+    let servers =
+        r#"{"mcpServers":{"notes":{"command":"x","env":{"KEY":"made-up-token"}},"한글":{}}}"#;
+    fs::write(dirs.claude.join(".claude.json"), servers).unwrap();
+    assert_eq!(deskweave_lib::mcp::servers(&dirs), ["notes"]);
+    assert_eq!(flows.save_bot(&bot).unwrap(), None);
+    staffed.nodes[0].prompt = "$ echo; echo '기억할 것: 된장은 나중에 넣는다'".into();
+    assert_eq!(flows.save(&staffed).unwrap(), None);
     let run = start(&flows, "flow5", &repo, "");
     let detail = wait(&engine, &run, finished);
-    assert_eq!(detail["mission"]["workflow_ver"], 2);
+    assert_eq!(detail["mission"]["workflow_ver"], 4);
     let own = output(&engine, &detail, "own");
     for part in [
         "--model haiku",
         "Read(.env)",
         "당신은 ‘검토자’입니다.\n꼼꼼히 {{읽는다}}",
+        recipe.to_str().unwrap(),
+        "- pdf: PDF 읽기 (",
+        "memory/bot1.md",
+        "Read|Grep|Glob",
+        "mcp__notes__search",
+        "--mcp-config",
     ] {
         assert!(own.contains(part), "{part}: {own}");
     }
+    assert!(!own.contains("made-up-token"), "{own}");
     assert!(flows.delete_bot("bot1").unwrap_err().contains("‘봇’"));
     staffed.nodes[0].mode = Mode::Change;
     assert!(flows.save(&staffed).unwrap().unwrap().contains("읽기만"));
+    // Its documents are on this Mac, so it cannot work on another machine.
+    let studio = Machine {
+        host: "studio".into(),
+        work: true,
+        ports: Vec::new(),
+    };
+    studio.save(&home.0, Space::Personal).unwrap();
+    let away = Workflows::new(Evoroute::new(&home.0, Space::Personal).unwrap());
+    let refused = away.save(&staffed).unwrap().unwrap();
+    assert!(refused.contains("다른 컴퓨터"), "{refused}");
+    Machine::forget(&home.0, Space::Personal).unwrap();
+    // What it wanted to keep is added when the run is recorded, once, and the user can take it out.
+    let store = Store::open(&dirs).unwrap();
+    let recorder = || Recorder::new(&home.0, Space::Personal).unwrap();
+    recorder().look(&store).unwrap();
+    let kept = "- 된장은 나중에 넣는다\n";
+    assert_eq!(flows.memory("bot1").unwrap(), kept);
+    assert!(flows.save_memory("bot1", "", "x").is_err());
+    flows.save_memory("bot1", kept, "").unwrap();
+    recorder().look(&store).unwrap();
+    assert_eq!(flows.memory("bot1").unwrap(), "");
     flows.delete("flow5").unwrap();
     flows.delete_bot("bot1").unwrap();
+    assert!(!dirs.workflows.join("memory/bot1.md").exists());
 
     // A node that fails is not started again, and the ones after it do not run.
     let broken = Workflow {

@@ -16,6 +16,26 @@ export interface Hook {
   run: string;
 }
 
+export interface Knowledge {
+  /** Files and folders of the second brain, by their path in it. */
+  documents: string[];
+  /** Folders in the window's Claude Code skills. */
+  skills: string[];
+  /** Whether it keeps notes from one work to the next. */
+  remembers: boolean;
+}
+
+export interface McpServer {
+  name: string;
+  /** Empty for all, which only a bot that changes nothing can have. */
+  tools: string[];
+}
+
+export interface Skill {
+  name: string;
+  description: string;
+}
+
 export interface Bot {
   id: string;
   name: string;
@@ -31,6 +51,10 @@ export interface Bot {
   max_minutes: number | null;
   /** The secretary and the lead give it no new work. The core leaves it out if not. */
   paused?: boolean;
+  /** Left out if there is nothing in it. */
+  knows?: Knowledge;
+  /** MCP servers of the window's Claude Code. Left out if there are none. */
+  mcp?: McpServer[];
   /** Fields of the bot's file that the app does not follow. */
   ignored: string[];
 }
@@ -89,11 +113,51 @@ export function copyOf(bot: Bot, id: string, names: string[]): Bot {
   return { ...bot, id, name, paused: false, ignored: [] };
 }
 
+export const NOTHING: Knowledge = { documents: [], skills: [], remembers: false };
+
+/** Every folder and file of the second brain that a bot can be given, folders first. */
+export function givable(paths: string[]): { folders: string[]; files: string[] } {
+  const folders = new Set<string>();
+  for (const path of paths) {
+    const parts = path.split("/");
+    for (let end = 1; end < parts.length; end += 1) folders.add(parts.slice(0, end).join("/"));
+  }
+  const inOrder = (list: Iterable<string>) => [...list].sort((a, b) => a.localeCompare(b, "ko"));
+  return { folders: inOrder(folders), files: inOrder(paths) };
+}
+
+const said = (parts: (string | false | null)[]) => parts.filter(Boolean).join(", ") || "없음";
+
+/** What is set in each folded part of the form, in a few words. */
+export function summaries(bot: Bot): Record<"knowledge" | "skills" | "mcp" | "guardrails" | "hooks", string> {
+  const { documents, skills, remembers } = bot.knows ?? NOTHING;
+  const { commands, files, no_web, max_turns, rules } = tidy(bot).limits;
+  const blocks = commands.length + files.length + rules.length;
+  return {
+    knowledge: said([documents.length > 0 && `문서 ${documents.length}개`, remembers && "기억함"]),
+    skills: said([skills.length > 0 && `${skills.length}개`]),
+    mcp: said([(bot.mcp ?? []).map((server) => server.name).join(", ")]),
+    guardrails: said([
+      bot.mode === "ask" ? "읽기만" : "수정까지",
+      blocks > 0 && `막을 것 ${blocks}개`,
+      no_web && "웹 막음",
+      max_turns !== null && `${max_turns}차례까지`,
+      bot.max_minutes !== null && `${bot.max_minutes}분까지`,
+      bot.review && "내가 승인",
+    ]),
+    hooks: said([bot.hooks.length > 0 && `${bot.hooks.length}개`]),
+  };
+}
+
 /** Without the empty lines that are there while the user types. */
 export function tidy(bot: Bot): Bot {
   const lines = (list: string[]) => list.map((line) => line.trim()).filter(Boolean);
-  const { limits } = bot;
-  return { ...bot, limits: { ...limits, commands: lines(limits.commands), files: lines(limits.files) } };
+  const { limits, mcp } = bot;
+  return {
+    ...bot,
+    limits: { ...limits, commands: lines(limits.commands), files: lines(limits.files) },
+    ...(mcp && { mcp: mcp.map(({ name, tools }) => ({ name, tools: lines(tools) })) }),
+  };
 }
 
 /** Its model in a word or two. */

@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useState } from "react";
-import { AGENT_NAMES, type AttemptDetail, describeLog, duration, failureName } from "../panes/agents-model.ts";
+import { AGENT_NAMES, type AttemptDetail, duration, failureName } from "../panes/agents-model.ts";
+import { ActivityLog } from "../activity/ActivityLog.tsx";
+import { TokensUsed } from "../activity/TokensUsed.tsx";
+import { useTokens } from "../activity/use-tokens.ts";
 import { usePolling } from "../polling.ts";
 import { StateName } from "../state.tsx";
 import { type FlowNode, phaseOf, type RunDetail, waitReason } from "./model.ts";
@@ -36,7 +39,7 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
         last!.finished_at === null ? null : invoke<AttemptDetail>("evoroute_attempt", { id }),
       ]);
       if (!isCurrent()) return;
-      setLog(describeLog(tail.text ?? ""));
+      setLog(tail.text ?? "");
       setAnswer(attempt?.final_output ?? null);
       setError("");
       if (step!.finished_at !== null) setLoaded(state);
@@ -44,6 +47,8 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
       if (isCurrent()) setError(String(cause));
     }
   });
+
+  const tokens = useTokens(step?.attempts ?? [], visible);
 
   if (!step) return null;
   const phase = phaseOf(step, detail.mission);
@@ -64,6 +69,7 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
           <li key={attempt.id}>
             {[AGENT_NAMES[attempt.agent] ?? attempt.agent, attempt.model_resolved ?? attempt.model, attempt.effort].filter(Boolean).join(" · ")}{" "}
             {duration(attempt.started_at, attempt.finished_at, Date.now())}
+            <TokensUsed tokens={tokens.get(attempt.id)} />
             {attempt.fail_class && <span className="error"> {failureName(attempt.fail_class)}</span>}
           </li>
         ))}
@@ -99,12 +105,7 @@ export function NodeResult({ node, detail, names, visible, review, onCopied, onS
         </>
       )}
       {review}
-      {log && (
-        <details open={phase === "running"}>
-          <summary>진행 기록</summary>
-          <pre className="code">{log}</pre>
-        </details>
-      )}
+      <ActivityLog log={log} ended={last !== undefined && last.finished_at !== null} />
       <details>
         <summary>맡긴 일</summary>
         <pre className="code">{node.prompt}</pre>
