@@ -11,7 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use deskweave_lib::attention::Turn as Whose;
-use deskweave_lib::bots::{Bot, Limits};
+use deskweave_lib::bots::{Bot, Knowledge, Limits};
 use deskweave_lib::chain::Verdict;
 use deskweave_lib::desk::{Action, Desk, From, Records, TaskState, TurnState};
 use deskweave_lib::evoroute::{Evoroute, Mode};
@@ -425,6 +425,8 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
         hooks: Vec::new(),
         max_minutes: Some(5),
         paused: false,
+        knows: Knowledge::default(),
+        mcp: Vec::new(),
         ignored: Vec::new(),
     };
     assert_eq!(flows.save_bot(&bot).unwrap(), None);

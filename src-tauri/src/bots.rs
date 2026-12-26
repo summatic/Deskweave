@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use tauri::WebviewWindow;
 
 use crate::core::workflow::WEB_TOOLS;
-pub use crate::core::workflow::{Bot, Hook, Limits, Moment};
+pub use crate::core::workflow::{Bot, Hook, Knowledge, Limits, McpServer, Moment};
 use crate::evoroute::{checked, Agent, Mode};
 use crate::workflows::{workflows_for, Choice, Node, Worker, Workflow, Workflows};
 
@@ -61,6 +61,20 @@ fn write(bot: &Bot, others: &[Field]) -> String {
     }
     if bot.review {
         head.push(("review", json!(true)));
+    }
+    for (key, list) in [
+        ("documents", &bot.knows.documents),
+        ("skills", &bot.knows.skills),
+    ] {
+        if !list.is_empty() {
+            head.push((key, json!(list)));
+        }
+    }
+    if bot.knows.remembers {
+        head.push(("remembers", json!(true)));
+    }
+    if !bot.mcp.is_empty() {
+        head.push(("mcp", json!(bot.mcp)));
     }
     if bot.paused {
         head.push(("paused", json!(true)));
@@ -115,6 +129,8 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
         hooks: Vec::new(),
         max_minutes: None,
         paused: false,
+        knows: Knowledge::default(),
+        mcp: Vec::new(),
         ignored: Vec::new(),
     };
     let mut fields: Vec<Field> = Vec::new();
@@ -162,6 +178,8 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
             "maxMinutes",
             "review",
             "paused",
+            "remembers",
+            "mcp",
             "hooks",
         ];
         if own.contains(&key.as_str()) && several {
@@ -192,6 +210,21 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
             "maxMinutes" => bot.max_minutes = count()?,
             "review" => bot.review = value.as_bool().ok_or(bad("true나 false로 적어 주세요."))?,
             "paused" => bot.paused = value.as_bool().ok_or(bad("true나 false로 적어 주세요."))?,
+            "documents" => {
+                bot.knows.documents =
+                    read_list(&value, &lines[1..]).ok_or(bad("목록으로 적어 주세요."))?
+            }
+            "skills" => {
+                bot.knows.skills =
+                    read_list(&value, &lines[1..]).ok_or(bad("목록으로 적어 주세요."))?
+            }
+            "remembers" => {
+                bot.knows.remembers = value.as_bool().ok_or(bad("true나 false로 적어 주세요."))?
+            }
+            "mcp" => {
+                bot.mcp = serde_json::from_value(value.clone())
+                    .map_err(|_| bad("서버의 name과 tools를 목록으로 적어 주세요."))?
+            }
             "hooks" => bot.hooks = read_hooks(&value).ok_or(bad("읽을 수 없는 훅이 있습니다."))?,
             _ => {
                 bot.ignored.push(key.clone());
@@ -210,6 +243,27 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
         });
     }
     Ok((bot, others))
+}
+
+/// A list on the field's own line, or below it with a dash for each.
+fn read_list(value: &Value, below: &[String]) -> Option<Vec<String>> {
+    match value {
+        Value::String(text) if text.is_empty() => {
+            let lines = below
+                .iter()
+                .map(|line| line.trim())
+                .filter(|line| !line.is_empty());
+            lines
+                .map(|line| {
+                    let item = line.strip_prefix("- ")?.trim();
+                    Some(item.trim_matches(['"', '\'']).to_string())
+                })
+                .collect()
+        }
+        _ if below.iter().any(|line| !line.trim().is_empty()) => None,
+        Value::String(text) => Some(split_rules(text)),
+        value => serde_json::from_value(value.clone()).ok(),
+    }
 }
 
 /// Sorts Claude Code's rules into the fields of the form. The rest stay as they are.
@@ -368,6 +422,9 @@ impl Workflows {
             Vec::new()
         };
         self.write(&file, write(bot, &others).as_bytes())?;
+        if bot.knows.remembers {
+            self.begin_memory(&bot.id)?;
+        }
         let mut problems = Vec::new();
         for workflow in self.with_bot(&bot.id)? {
             if let Err(problem) = self.publish(&workflow) {
@@ -388,10 +445,11 @@ impl Workflows {
             ));
         }
         fs::remove_file(self.folder.join(Self::bot_file(id)?))
-            .map_err(|err| format!("삭제 실패: {err}"))
+            .map_err(|err| format!("삭제 실패: {err}"))?;
+        self.forget(id)
     }
 
-    fn with_bot(&self, id: &str) -> Result<Vec<Workflow>, String> {
+    pub(crate) fn with_bot(&self, id: &str) -> Result<Vec<Workflow>, String> {
         let uses = |node: &Node| matches!(&node.worker, Worker::Bot { bot, .. } if bot == id);
         let mut workflows = self.library()?.workflows;
         workflows.retain(|workflow| workflow.nodes.iter().any(uses));
@@ -417,6 +475,19 @@ impl Workflows {
                 )
             })?;
             bot.take(node, level);
+        }
+        let has_more = |bot: &Bot| !bot.knows.is_empty() || !bot.mcp.is_empty();
+        let nodes = &staffed.nodes;
+        if let Some(node) = nodes
+            .iter()
+            .find(|it| it.bot.as_deref().is_some_and(has_more))
+        {
+            if self.engine.is_elsewhere() {
+                return Err(format!(
+                    "‘{}’ 노드: 다른 컴퓨터의 Evoroute에서는 봇의 참고 문서, 기억, 스킬, MCP를 쓸 수 없습니다.",
+                    node.name
+                ));
+            }
         }
         Ok(staffed)
     }
@@ -481,6 +552,15 @@ mod tests {
             ],
             max_minutes: Some(10),
             paused: true,
+            knows: Knowledge {
+                documents: vec!["요리/된장찌개.md".into(), "여행".into()],
+                skills: vec!["pdf".into()],
+                remembers: true,
+            },
+            mcp: vec![McpServer {
+                name: "notes".into(),
+                tools: vec!["search".into()],
+            }],
             ignored: Vec::new(),
         }
     }
@@ -491,6 +571,8 @@ mod tests {
         plain.choice = None;
         plain.limits = Limits::default();
         plain.hooks.clear();
+        plain.knows = Knowledge::default();
+        plain.mcp.clear();
         for bot in [bot(), plain] {
             assert_eq!(read("b1", &write(&bot, &[])).unwrap().0, bot);
         }
@@ -505,14 +587,15 @@ mod tests {
             ("reviewer", "Reviews: all code")
         );
         assert_eq!((bot.mode, bot.choice.clone()), (Mode::Ask, None));
-        assert_eq!(bot.ignored, ["tools", "skills"]);
+        assert_eq!(bot.ignored, ["tools"]);
+        assert_eq!(bot.knows.skills, ["a", "b"]);
         // One of the two web tools is not the form's switch for both.
         assert!(!bot.limits.no_web);
         assert_eq!(bot.limits.rules, ["WebFetch", "Bash(rm -rf:*)"]);
         bot.name = "new".into();
         let saved = write(&bot, &others);
         assert!(
-            saved.contains("tools: Read, Grep\nskills:\n  - a\n  - b\n---"),
+            saved.contains("skills: [\"a\",\"b\"]\ntools: Read, Grep\n---"),
             "{saved}"
         );
         assert_eq!(read("b1", &saved).unwrap().0, bot);
@@ -521,6 +604,7 @@ mod tests {
     #[test]
     fn what_cannot_be_followed_is_refused() {
         for (field, reason) in [
+            ("mcp: [\"notes\"]", "name"),
             ("permissionMode: bypassPermissions", "acceptEdits"),
             ("description: |\n  long", "한 줄"),
             ("hooks: {\"SessionStart\":[]}", "훅"),
@@ -549,6 +633,13 @@ mod tests {
             .contains("Claude Code만"));
         bot.limits = Limits::default();
         bot.hooks.clear();
+        let codex = bot.can_use(Space::Personal, Mode::Ask, Agent::Codex);
+        assert!(codex.unwrap_err().contains("MCP"));
+        bot.mcp[0].tools.clear();
+        bot.mode = Mode::Change;
+        assert!(bot.check(Space::Personal).unwrap_err().contains("쓸 도구"));
+        bot.mcp.clear();
+        bot.knows = Knowledge::default();
         assert_eq!(bot.guard(), None);
         assert_eq!(bot.check(Space::Personal), Ok(()));
         bot.choice.as_mut().unwrap().agent = Agent::Agy;
@@ -558,5 +649,10 @@ mod tests {
         assert!(!bot.takes(Space::Personal, Mode::Change));
         bot.choice = None;
         assert!(bot.takes(Space::Personal, Mode::Ask));
+
+        for path in ["../a", "/etc/passwd", "a//b", ".git/config"] {
+            bot.knows.documents = vec![path.into()];
+            assert!(bot.check(Space::Personal).is_err(), "{path}");
+        }
     }
 }
