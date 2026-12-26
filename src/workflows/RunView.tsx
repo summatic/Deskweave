@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useState } from "react";
+import { RunTimes } from "../activity/RunTimes.tsx";
 import { useShown } from "../inbox/store.ts";
 import { duration, fetchFrom, type MissionSummary, missionStatus } from "../panes/agents-model.ts";
 import { withoutScheduleTag } from "../panes/schedules-model.ts";
@@ -234,6 +235,12 @@ function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChang
         {finished && mission.workspace && <button onClick={copyCommand}>변경 가져오는 명령 복사</button>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      <RunTimes
+        nodes={graph.nodes.map(({ id, name }) => ({ id, name, attempts: steps.find((step) => step.step_id === id)?.attempts ?? [] }))}
+        selected={selected?.id}
+        visible={visible}
+        onSelect={setPicked}
+      />
       <div className="flow-canvas">
         <Graph nodes={graph.nodes} selected={selected?.id ?? ""} who={who} phase={phase} onSelect={(node) => setPicked(node || null)} />
         <aside>

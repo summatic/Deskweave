@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changedClone, describeLog, duration, fetchCommand, type MissionDetail, missionStatus } from "../src/panes/agents-model.ts";
+import { changedClone, duration, fetchCommand, type MissionDetail, missionStatus } from "../src/panes/agents-model.ts";
 
 const mission = {
   id: "m_20261223_0001",
@@ -14,18 +14,6 @@ const mission = {
   cancel_requested_at: null,
   inputs: {},
 };
-
-test("the log shows what an agent said and ran, and drops the cut-off first line", () => {
-  const events = [
-    { type: "system", subtype: "init" },
-    { type: "assistant", message: { content: [{ type: "text", text: "살펴보겠습니다" }, { type: "tool_use", name: "Bash", input: { command: "ls" } }] } },
-    { type: "item.completed", item: { type: "command_execution", command: "npm test" } },
-    { type: "item.completed", item: { type: "file_change", changes: [{ path: "a.ts" }] } },
-    { type: "turn.completed" },
-  ];
-  const text = ['{"type":"assis', ...events.map((event) => JSON.stringify(event)), "(node:1) ExperimentalWarning: SQLite is", "plain warning", '{"event":"other"}'].join("\r\n");
-  assert.equal(describeLog(text), '살펴보겠습니다\n▸ Bash ls\n▸ npm test\n▸ 수정: a.ts\nplain warning\n{"event":"other"}');
-});
 
 test("durations", () => {
   assert.equal(duration(null, null, 0), "");

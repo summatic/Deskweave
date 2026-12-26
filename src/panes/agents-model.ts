@@ -1,5 +1,6 @@
 /** Shapes of Evoroute's answers (only the fields shown here) and the text made from them. */
 
+import type { ProviderUsage } from "../activity/model.ts";
 import type { State } from "../states.ts";
 
 export type Mode = "ask" | "change";
@@ -51,6 +52,7 @@ export interface AgentHealth {
 }
 
 export interface AttemptDetail {
+  attempt: { provider_usage: ProviderUsage | null };
   final_output: { text: string | null; truncated: boolean } | null;
 }
 
@@ -133,53 +135,6 @@ export function duration(from: number | null, to: number | null, now: number): s
   if (seconds < 60) return `${seconds}초`;
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes}분 ${seconds % 60}초` : `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
-}
-
-/** Node prints this when Evoroute opens its database. */
-const NODE_WARNING = /ExperimentalWarning: SQLite|--trace-warnings/;
-
-/** The agents write one JSON event per line. Lines of an unknown shape are kept as they are. */
-export function describeLog(text: string): string {
-  return text
-    .split(/\r?\n/)
-    .flatMap((line) => {
-      if (!line.startsWith("{")) return line.trim() === "" || NODE_WARNING.test(line) ? [] : [line];
-      let event: LogEvent;
-      try {
-        event = JSON.parse(line);
-      } catch {
-        // The first line is often cut off, because only the end of the log is read.
-        return [];
-      }
-      return describeEvent(event) ?? [line];
-    })
-    .join("\n");
-}
-
-interface LogEvent {
-  type?: string;
-  message?: { content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[] | string };
-  item?: { type: string; text?: string; command?: string; changes?: { path: string }[] };
-}
-
-/** Returns no lines for events that say nothing to a reader, and null for an unknown shape. */
-function describeEvent({ type, message, item }: LogEvent): string[] | null {
-  if (type === "assistant" && Array.isArray(message?.content)) {
-    return message.content.flatMap((part) => {
-      if (part.type === "text" && part.text) return [part.text];
-      if (part.type !== "tool_use") return [];
-      const target = part.input?.command ?? part.input?.file_path ?? part.input?.pattern ?? "";
-      return [`▸ ${part.name} ${String(target)}`.trimEnd()];
-    });
-  }
-  if (type === "item.completed" && item) {
-    if (item.type === "agent_message" && item.text) return [item.text];
-    if (item.type === "command_execution") return [`▸ ${item.command}`];
-    if (item.type === "file_change") return [`▸ 수정: ${item.changes?.map((change) => change.path).join(", ")}`];
-    return [];
-  }
-  if (type && /^(system|user|result|rate_limit_event|stream_event|thread\.|turn\.|item\.)/.test(type)) return [];
-  return null;
 }
 
 /** The folder that a job changes, from its first attempt on. */

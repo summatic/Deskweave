@@ -109,6 +109,13 @@ function Parts() {
           글 속의 <code>코드</code>
         </span>
       </Part>
+      <Part title="진행 · .progress">
+        <div className="progress">
+          <span data-state="done" />
+          <span data-state="running" />
+          <span data-state="waiting" />
+        </div>
+      </Part>
       <Part title="접는 묶음 · .fold">
         <details className="fold">
           <summary>

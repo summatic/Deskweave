@@ -207,6 +207,23 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
   color: var(--muted);
 }
 
+/* How far something with several steps is, one piece per step. The words beside it say the same. */
+.progress {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.progress > span {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-small);
+  background: var(--state);
+}
+
+.progress > [data-state="waiting"] {
+  background: var(--line);
+}
+
 /* Something to know about the whole list or pane, above it. */
 .note {
   padding: var(--space-6) var(--space-8);
