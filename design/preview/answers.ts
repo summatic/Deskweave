@@ -214,13 +214,13 @@ const missions: MissionSummary[] = [
   { ...mission("m3", "의존성 목록 정리", "succeeded", 80), agents: ["claude"] },
 ];
 
-const step = (id: string, status: string, summary: string | null): RunStep => ({
+const step = (id: string, status: string, summary: string | null, from = 12, to = 6): RunStep => ({
   step_id: id,
   status,
   output_summary: summary,
   workspace: null,
-  started_at: now - 12 * MINUTE,
-  finished_at: status === "succeeded" ? now - 6 * MINUTE : null,
+  started_at: now - from * MINUTE,
+  finished_at: status === "succeeded" ? now - to * MINUTE : null,
   attempts:
     status === "pending"
       ? []
@@ -232,8 +232,8 @@ const step = (id: string, status: string, summary: string | null): RunStep => ({
             model_resolved: null,
             status,
             fail_class: null,
-            started_at: now - 12 * MINUTE,
-            finished_at: status === "succeeded" ? now - 6 * MINUTE : null,
+            started_at: now - from * MINUTE,
+            finished_at: status === "succeeded" ? now - to * MINUTE : null,
             effort: null,
             verifications: [],
           },
@@ -248,15 +248,33 @@ const run: RunDetail = {
     resumable: false,
   },
   steps: [
-    step("n1", "succeeded", "색인 없이 모든 글을 읽고 있었습니다."),
-    step("n2", "running", null),
-    step("n3", "succeeded", "입력을 멈춘 뒤에 찾도록 바꿨습니다."),
+    step("n1", "succeeded", "색인 없이 모든 글을 읽고 있었습니다.", 14, 9),
+    step("n2", "running", null, 9),
+    step("n3", "succeeded", "입력을 멈춘 뒤에 찾도록 바꿨습니다.", 9, 6),
     step("n4", "pending", null),
   ],
   graph: workflow,
   workflow: "w1",
   first: "r1",
 };
+const used = (id: string, name: string, input: object, seconds: number, result?: { content: string; is_error?: boolean }) => {
+  const at = (more: number) => new Date(now - 10 * MINUTE + (seconds + more) * 1000).toISOString();
+  return [
+    { type: "assistant", timestamp: at(0), message: { content: [{ type: "tool_use", id, name, input }] } },
+    ...(result ? [{ type: "user", timestamp: at(8), message: { content: [{ type: "tool_result", tool_use_id: id, ...result }] } }] : []),
+  ];
+};
+const LOG = [
+  { type: "assistant", message: { content: [{ type: "text", text: "먼저 검색이 글을 어떻게 읽는지 보겠습니다." }] } },
+  ...used("t1", "Grep", { pattern: "readAll", path: "src" }, 0, { content: "src/search.ts:11\nsrc/store.ts:4" }),
+  ...used("t2", "Read", { file_path: "src/search.ts" }, 10, { content: "export function search(query: string) {\n  const all = readAll();" }),
+  ...used("t3", "Bash", { command: "npm test", description: "테스트 실행" }, 22, { content: "✖ 빈 검색어는 찾지 않습니다\n1 failed", is_error: true }),
+  { type: "assistant", message: { content: [{ type: "text", text: "빈 검색어를 따로 다뤄야 합니다. 고치고 다시 돌립니다." }] } },
+  ...used("t4", "Edit", { file_path: "src/search.ts", old_string: "readAll()", new_string: "openIndex()" }, 40, { content: "수정했습니다." }),
+  ...used("t5", "Bash", { command: "npm test -- --test-name-pattern='검색'" }, 55),
+]
+  .map((event) => JSON.stringify(event))
+  .join("\n");
 const missionDetail: MissionDetail = {
   mission: { ...mission("m3", "의존성 목록 정리", "succeeded", 80), inputs: { prompt: "쓰지 않는 의존성을 찾아 주세요.", folder: PROJECT } },
   steps: [{ step_id: "main", workspace: null, attempts: step("main", "succeeded", null).attempts }],
@@ -522,8 +540,11 @@ export const answers: Record<string, Answer> = {
   evoroute_missions: is({ missions }),
   evoroute_mission: is(missionDetail),
   evoroute_agents: is({ agents: [] }),
-  evoroute_attempt: is({ final_output: { text: "쓰지 않는 의존성이 두 개 있습니다.", truncated: false } }),
-  evoroute_log: is({ text: null }),
+  evoroute_attempt: ({ id }) => ({
+    attempt: { provider_usage: { usage: { input_tokens: id === "a-n1" ? 41_200 : 12_800, output_tokens: 3_100, cache_read_input_tokens: 380_000 } } },
+    final_output: { text: "쓰지 않는 의존성이 두 개 있습니다.", truncated: false },
+  }),
+  evoroute_log: is({ text: LOG }),
   schedules: is<{ schedules: ScheduleRow[]; workflows: WorkflowRow[] }>({ schedules, workflows: [] }),
   list_terminals: is([
     { terminal: "w1:p1", program: "claude" },

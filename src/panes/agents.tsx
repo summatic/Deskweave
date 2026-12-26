@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useState } from "react";
 import { definePane, type PaneProps } from "../pane.ts";
 import { useShown } from "../inbox/store.ts";
+import { ActivityLog } from "../activity/ActivityLog.tsx";
+import { TokensUsed } from "../activity/TokensUsed.tsx";
+import { useTokens } from "../activity/use-tokens.ts";
 import { usePolling } from "../polling.ts";
 import {
   type Agent,
@@ -9,7 +12,6 @@ import {
   type AgentHealth,
   type AttemptDetail,
   changedClone,
-  describeLog,
   duration,
   engineMessage,
   type EngineStatus,
@@ -227,6 +229,8 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
   const [canceling, setCanceling] = useState(false);
   const finished = detail !== null && detail.mission.finished_at !== null;
   useShown(id, visible);
+  const attempts = detail?.steps.flatMap((step) => step.attempts) ?? [];
+  const tokens = useTokens(attempts, visible);
 
   usePolling(visible && !finished, id, async (isCurrent) => {
     try {
@@ -239,7 +243,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
           ])
         : [null, null];
       if (!isCurrent()) return;
-      setLog(describeLog(tail?.text ?? ""));
+      setLog(tail?.text ?? "");
       setResult(answer);
       setDetail(next);
       setError("");
@@ -249,8 +253,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
   });
 
   if (!detail) return <p className={error ? "error" : "muted"}>{error || "불러오는 중입니다…"}</p>;
-  const { mission, steps } = detail;
-  const attempts = steps.flatMap((step) => step.attempts);
+  const { mission } = detail;
   const clone = changedClone(detail);
   const command = fetchCommand(detail);
 
@@ -290,6 +293,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
           <li key={attempt.id}>
             {AGENT_NAMES[attempt.agent] ?? attempt.agent} {attempt.model_resolved}{" "}
             {duration(attempt.started_at, attempt.finished_at, Date.now())}
+            <TokensUsed tokens={tokens.get(attempt.id)} />
             {attempt.fail_class && <span className="error"> {failureName(attempt.fail_class)}</span>}
           </li>
         ))}
@@ -311,12 +315,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
           <pre className="code">{command}</pre>
         </>
       )}
-      {log && (
-        <details open={!finished}>
-          <summary>진행 기록</summary>
-          <pre className="code">{log}</pre>
-        </details>
-      )}
+      <ActivityLog log={log} ended={finished} />
     </section>
   );
 }
