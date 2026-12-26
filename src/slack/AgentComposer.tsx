@@ -101,7 +101,7 @@ export function AgentComposer({ settings, channel, agents, onConnect }: AgentCom
   );
 }
 
-const time = new Intl.DateTimeFormat("ko", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const time = new Intl.DateTimeFormat("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** What Deskweave sent or was going to send to this channel. Nothing is ever removed from it. */
 function SendLog({ sends }: { sends: Send[] }) {

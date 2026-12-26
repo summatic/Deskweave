@@ -22,8 +22,8 @@ interface ChatProps {
   notify(message: string): void;
 }
 
-const clock = new Intl.DateTimeFormat("ko", { hour: "2-digit", minute: "2-digit", hour12: false });
-const day = new Intl.DateTimeFormat("ko", { month: "long", day: "numeric", weekday: "short" });
+const clock = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+const day = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" });
 
 /** The tab of a side chat that has no words yet. */
 const NEW_SIDE = "new";

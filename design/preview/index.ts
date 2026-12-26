@@ -14,11 +14,11 @@ for (const { id, name } of [{ id: "system", name: "시스템 설정" }, { id: AL
 new URLSearchParams(location.hash.slice(1)).forEach((value, name) => (field(name).value = value));
 
 function show(): void {
-  const { screen, theme, space } = Object.fromEntries(new FormData(form)) as Record<string, string>;
-  history.replaceState(null, "", `#${new URLSearchParams({ screen, theme, space })}`);
+  const { screen, theme, space, language } = Object.fromEntries(new FormData(form)) as Record<string, string>;
+  history.replaceState(null, "", `#${new URLSearchParams({ screen, theme, space, language })}`);
   const [, kind, params = {}] = SCREENS.find(([name]) => name === screen) ?? [PARTS];
   const address = (theme: string) => {
-    const query = new URLSearchParams({ theme, space });
+    const query = new URLSearchParams({ theme, space, language });
     if (kind) query.set("open", kind);
     if (kind) query.set("params", JSON.stringify(params));
     return `${screen === PARTS ? "parts" : "app"}.html?${query}`;

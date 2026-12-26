@@ -213,6 +213,10 @@
   gap: var(--space-10);
 }
 
+.flow-level > strong {
+  min-width: 52px;
+}
+
 .flow-choice {
   display: flex;
   flex: 1;

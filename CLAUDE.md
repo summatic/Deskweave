@@ -34,6 +34,8 @@ cd .. && npm run tauri dev             # 앱 실행
 
 개인 창과 회사 창은 계정과 폴더가 나뉩니다. 에이전트가 다른 창의 폴더에 닿을 수 있는 변경은 하지 않습니다.
 
+화면과 오류의 글은 한국어로 쓰고, `npm run locale` 뒤에 `locale/`의 빈칸에 영어를 적습니다. 자세한 것은 [docs/development.md](docs/development.md)의 언어에 있습니다.
+
 ## 올리기
 - 작업 브랜치에서 `develop`으로 PR을 올립니다. `main`은 저장소 주인이 요청할 때만 바꿉니다.
 - macOS 검사가 통과한 뒤에 합칩니다.

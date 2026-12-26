@@ -3,12 +3,12 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useState } from "react";
 import { ChannelIcon } from "../icons.tsx";
 import { usePolling } from "../polling.ts";
-import { describeKakao, type KakaoView } from "./model.ts";
+import { describeKakao, kakaoNews, type KakaoView } from "./model.ts";
 
 const REFRESH_MS = 5000;
 
 /** What the left menu says about KakaoTalk. Null in the work window, which does not have it. */
-export function useKakao(): { status: string; problem: string } | null {
+export function useKakao(): { status: string; news: string; problem: string } | null {
   const here = getCurrentWebviewWindow().label === "personal";
   const [view, setView] = useState<KakaoView | null>(null);
   const [problem, setProblem] = useState("");
@@ -28,7 +28,8 @@ export function useKakao(): { status: string; problem: string } | null {
     REFRESH_MS,
   );
   if (!here) return null;
-  return { status: problem ? "읽지 못함" : describeKakao(view), problem: (problem || view?.problem) ?? "" };
+  if (problem) return { status: "읽지 못함", news: "카카오톡 읽지 못함", problem };
+  return { status: describeKakao(view), news: kakaoNews(view), problem: view?.problem ?? "" };
 }
 
 export function KakaoRow({ status, problem, onOpen }: { status: string; problem: string; onOpen(kind: string): void }) {

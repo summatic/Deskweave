@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::api::{self, escape, granted, list, text, wrong_app, Api, CallError};
 use super::SlackChannel;
+use crate::language;
 
 const PAGE: &str = "50";
 const SCOPES: [&str; 5] = [
@@ -280,11 +281,12 @@ impl Client {
         let ts = text(raw, "ts");
         let app = app_name(raw);
         let user = raw["user"].as_str().and_then(|id| self.users.get(id));
+        let unknown = language::say("알 수 없음", &[]);
         let (author, via) = match (user, app) {
             (Some(user), app) if !user.is_bot => (user.name.as_str(), app),
             (_, Some(app)) => (app, None),
             (Some(user), None) => (user.name.as_str(), None),
-            (None, None) => ("알 수 없음", None),
+            (None, None) => (unknown.as_str(), None),
         };
         let own = user.and_then(|user| user.photo.clone());
         let photo = match user {

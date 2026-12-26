@@ -29,6 +29,7 @@ pub use crate::core::task::{Action, Pass, Remark, Stage, Task, TaskState};
 use crate::evoroute::runs::Engine;
 use crate::evoroute::{Agent, Evoroute};
 use crate::kakao;
+use crate::language;
 use crate::records::{Send, SendState};
 use crate::space::{Space, SpaceDirs};
 use crate::workflows::{Assistants, Workflows};
@@ -62,7 +63,7 @@ impl Task {
         Some(Item {
             id: format!("task:{}:{}", self.id, self.updated),
             turn,
-            agent: "리드".into(),
+            agent: language::say("리드", &[]),
             title: self.order.title.clone(),
             detail,
             since: Some(self.updated),
@@ -86,10 +87,13 @@ fn send_news(send: &Send) -> Option<Item> {
         id: format!("send:{}:{what}", send.id),
         turn: Whose::Answer,
         agent: match send.channel == kakao::CHANNEL {
-            true => "카카오톡".into(),
+            true => language::say("카카오톡", &[]),
             false => "Slack".into(),
         },
-        title: format!("{}에게 {what}", send.agent_name),
+        title: language::say(
+            "{0}에게 {1}",
+            &[&send.agent_name, &language::say(what, &[])],
+        ),
         detail: Some(send.text.clone()),
         since: Some(send.at),
         open: Open {
@@ -110,7 +114,7 @@ fn answer_news(answer: &ChannelAnswer, sends: &[Send]) -> Option<Item> {
         id: format!("answer:{}", answer.id),
         turn: Whose::Done,
         agent: "Slack".into(),
-        title: format!("{}의 답", send.agent_name),
+        title: language::say("{0}의 답", &[&send.agent_name]),
         detail: None,
         since: Some(answer.at),
         open: Open {
