@@ -311,7 +311,7 @@ impl Workflows {
         for member in &joined.items {
             let workflow = &known[&member.id];
             workflow
-                .compile(self.engine.dirs().space, &levels, 1)
+                .compile(self.engine.dirs(), &levels, 1)
                 .map_err(|err| {
                     format!("‘{}’ 워크플로우를 실행할 수 없습니다. {err}", workflow.name)
                 })?;

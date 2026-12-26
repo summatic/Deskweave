@@ -19,8 +19,9 @@ use crate::core::way::way;
 pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::device::sdk::Sdk;
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
+use crate::knowledge;
 use crate::own_checks::{self, HOW_TO_CHECK};
-use crate::space::{Space, SpaceDirs};
+use crate::space::SpaceDirs;
 
 /// Marks the first line of a definition, which holds the graph as it was drawn. A past run is shown
 /// with it, whatever the workflow looks like by then.
@@ -75,24 +76,25 @@ impl Workflow {
     /// Returns the definition for Evoroute and the agents it uses. Says which node is not ready.
     pub fn compile(
         &self,
-        space: Space,
+        dirs: &SpaceDirs,
         levels: &Levels,
         version: u64,
     ) -> Result<(String, Vec<&'static str>), String> {
-        self.compile_part(space, levels, &self.registered_id(), version, None, false)
+        self.compile_part(dirs, levels, &self.registered_id(), version, None, false)
     }
 
     /// Without `rest`, the part up to the first results that the user has to approve. `one_by_one`
     /// keeps nodes from running at the same time.
     fn compile_part(
         &self,
-        space: Space,
+        dirs: &SpaceDirs,
         levels: &Levels,
         id: &str,
         version: u64,
         rest: Option<&Rest>,
         one_by_one: bool,
     ) -> Result<(String, Vec<&'static str>), String> {
+        let space = dirs.space;
         let first;
         let part = match rest {
             Some(rest) => &rest.nodes,
@@ -171,6 +173,13 @@ impl Workflow {
                     "\n\n# 맡은 역할\n{}",
                     give(format!("role_{}", node.id), &role)
                 );
+            }
+            let known = match &node.bot {
+                Some(bot) => knowledge::of(bot, dirs).map_err(|err| problem(&err))?,
+                None => None,
+            };
+            if let Some(known) = &known {
+                prompt += &format!("\n\n{}", give(format!("known_{}", node.id), &known.told));
             }
             if node.after.is_empty() {
                 for (at, given) in self.given.iter().enumerate() {
@@ -255,6 +264,9 @@ impl Workflow {
             let mut guard = node.bot.as_ref().and_then(|bot| bot.guard());
             if checks_itself {
                 guard = Some(own_checks::allow(guard));
+            }
+            if let (Some(known), "claude") = (&known, agent) {
+                guard = Some(known.open(guard));
             }
             if let Some(guard) = guard {
                 step["guard"] = guard;
@@ -391,14 +403,13 @@ impl Workflows {
 
     /// The saved workflows that could run as they are.
     pub(crate) fn ready(&self) -> Result<Vec<Workflow>, String> {
-        let space = self.engine.dirs().space;
         let Library {
             mut workflows,
             levels,
         } = self.library()?;
         workflows.retain(|workflow| {
             let staffed = self.staffed(workflow);
-            staffed.is_ok_and(|workflow| workflow.compile(space, &levels, 1).is_ok())
+            staffed.is_ok_and(|workflow| workflow.compile(self.engine.dirs(), &levels, 1).is_ok())
         });
         Ok(workflows)
     }
@@ -494,13 +505,13 @@ impl Workflows {
     /// the latest version is always the saved one.
     pub fn publish(&self, workflow: &Workflow) -> Result<Published, String> {
         let _publishing = PUBLISHING.lock().unwrap_or_else(|err| err.into_inner());
-        let space = self.engine.dirs().space;
         let levels = self.levels()?;
         let workflow = &self.staffed(workflow)?;
         let id = workflow.registered_id();
         let one_by_one = self.memory_is_short();
-        let compile =
-            |version| workflow.compile_part(space, &levels, &id, version, None, one_by_one);
+        let compile = |version| {
+            workflow.compile_part(self.engine.dirs(), &levels, &id, version, None, one_by_one)
+        };
         compile(1)?;
         let latest = self.latest(&id)?;
         if let Some(version) = latest {
@@ -542,12 +553,16 @@ impl Workflows {
         rest: Option<&Rest>,
     ) -> Result<Published, String> {
         let version = self.latest(id)?.unwrap_or(0) + 1;
-        let space = self.engine.dirs().space;
         let levels = self.levels()?;
         let one_by_one = self.memory_is_short();
-        let (definition, agents) = self
-            .staffed(graph)?
-            .compile_part(space, &levels, id, version, rest, one_by_one)?;
+        let (definition, agents) = self.staffed(graph)?.compile_part(
+            self.engine.dirs(),
+            &levels,
+            id,
+            version,
+            rest,
+            one_by_one,
+        )?;
         self.register(id, version, &definition)?;
         Ok(Published {
             id: id.to_string(),
@@ -759,6 +774,11 @@ pub fn workflow_answer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::space::Space;
+
+    fn dirs(space: Space) -> SpaceDirs {
+        SpaceDirs::new(std::path::Path::new("/nowhere"), space)
+    }
 
     fn choice(agent: Agent) -> Choice {
         Choice {
@@ -795,7 +815,7 @@ mod tests {
     }
 
     fn definition(workflow: &Workflow, levels: &Levels) -> Value {
-        let (text, _) = workflow.compile(Space::Personal, levels, 1).unwrap();
+        let (text, _) = workflow.compile(&dirs(Space::Personal), levels, 1).unwrap();
         serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
     }
 
@@ -804,7 +824,7 @@ mod tests {
         let flow = workflow(vec![node("a", Mode::Ask, Agent::Claude, &[])]);
         let most = |one_by_one| {
             let levels = Levels::default();
-            let made = flow.compile_part(Space::Personal, &levels, "x", 1, None, one_by_one);
+            let made = flow.compile_part(&dirs(Space::Personal), &levels, "x", 1, None, one_by_one);
             let (text, _) = made.unwrap();
             let definition: Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
             definition["limits"]["max_parallel"].clone()
@@ -846,12 +866,12 @@ mod tests {
     fn a_window_refuses_agents_that_are_not_its_own() {
         for (agent, mode) in [(Agent::Codex, Mode::Ask), (Agent::Agy, Mode::Ask)] {
             let flow = workflow(vec![node("a", mode, agent, &[])]);
-            let err = flow.compile(Space::Work, &Levels::default(), 1);
+            let err = flow.compile(&dirs(Space::Work), &Levels::default(), 1);
             assert!(err.unwrap_err().starts_with("‘a’ 노드"), "{agent:?}");
         }
         let auto = workflow(vec![node("a", Mode::Ask, Agent::Auto, &[])]);
         assert!(auto
-            .compile(Space::Personal, &Levels::default(), 1)
+            .compile(&dirs(Space::Personal), &Levels::default(), 1)
             .is_err());
     }
 
@@ -861,7 +881,7 @@ mod tests {
         first.worker = Worker::Level { level: Level::High };
         let flow = workflow(vec![first]);
         assert!(flow
-            .compile(Space::Personal, &Levels::default(), 1)
+            .compile(&dirs(Space::Personal), &Levels::default(), 1)
             .is_err());
 
         let chosen = Choice {
@@ -877,7 +897,7 @@ mod tests {
             definition(&flow, &levels)["steps"][0]["route"],
             json!({ "agent": "claude", "model": "opus", "effort": "high" })
         );
-        let (text, _) = flow.compile(Space::Personal, &levels, 1).unwrap();
+        let (text, _) = flow.compile(&dirs(Space::Personal), &levels, 1).unwrap();
         assert_eq!(
             drawn(&text).unwrap().nodes[0].worker,
             Worker::Choice(chosen)

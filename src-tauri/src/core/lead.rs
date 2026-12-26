@@ -618,6 +618,7 @@ mod tests {
             hooks: vec![],
             max_minutes: None,
             paused: false,
+            knows: Default::default(),
             ignored: vec![],
         };
         let codex = Choice::default_of(Agent::Codex);

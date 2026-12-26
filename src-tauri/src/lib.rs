@@ -21,6 +21,7 @@ pub mod history;
 pub mod instructions;
 pub mod joined;
 pub mod kakao;
+pub mod knowledge;
 pub mod layout;
 pub mod learn;
 pub mod links;
@@ -478,6 +479,9 @@ pub fn run() {
             bots::bot_save,
             bots::bot_delete,
             bots::bot_pause,
+            knowledge::bot_skills,
+            knowledge::bot_memory,
+            knowledge::bot_memory_save,
             workflows::workflow_library,
             workflows::workflow_save,
             workflows::workflow_delete,

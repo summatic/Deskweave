@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use deskweave_lib::agents::{Caller, Request};
-use deskweave_lib::bots::{Bot, Hook, Limits, Moment};
+use deskweave_lib::bots::{Bot, Hook, Knowledge, Limits, Moment};
 use deskweave_lib::desk::{From, Records, Turn, TurnState};
 use deskweave_lib::evoroute::{Agent, Mode};
 use deskweave_lib::kakao;
@@ -176,6 +176,7 @@ fn bot() -> Bot {
         }],
         max_minutes: Some(5),
         paused: false,
+        knows: Knowledge::default(),
         ignored: vec![],
     }
 }
@@ -379,7 +380,11 @@ fn agents_get_the_same_words_and_limits() {
     let flow = plan.workflow("t1r1", "고치기", &Levels::default(), &claude, &[]);
     let (definition, _) = flow
         .unwrap()
-        .compile(Space::Personal, &Levels::default(), 1)
+        .compile(
+            &SpaceDirs::new(Path::new("/nowhere"), Space::Personal),
+            &Levels::default(),
+            1,
+        )
         .unwrap();
     same("planned.yaml", &definition);
 
@@ -461,7 +466,13 @@ fn workflows_keep_their_definition() {
         high: Some(choice(Agent::Claude)),
         ..Levels::default()
     };
-    let (definition, agents) = flow.compile(Space::Personal, &levels, 3).unwrap();
+    let (definition, agents) = flow
+        .compile(
+            &SpaceDirs::new(Path::new("/nowhere"), Space::Personal),
+            &levels,
+            3,
+        )
+        .unwrap();
     assert_eq!(agents, ["claude", "codex"]);
     same("workflow.yaml", &definition);
 }

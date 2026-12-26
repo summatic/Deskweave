@@ -137,6 +137,17 @@
   font-family: var(--mono);
 }
 
+.bot-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.bot-skill {
+  align-items: baseline;
+}
+
 /* In view while the form scrolls. */
 .bot-form > footer {
   position: sticky;

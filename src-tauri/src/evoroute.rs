@@ -329,6 +329,11 @@ impl Evoroute {
         Ok(here.display().to_string())
     }
 
+    /// Whether it runs where the files of this Mac are not.
+    pub(crate) fn is_elsewhere(&self) -> bool {
+        self.remote.is_some()
+    }
+
     pub(crate) fn dirs(&self) -> &SpaceDirs {
         &self.dirs
     }
