@@ -92,7 +92,7 @@
 
 /* The desktop shows, blurred by macOS, through the frame and the side panel. What is read for long stays solid. */
 :root[data-look="glass"] {
-  --ground: color-mix(in srgb, var(--chrome) 72%, transparent);
+  --ground: color-mix(in srgb, var(--chrome) 80%, transparent);
   --side: color-mix(in srgb, var(--bg) 45%, transparent);
 }
 

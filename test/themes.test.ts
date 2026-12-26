@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { LOOKS, lookFor } from "../src/looks.ts";
 import { stateColors, terminalColors, THEMES, themeFor } from "../src/themes.ts";
 
 function luminance(hex: string): number {
@@ -24,6 +26,9 @@ function mix(a: string, b: string, share: number): string {
   return `#${channels.join("")}`;
 }
 
+const tokens = readFileSync(new URL("../src/design/tokens.css", import.meta.url), "utf8");
+const glass = Number(tokens.match(/\[data-look="glass"\] \{\s+--ground: color-mix\(in srgb, var\(--chrome\) (\d+)%/)![1]) / 100;
+
 for (const theme of THEMES) {
   const { name, colors, ansi } = theme;
   test(`${name} keeps text readable`, () => {
@@ -35,6 +40,13 @@ for (const theme of THEMES) {
         assert.ok(ratio >= least, `${ink} on ${ground}: ${ratio.toFixed(2)}`);
       }
     }
+  });
+
+  test(`${name} stays readable on glass over the worst desktop`, () => {
+    // As if macOS did not soften the desktop at all, which it does.
+    const ground = mix(colors.chrome, theme.type === "dark" ? "#ffffff" : "#000000", glass);
+    assert.ok(contrast(colors.text, ground) >= 4, `text: ${contrast(colors.text, ground).toFixed(2)}`);
+    assert.ok(contrast(colors.muted, ground) >= 2.95, `muted: ${contrast(colors.muted, ground).toFixed(2)}`);
   });
 
   test(`${name} keeps the states readable and apart`, () => {
@@ -64,6 +76,12 @@ for (const theme of THEMES) {
     assert.ok(contrast(ansi.split(" ")[8], colors.bg) >= 3);
   });
 }
+
+test("an unknown look gives the first", () => {
+  assert.equal(lookFor(null), LOOKS[0]);
+  assert.equal(lookFor("removed-look"), LOOKS[0]);
+  assert.equal(lookFor("plain").id, "plain");
+});
 
 test("an unknown choice follows the system", () => {
   assert.equal(themeFor("system", true).type, "dark");
