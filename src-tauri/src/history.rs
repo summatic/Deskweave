@@ -54,6 +54,8 @@ pub struct RunNode {
     /// The names of the nodes whose results it was given.
     pub after: Vec<String>,
     pub status: String,
+    /// The id of the bot in charge.
+    pub bot: Option<String>,
     pub review: Option<Value>,
     pub begun: Option<i64>,
     pub ended: Option<i64>,
@@ -95,6 +97,18 @@ pub struct Listed {
     pub hidden: Option<i64>,
     /// What it was called in the list.
     pub title: String,
+}
+
+/// What a bot's nodes came to, in the newest end of each run.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BotRecord {
+    pub bot: String,
+    pub done: i64,
+    pub failed: i64,
+    /// How long the nodes that went well took.
+    pub average_ms: Option<i64>,
+    /// When it last ended one.
+    pub last: Option<i64>,
 }
 
 /// Which past work to find. The default is all of it.
@@ -190,12 +204,13 @@ impl Store {
             for (place, node) in run.nodes.iter().enumerate() {
                 db.execute(
                     "INSERT INTO run_nodes
-                     (entry, place, node, name, prompt, after, status, review, begun, ended)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                     (entry, place, node, name, prompt, after, status, review, begun, ended, bot)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                     params![
                         entry, place as i64, node.id, node.name, node.prompt,
                         json!(node.after).to_string(), node.status,
-                        node.review.as_ref().map(Value::to_string), node.begun, node.ended
+                        node.review.as_ref().map(Value::to_string), node.begun, node.ended,
+                        node.bot
                     ],
                 )?;
                 // A later end of the run has the earlier attempts and questions as well.
@@ -224,6 +239,32 @@ impl Store {
                 }
             }
             Ok(())
+        })
+    }
+
+    /// Nodes that the user stopped count as neither done nor failed.
+    pub fn bot_records(&self) -> Result<Vec<BotRecord>, String> {
+        self.read(|db| {
+            all(
+                db,
+                "SELECT bot, sum(status = 'succeeded'), sum(status = 'failed'),
+                   CAST(avg(CASE WHEN status = 'succeeded' THEN ended - begun END) AS INTEGER),
+                   max(ended)
+                 FROM run_nodes
+                 WHERE bot IS NOT NULL AND begun IS NOT NULL
+                   AND entry IN (SELECT max(seq) FROM runs GROUP BY run)
+                 GROUP BY bot",
+                [],
+                |row| {
+                    Ok(BotRecord {
+                        bot: row.get(0)?,
+                        done: row.get(1)?,
+                        failed: row.get(2)?,
+                        average_ms: row.get(3)?,
+                        last: row.get(4)?,
+                    })
+                },
+            )
         })
     }
 
@@ -594,7 +635,7 @@ fn runs(db: &Transaction) -> Result<Vec<Run>, Failure> {
     )?;
     let nodes = all(
         db,
-        "SELECT entry, node, name, prompt, after, status, review, begun, ended
+        "SELECT entry, node, name, prompt, after, status, review, begun, ended, bot
          FROM run_nodes ORDER BY entry, place",
         [],
         |row| {
@@ -610,6 +651,7 @@ fn runs(db: &Transaction) -> Result<Vec<Run>, Failure> {
                 },
                 begun: row.get(7)?,
                 ended: row.get(8)?,
+                bot: row.get(9)?,
                 attempts: Vec::new(),
                 questions: Vec::new(),
             };
@@ -836,6 +878,7 @@ impl Recorder {
                     .map(name_of)
                     .collect(),
                 status: text(&step["status"]),
+                bot: drawn.and_then(|node| node["bot"]["id"].as_str().map(str::to_string)),
                 review: Some(step["review"].clone()).filter(|review| !review.is_null()),
                 begun: step["started_at"].as_i64(),
                 ended: step["finished_at"].as_i64(),
@@ -986,6 +1029,14 @@ pub fn past_works(
     query: Query,
 ) -> Result<Found, String> {
     histories.of_window(&window)?.find(&query)
+}
+
+#[tauri::command(async)]
+pub fn bot_records(
+    window: WebviewWindow,
+    histories: State<'_, Histories>,
+) -> Result<Vec<BotRecord>, String> {
+    histories.of_window(&window)?.bot_records()
 }
 
 #[tauri::command(async)]

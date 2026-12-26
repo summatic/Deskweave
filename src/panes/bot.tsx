@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { type Bot, type Hook, type Moment, MOMENTS, needsClaude, newBot, tidy } from "../bots/model.ts";
+import { type Bot, type Hook, type Moment, MOMENTS, MOST_NAME, needsClaude, newBot, tidy } from "../bots/model.ts";
 import { deleteBot, saveBot, useBots } from "../bots/store.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { ChoicePicker } from "../workflows/ChoicePicker.tsx";
@@ -46,7 +46,8 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
   const save = (event: FormEvent) => {
     event.preventDefault();
     void act(async () => {
-      const problem = await saveBot(tidy(bot));
+      // It may have been set to rest since the draft was begun.
+      const problem = await saveBot({ ...tidy(bot), paused: saved?.paused });
       setDraft(null);
       setParams({ draft: null });
       notify(problem ? `저장했지만 이 봇을 쓰는 워크플로우에 아직 반영하지 못했습니다. ${problem}` : "");
@@ -67,7 +68,7 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
         <h3>기본</h3>
         <label>
           이름
-          <input value={bot.name} maxLength={40} placeholder="예: 코드 검토자" onChange={(event) => change({ name: event.target.value })} />
+          <input value={bot.name} maxLength={MOST_NAME} placeholder="예: 코드 검토자" onChange={(event) => change({ name: event.target.value })} />
         </label>
         <label>
           맡길 일

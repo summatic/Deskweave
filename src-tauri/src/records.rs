@@ -38,6 +38,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("records/answers.sql"),
     include_str!("records/rooms.sql"),
     include_str!("records/notices.sql"),
+    include_str!("history-2.sql"),
 ];
 const MAX_EVENTS: usize = 500;
 /// The fields of a `Pass` that are written once. The others can change, and each change is an event.

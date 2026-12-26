@@ -43,15 +43,23 @@ export async function renameWork({ key, open }: WorkItem, name: string): Promise
   window.dispatchEvent(new CustomEvent(WORKFLOW_RENAMED, { detail: renamed }));
 }
 
-/** Stops what is still going on in it. Resolves once that was asked for. */
-async function stopWork({ key, open }: WorkItem): Promise<void> {
+/** Stops what is still going on in it, except in a terminal. Resolves once that was asked for, with false if it stands still already. */
+export async function stopWork({ key, open }: WorkItem): Promise<boolean> {
   const id = key.slice(key.indexOf(":") + 1);
-  if (key.startsWith("task:")) return invoke("task_cancel", { task: id });
-  if (key.startsWith("mission:")) return invoke("evoroute_cancel", { id });
+  if (key.startsWith("task:")) {
+    await invoke("task_cancel", { task: id });
+    return true;
+  }
+  if (key.startsWith("mission:")) {
+    await invoke("evoroute_cancel", { id });
+    return true;
+  }
   const { run } = open.params as { run: string };
   const { mission } = await invoke<{ mission: { id: string; status: string } }>("workflow_run_detail", { id: run });
   // Its last part has ended, and the next one starts only if the user wants it.
-  if (mission.status !== "held") await invoke("evoroute_cancel", { id: mission.id });
+  if (mission.status === "held") return false;
+  await invoke("evoroute_cancel", { id: mission.id });
+  return true;
 }
 
 /** Takes the item off the list. Only a terminal is really ended. Files and records stay. */

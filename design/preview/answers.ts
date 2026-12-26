@@ -2,7 +2,7 @@
 
 import type { Channel } from "@tauri-apps/api/core";
 import type { AccountStatus } from "../../src/accounts.ts";
-import type { Bot } from "../../src/bots/model.ts";
+import type { Bot, BotRecord } from "../../src/bots/model.ts";
 import type { FileChange } from "../../src/changes/ChangedFiles.tsx";
 import type { DeviceView } from "../../src/device/model.ts";
 import type { DriveFile, DriveStatus } from "../../src/drive/model.ts";
@@ -420,6 +420,8 @@ const bot: Bot = {
   ignored: [],
 };
 
+const resting: Bot = { ...bot, id: "b2", name: "코드 검토자", description: "바뀐 코드에서 버그와 빠진 경우를 찾습니다", choice: claude, mode: "ask", paused: true };
+
 const schedules: ScheduleRow[] = [
   {
     id: "sc1",
@@ -506,7 +508,8 @@ export const answers: Record<string, Answer> = {
   workflow_run_detail: is(run),
   workflow_runs: is({ missions: missions.slice(0, 1) }),
   joined_library: is([]),
-  bots: is({ bots: [bot], problems: [] }),
+  bots: is({ bots: [bot, resting], problems: [] }),
+  bot_records: is<BotRecord[]>([{ bot: "b1", done: 12, failed: 1, average_ms: 4 * MINUTE + 20_000, last: now - 2 * HOUR }]),
   evoroute_start: is<EngineStatus>({ state: "running", address: "127.0.0.1", version: "0.0.1" }),
   evoroute_missions: is({ missions }),
   evoroute_mission: is(missionDetail),

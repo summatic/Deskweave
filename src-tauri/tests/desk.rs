@@ -424,6 +424,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
         },
         hooks: Vec::new(),
         max_minutes: Some(5),
+        paused: false,
         ignored: Vec::new(),
     };
     assert_eq!(flows.save_bot(&bot).unwrap(), None);

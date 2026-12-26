@@ -168,6 +168,13 @@ export function itemOf({ kind, params }: PaneState, items: WorkItem[]): WorkItem
   return items.find(({ open }) => open.kind === kind && (open.params as Record<string, unknown>)[ITEM_PARAMS[kind]] === shown);
 }
 
+/** The agents that are at work or wait for something. */
+export const atWork = (items: WorkItem[]): WorkItem[] =>
+  items.filter(({ state }) => state === "running" || state === "waiting" || state === "feedback");
+
+/** A terminal is the user's own, and one that asks needs an answer first. */
+export const canStop = ({ kind, state }: WorkItem): boolean => kind !== "session" && (state === "running" || state === "waiting");
+
 /** What to ask before an item is deleted. Without an action it cannot be, for the reason in `text`. */
 export function removal({ kind, state }: WorkItem): { text: string; action: string | null } {
   if (kind === "session") {

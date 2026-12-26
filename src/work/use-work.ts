@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState } from "react";
+import { createContext, useState } from "react";
 import type { MissionSummary } from "../panes/agents-model.ts";
 import { usePolling } from "../polling.ts";
 import type { Settings } from "../slack/model.ts";
-import type { Sources } from "./items.ts";
+import type { Sources, WorkItem } from "./items.ts";
 
 const REFRESH_MS = 5000;
 
@@ -15,6 +15,9 @@ export interface Work extends Omit<Sources, "tasks" | "agents" | "listing"> {
   errors: string[];
   refresh(): void;
 }
+
+/** The work list as it was last read, for panes that show a part of it. Reading stays in one place. */
+export const WorkContext = createContext<{ items: WorkItem[]; engine: string; refresh(): void }>({ items: [], engine: "", refresh() {} });
 
 const NONE = { workflows: [], missions: [], terminals: [], documents: [], slack: null, engine: "", errors: [] };
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Item } from "../src/inbox/items.ts";
 import type { MissionSummary } from "../src/panes/agents-model.ts";
 import type { Task } from "../src/secretary/model.ts";
-import { failedRuns, filterWork, isAbout, itemOf, removal, type Sources, workItems } from "../src/work/items.ts";
+import { atWork, canStop, failedRuns, filterWork, isAbout, itemOf, removal, type Sources, workItems } from "../src/work/items.ts";
 
 const mission = (id: string, workflow_id: string, status: string, created_at = 1): MissionSummary => ({
   id,
@@ -153,4 +153,12 @@ test("a tab finds its item in the list, and one that shows nothing certain finds
   assert.equal(find("terminal", { terminal: "w1:p1" }), "npm");
   assert.equal(find("workflows", { workflow: "f1", view: "run" }), "a");
   assert.deepEqual([find("terminal", {}), find("workflows", { workflow: "" }), find("github", {})], [undefined, undefined, undefined]);
+});
+
+test("a terminal and work that asks are listed as at work, but only the rest can be stopped", () => {
+  const missions = [mission("m1", "deskweave-ask", "running"), mission("m2", "deskweave-ask", "waiting_input"), mission("m3", "deskweave-ask", "succeeded")];
+  const terminals = [{ terminal: "w1:p1", program: "claude" }];
+  const items = atWork(workItems({ ...none, missions, terminals, agents: [item("working", "terminal", { terminal: "w1:p1" })] }));
+  assert.deepEqual(items.map(({ key }) => key).sort(), ["mission:m1", "mission:m2", "terminal:w1:p1"]);
+  assert.deepEqual(items.filter(canStop).map(({ key }) => key), ["mission:m1"]);
 });

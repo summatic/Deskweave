@@ -88,6 +88,9 @@ pub struct Bot {
     pub limits: Limits,
     pub hooks: Vec<Hook>,
     pub max_minutes: Option<u32>,
+    /// The secretary and the lead give it no new work. Workflows that have it go on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
     /// Fields of the file that the app keeps but does not follow, by name.
     #[serde(default)]
     pub ignored: Vec<String>,
@@ -247,7 +250,11 @@ impl Bot {
             None => Worker::Level { level },
         };
         node.review |= self.review;
-        node.bot = Some(Box::new(self.clone()));
+        // Resting changes nothing about the work, so it must not make a new version of a workflow.
+        node.bot = Some(Box::new(Self {
+            paused: false,
+            ..self.clone()
+        }));
     }
 }
 

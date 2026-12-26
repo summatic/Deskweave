@@ -475,7 +475,7 @@ impl Desk {
             main,
             tasks: tasks.iter().map(Task::underway).collect(),
             projects: self.projects().list(),
-            bots: self.workflows()?.bots()?.bots,
+            bots: self.workflows()?.bots_at_work()?,
             agents: contacts.reachable(),
             rooms,
             sends: secretary::written(&self.0.records.sends()?, &self.0.records.answers()?),
