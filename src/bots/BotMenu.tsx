@@ -1,11 +1,11 @@
 import { AgentIcon, PlusIcon } from "../icons.tsx";
 import { KakaoRow } from "../kakao/KakaoRow.tsx";
-import { AGENT_NAMES } from "../panes/agents-model.ts";
 import { Popover } from "../popover.tsx";
 import type { Secretary } from "../secretary/model.ts";
 import { ChannelBots } from "../slack/ChannelBots.tsx";
 import type { Settings } from "../slack/model.ts";
 import { newId } from "../workflows/model.ts";
+import { modelOf } from "./model.ts";
 import { useBots } from "./store.ts";
 
 interface BotMenuProps {
@@ -23,6 +23,9 @@ export function BotMenu({ secretary, slack, onOpen, onSecretary }: BotMenuProps)
     <>
       <div className="work-head bot-head">
         <h2>봇</h2>
+        <button className="quiet" title="일하는 에이전트와 봇을 한곳에서 관리하기" onClick={() => onOpen("manage")}>
+          관리
+        </button>
         <Popover label={<PlusIcon />} title="봇 추가">
           {(close) => {
             const choose = (kind: string, params: object) => () => {
@@ -48,7 +51,7 @@ export function BotMenu({ secretary, slack, onOpen, onSecretary }: BotMenuProps)
           <button key={bot.id} className="quiet row work-row" title={bot.description} onClick={() => onOpen("bot", { bot: bot.id })}>
             <AgentIcon />
             <span className="work-title">{bot.name}</span>
-            <span className="work-meta">{bot.choice ? bot.choice.model || AGENT_NAMES[bot.choice.agent] : "난이도별"}</span>
+            <span className="work-meta">{bot.paused ? "쉬는 중" : modelOf(bot)}</span>
           </button>
         ))}
         <ChannelBots slack={slack} onOpen={onOpen} />

@@ -1,3 +1,64 @@
+.bot-head > button {
+  margin-left: auto;
+  padding-block: 0;
+  color: var(--muted);
+  font-size: var(--font-small);
+}
+
+.manage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--space-12) var(--space-16);
+  overflow-y: auto;
+}
+
+.manage > * {
+  flex: none;
+  max-width: 860px;
+}
+
+.manage :is(h3, p, ul) {
+  margin: 0;
+}
+
+.manage h3 {
+  flex: 1;
+  font-size: var(--font-body);
+}
+
+.manage ul {
+  display: grid;
+  gap: var(--space-8);
+  padding: 0;
+  list-style: none;
+}
+
+.manage section {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.manage-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-8);
+}
+
+.manage-name {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.manage-name small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--font-note);
+}
+
 .bot-form {
   display: flex;
   flex-direction: column;

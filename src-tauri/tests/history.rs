@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use deskweave_lib::desk::{Action, From, Pass, Records, Remark, Task, TaskState, Turn, TurnState};
 use deskweave_lib::evoroute::Mode;
-use deskweave_lib::history::{Attempt, Query, Question, Run, RunNode};
+use deskweave_lib::history::{Attempt, BotRecord, Query, Question, Run, RunNode};
 use deskweave_lib::lead::{Draft, Order, Plan, PlannedNode, Report, Status};
 use deskweave_lib::learn;
 use deskweave_lib::records::Store;
@@ -48,6 +48,7 @@ fn node(id: &str, status: &str, outputs: &[&str]) -> RunNode {
         prompt: "할 일".into(),
         after: vec![],
         status: status.into(),
+        bot: None,
         review: None,
         begun: Some(1),
         ended: Some(2),
@@ -302,6 +303,43 @@ fn a_run_that_was_carried_on_shows_its_newest_end() {
     assert!(direct
         .execute("UPDATE attempts SET output = ''", [])
         .is_err());
+}
+
+#[test]
+fn a_bot_is_counted_by_the_newest_end_of_each_run() {
+    let home = Home::new("bots");
+    let store = home.open(Space::Personal);
+    let by = |bot: &str, status: &str, ended: i64| {
+        let mut node = node(&format!("{bot}-{ended}"), status, &[]);
+        (node.bot, node.ended) = (Some(bot.into()), Some(ended));
+        node
+    };
+    let mut first = run("m1", Some("f1"), 1, vec![by("b1", "failed", 5)]);
+    first.status = "failed".into();
+    store.keep_run(&first).unwrap();
+    let carried_on = vec![by("b1", "succeeded", 11), node("x", "succeeded", &[])];
+    let mut second = run("m1", Some("f1"), 1, carried_on);
+    second.part = "m2".into();
+    store.keep_run(&second).unwrap();
+    let mut never_begun = by("b2", "canceled", 50);
+    never_begun.begun = None;
+    let nodes = vec![
+        by("b1", "succeeded", 21),
+        by("b1", "failed", 40),
+        never_begun,
+    ];
+    store.keep_run(&run("m3", None, 2, nodes)).unwrap();
+
+    let record = BotRecord {
+        bot: "b1".into(),
+        done: 2,
+        failed: 1,
+        average_ms: Some(15),
+        last: Some(40),
+    };
+    assert_eq!(store.bot_records().unwrap(), [record]);
+    let other = home.open(Space::Work);
+    assert!(other.bot_records().unwrap().is_empty());
 }
 
 #[test]

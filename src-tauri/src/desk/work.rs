@@ -378,7 +378,7 @@ impl Desk {
         let rounds = self.rounds(&task);
 
         if task.pass().plan.is_none() {
-            let bots = flows.bots()?.bots;
+            let bots = flows.bots_at_work()?;
             let saved = self.saved(&flows)?;
             let plan = self.as_lead(id, Stage::Planning, stopped, |choice| {
                 Lead {

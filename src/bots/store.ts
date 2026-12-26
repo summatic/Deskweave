@@ -33,6 +33,11 @@ export async function deleteBot(id: string): Promise<void> {
   await refresh();
 }
 
+export async function pauseBot(id: string, paused: boolean): Promise<void> {
+  await invoke("bot_pause", { id, paused });
+  await refresh();
+}
+
 /** The window's bots. Read again when the window comes to the front, because their files can be edited. */
 export function useBots(): Bots {
   useEffect(() => {

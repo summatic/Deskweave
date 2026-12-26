@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needsClaude, newBot, tidy } from "../src/bots/model.ts";
+import { copyOf, describeRecord, needsClaude, newBot, tidy } from "../src/bots/model.ts";
 import {
   addMember,
   addNode,
@@ -142,4 +142,19 @@ test("a proposal tells what finished work says for it", () => {
   const proposal = { level: "med" as const, now: tally("a", 12, 5), other: tally("b", 9, 8), back: false };
   assert.match(proposalText(proposal), /지금 모델은 12개 중 5개, 제안하는 모델은 9개 중 8개/);
   assert.match(proposalText({ ...proposal, back: true }), /전에는 9개 중 8개, 바꾼 뒤에는 12개 중 5개/);
+});
+
+test("a bot's record leaves out what there is none of", () => {
+  const record = { bot: "b1", done: 2, failed: 0, average_ms: 65_000, last: 0 };
+  assert.equal(describeRecord(record, 3 * 3_600_000), "완료 2번 · 평균 1분 5초 · 3시간 전에 끝남");
+  assert.equal(describeRecord({ ...record, done: 0, failed: 1, average_ms: null }, 0), "완료 0번 · 실패 1번 · 방금 끝남");
+  assert.equal(describeRecord(undefined, 0), "아직 끝낸 일이 없습니다");
+});
+
+test("a copy of a bot has a free name that is not too long, and works", () => {
+  const bot = { ...newBot("b1"), name: "검토자", paused: true, ignored: ["tools"] };
+  const copy = copyOf(bot, "b2", ["검토자"]);
+  assert.deepEqual(copy, { ...bot, id: "b2", name: "검토자 복사본", paused: false, ignored: [] });
+  assert.equal(copyOf(bot, "b3", ["검토자", "검토자 복사본"]).name, "검토자 복사본 2");
+  assert.equal(copyOf({ ...bot, name: "가".repeat(40) }, "b4", []).name.length, 40);
 });

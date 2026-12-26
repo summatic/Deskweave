@@ -175,6 +175,7 @@ fn bot() -> Bot {
             run: "true".into(),
         }],
         max_minutes: Some(5),
+        paused: false,
         ignored: vec![],
     }
 }

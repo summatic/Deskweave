@@ -62,6 +62,9 @@ fn write(bot: &Bot, others: &[Field]) -> String {
     if bot.review {
         head.push(("review", json!(true)));
     }
+    if bot.paused {
+        head.push(("paused", json!(true)));
+    }
     if !bot.hooks.is_empty() {
         let mut hooks = json!({});
         for (moment, name) in Moment::ALL {
@@ -111,6 +114,7 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
         limits: Limits::default(),
         hooks: Vec::new(),
         max_minutes: None,
+        paused: false,
         ignored: Vec::new(),
     };
     let mut fields: Vec<Field> = Vec::new();
@@ -157,6 +161,7 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
             "maxTurns",
             "maxMinutes",
             "review",
+            "paused",
             "hooks",
         ];
         if own.contains(&key.as_str()) && several {
@@ -186,6 +191,7 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
             "maxTurns" => bot.limits.max_turns = count()?,
             "maxMinutes" => bot.max_minutes = count()?,
             "review" => bot.review = value.as_bool().ok_or(bad("true나 false로 적어 주세요."))?,
+            "paused" => bot.paused = value.as_bool().ok_or(bad("true나 false로 적어 주세요."))?,
             "hooks" => bot.hooks = read_hooks(&value).ok_or(bad("읽을 수 없는 훅이 있습니다."))?,
             _ => {
                 bot.ignored.push(key.clone());
@@ -331,6 +337,22 @@ impl Workflows {
         Ok(list)
     }
 
+    /// The bots that a lead can give work to.
+    pub fn bots_at_work(&self) -> Result<Vec<Bot>, String> {
+        let mut bots = self.bots()?.bots;
+        bots.retain(|bot| !bot.paused);
+        Ok(bots)
+    }
+
+    /// Workflows do not change with it, so they are not published again.
+    pub fn pause_bot(&self, id: &str, paused: bool) -> Result<(), String> {
+        let file = Self::bot_file(id)?;
+        let (mut bot, others) = self.read_bot(&self.folder.join(&file))?;
+        bot.paused = paused;
+        self.write(&file, write(&bot, &others).as_bytes())?;
+        Ok(())
+    }
+
     /// Returns why a workflow that uses the bot has not taken over the change.
     pub fn save_bot(&self, bot: &Bot) -> Result<Option<String>, String> {
         bot.check(self.engine.dirs().space)?;
@@ -415,6 +437,11 @@ pub fn bot_delete(window: WebviewWindow, id: String) -> Result<(), String> {
     workflows_for(&window)?.delete_bot(&id)
 }
 
+#[tauri::command(async)]
+pub fn bot_pause(window: WebviewWindow, id: String, paused: bool) -> Result<(), String> {
+    workflows_for(&window)?.pause_bot(&id, paused)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,6 +480,7 @@ mod tests {
                 },
             ],
             max_minutes: Some(10),
+            paused: true,
             ignored: Vec::new(),
         }
     }

@@ -300,6 +300,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         limits: Limits::default(),
         hooks: Vec::new(),
         max_minutes: None,
+        paused: false,
         ignored: Vec::new(),
     };
     assert_eq!(flows.save_bot(&bot).unwrap(), None);
@@ -317,6 +318,12 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     assert_eq!(flows.save(&staffed).unwrap(), None);
     bot.limits.files = vec![".env".into()];
     assert_eq!(flows.save_bot(&bot).unwrap(), None);
+    // A bot that rests gets nothing new from a lead, and a workflow that has it still runs.
+    assert_eq!(flows.bots_at_work().unwrap(), [bot.clone()]);
+    flows.pause_bot("bot1", true).unwrap();
+    assert!(flows.bots_at_work().unwrap().is_empty());
+    let resting = &flows.bots().unwrap().bots[0];
+    assert!(resting.paused && resting.limits == bot.limits);
     let run = start(&flows, "flow5", &repo, "");
     let detail = wait(&engine, &run, finished);
     assert_eq!(detail["mission"]["workflow_ver"], 2);
@@ -429,6 +436,9 @@ fn ended_runs_are_kept_in_the_records(flows: &Workflows, home: &Home, first: &st
         .unwrap()
         .len();
     assert_eq!(of("").entries.len(), ended);
+    let bots = store.bot_records().unwrap();
+    assert_eq!((bots.len(), bots[0].bot.as_str()), (1, "bot1"));
+    assert_eq!((bots[0].done, bots[0].failed), (1, 0));
 
     let run = |id: &str| store.past(&format!("run:{id}")).unwrap().run.unwrap();
     let kept = run(first);
