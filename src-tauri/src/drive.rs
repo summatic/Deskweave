@@ -22,6 +22,7 @@ use ureq::http::Response;
 use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body};
 
+use crate::language;
 use crate::links::open_link;
 use crate::secrets;
 use crate::space::{Space, SpaceDirs};
@@ -463,7 +464,10 @@ impl SignIn {
             (_, true) => ("200 OK", "로그인했습니다. Deskweave로 돌아가세요."),
             (_, false) => ("200 OK", "연결하지 않았습니다. 이 창을 닫아도 됩니다."),
         };
-        let page = format!("<!doctype html><meta charset=utf-8><title>Deskweave</title><p>{words}");
+        let page = format!(
+            "<!doctype html><meta charset=utf-8><title>Deskweave</title><p>{}",
+            language::say(words, &[])
+        );
         let _ = write!(
             stream,
             "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n\

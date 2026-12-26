@@ -70,9 +70,9 @@ function MachinePane({ space, visible, open }: PaneProps) {
             <span className="muted">{STATE_TEXT[view.state]}</span>
           </div>
           {view.problem && <p className="error">{view.problem}</p>}
-          {view.notes.map((note) => (
-            <p key={note} className="error">
-              {note}
+          {view.warnings.map((warning) => (
+            <p key={warning} className="error">
+              {warning}
             </p>
           ))}
           {view.state === "lost" && <button onClick={() => run("machine_retry")}>지금 다시 연결</button>}

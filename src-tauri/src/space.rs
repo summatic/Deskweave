@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use serde_json::{json, Value};
 
 pub use crate::core::agent::Space;
+use crate::language;
 use crate::network;
 use crate::preferences::Preferences;
 
@@ -171,13 +172,17 @@ impl SpaceDirs {
         fs::read_to_string(self.settings.join(NAME_FILE))
             .ok()
             .and_then(|name| tidy_name(&name))
-            .unwrap_or_else(|| self.space.title().to_string())
+            .unwrap_or_else(|| language::say(self.space.title(), &[]))
     }
 
-    /// An empty name brings back the one that the app came with.
+    /// An empty name brings back the one that the app came with. So does that name itself, because it
+    /// is another one in the other language.
     pub fn rename(&self, name: &str) -> io::Result<()> {
         fs::create_dir_all(&self.settings)?;
-        let name = tidy_name(name).unwrap_or_default();
+        let own = language::say(self.space.title(), &[]);
+        let name = tidy_name(name)
+            .filter(|name| *name != own)
+            .unwrap_or_default();
         replace_file(&self.settings.join(NAME_FILE), name.as_bytes())
     }
 

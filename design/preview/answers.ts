@@ -572,14 +572,14 @@ export const answers: Record<string, Answer> = {
   // Connected in the personal window only, so that both can be seen.
   machine_view: ({ space }): MachineView =>
     space === "work"
-      ? { machine: null, state: "off", problem: null, notes: [], herdr: false, hosts: ["studio", "mini"] }
-      : { machine: { host: "studio", work: true, ports: [3000] }, state: "connected", problem: null, notes: [], herdr: true, hosts: ["studio"] },
+      ? { machine: null, state: "off", problem: null, warnings: [], herdr: false, hosts: ["studio", "mini"] }
+      : { machine: { host: "studio", work: true, ports: [3000] }, state: "connected", problem: null, warnings: [], herdr: true, hosts: ["studio"] },
   network: is<Network>({ proxy: "", direct: "" }),
   network_check: is<Reached[]>([
     { name: "Claude", problem: null },
     { name: "Slack", problem: "timeout: global" },
   ]),
-  general: is({ awake: "off" }),
+  general: is({ language: "system", awake: "off" }),
   login_item: is(false),
   preferences: is<Preferences>({
     notices: { answer: true, done: true, stuck: true, sound: false, quiet: { from: 22 * 60, to: 8 * 60 } },

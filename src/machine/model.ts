@@ -10,7 +10,7 @@ export interface MachineView {
   machine: Machine | null;
   state: "off" | "connecting" | "connected" | "lost";
   problem: string | null;
-  notes: string[];
+  warnings: string[];
   /** Whether Herdr is there, which its terminals need. */
   herdr: boolean;
   /** Names in the user's SSH settings. */

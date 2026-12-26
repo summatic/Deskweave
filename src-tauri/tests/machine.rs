@@ -391,8 +391,8 @@ fn a_machine_stays_connected_and_its_work_goes_on() {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let view = test.wait("connected");
-        let notes = view["notes"].to_string();
-        if notes.contains(&(DEV_PORT + 1).to_string()) {
+        let warnings = view["warnings"].to_string();
+        if warnings.contains(&(DEV_PORT + 1).to_string()) {
             break;
         }
         assert!(Instant::now() < deadline, "{view}");

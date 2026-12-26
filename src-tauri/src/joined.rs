@@ -20,6 +20,7 @@ use tauri::WebviewWindow;
 use crate::attention::{now, Item, Open, Turn};
 use crate::chain::{joined_id, MOST_OF_A_RESULT};
 use crate::evoroute::{checked, Evoroute, Status};
+use crate::language;
 use crate::space::Space;
 use crate::workflows::{titled, workflows_for, Given, Workflow, Workflows};
 
@@ -599,7 +600,7 @@ impl Workflows {
                 items.push(Item {
                     id: format!("run:joined:{}:{}:{}", run.id, item.member.id, error.at),
                     turn: Turn::NotStarted,
-                    agent: "워크플로우 연결".into(),
+                    agent: language::say("워크플로우 연결", &[]),
                     title: format!("{} · {}", run.name, item.name),
                     detail: Some(error.text.clone()),
                     since: Some(error.at),

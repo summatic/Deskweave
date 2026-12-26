@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::guard::Guard;
+use crate::language;
 use crate::machine::far::{output_of, quote, Far, Found};
 use crate::machine::Machine;
 use crate::space::{Space, SpaceDirs};
@@ -255,7 +256,10 @@ impl Herdr {
             return Ok(None);
         }
         let name = info["foreground_processes"][0]["name"].as_str();
-        Ok(Some(name.unwrap_or("프로그램").to_string()))
+        Ok(Some(match name {
+            Some(name) => name.to_string(),
+            None => language::say("프로그램", &[]),
+        }))
     }
 
     /// The agents in the terminals. None if the server is not running, as nothing runs then.

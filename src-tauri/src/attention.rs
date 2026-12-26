@@ -15,6 +15,7 @@ use crate::awake::Awake;
 pub(crate) use crate::core::agent::agent_name;
 use crate::desk::{Desks, News};
 use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
+use crate::language;
 use crate::machine::Machine;
 use crate::notify::{self, Notice};
 use crate::preferences::{minute_of_day, General, KeepAwake, Preferences};
@@ -375,10 +376,10 @@ fn notice(space: Space, name: &str, item: &Item, sound: bool) -> Notice {
     Notice {
         space,
         id: item.id.clone(),
-        title: format!("{} · {state}", item.agent),
+        title: format!("{} · {}", item.agent, language::say(state, &[])),
         body: match item.title.as_str() {
-            "" => format!("{name} 창"),
-            title => format!("{name} 창 · {title}"),
+            "" => language::say("{0} 창", &[name]),
+            title => language::say("{0} 창 · {1}", &[name, title]),
         },
         sound,
     }

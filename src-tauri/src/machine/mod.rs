@@ -58,7 +58,7 @@ struct Now {
     state: State,
     problem: Option<String>,
     /// What does not work although the connection does.
-    notes: Vec<String>,
+    warnings: Vec<String>,
     found: Option<Found>,
     /// Of the Evoroute there. Only in memory.
     token: Option<String>,
@@ -252,7 +252,7 @@ fn keep(home: &Path, space: Space) {
                 wait = FIRST_WAIT;
                 if machine.work {
                     if let Err(err) = Evoroute::new(home, space).and_then(|it| it.start()) {
-                        note(&dirs, |now| now.notes.push(err));
+                        note(&dirs, |now| now.warnings.push(err));
                     }
                 }
                 while link.is_open() && is_same() {
@@ -289,12 +289,12 @@ fn connect(machine: &Machine, dirs: &SpaceDirs) -> Result<Link, String> {
     let far = machine.far(dirs);
     link::close(&far);
     let mut ports = Vec::new();
-    let mut notes = Vec::new();
+    let mut warnings = Vec::new();
     let engine = machine.work.then(|| dirs.space.far_port());
     for port in engine.into_iter().chain(machine.ports.iter().copied()) {
         // SSH would only say so in its log.
         if is_used(port) {
-            notes.push(format!(
+            warnings.push(format!(
                 "{port} 포트를 이 Mac의 다른 프로그램이 쓰고 있어 열지 못했습니다."
             ));
         } else {
@@ -306,7 +306,7 @@ fn connect(machine: &Machine, dirs: &SpaceDirs) -> Result<Link, String> {
     note(dirs, |now| {
         *now = Now {
             state: State::Connected,
-            notes,
+            warnings,
             found: Some(found),
             ..Now::default()
         }
@@ -359,7 +359,7 @@ pub struct View {
     machine: Option<Machine>,
     state: State,
     problem: Option<String>,
-    notes: Vec<String>,
+    warnings: Vec<String>,
     /// Whether its terminals can be opened.
     herdr: bool,
     hosts: Vec<String>,
@@ -372,7 +372,7 @@ pub fn view(home: &Path, space: Space) -> View {
         machine: Machine::of(&dirs),
         state: now.state,
         problem: now.problem,
-        notes: now.notes,
+        warnings: now.warnings,
         herdr: now.found.is_some_and(|found| found.herdr.is_some()),
         hosts: known_hosts(home),
     }

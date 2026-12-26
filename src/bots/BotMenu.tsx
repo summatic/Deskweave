@@ -44,7 +44,7 @@ export function BotMenu({ slack, onOpen }: BotMenuProps) {
     </>
   );
   return (
-    <MenuPart title="봇" actions={actions}>
+    <MenuPart name="bots" title="봇" actions={actions}>
       {bots?.map((bot) => (
         <button key={bot.id} className="quiet row work-row" title={bot.description} onClick={() => onOpen("bot", { bot: bot.id })}>
           <AgentIcon />
