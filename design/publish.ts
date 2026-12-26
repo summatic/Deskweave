@@ -272,6 +272,12 @@ ${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}
 </div>
 <div class="note" style="margin-top: var(--space-12); max-width: 420px">Evoroute가 응답하지 않습니다. <button>다시 연결</button></div>`,
   },
+  Fold: {
+    group: "담기",
+    height: 130,
+    html: `<details class="fold"><summary>스킬 <small>없음</small></summary></details>
+<details class="fold" open><summary>가드레일</summary><p class="muted">지시문과 달리 봇이 어길 수 없습니다.</p></details>`,
+  },
   Avatar: {
     group: "담기",
     height: 64,

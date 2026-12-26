@@ -51,6 +51,9 @@ export function describeKakao(view: KakaoView | null): string {
   return waiting.length > 0 ? `안 읽은 방 ${waiting.length}개` : `방 ${view.rooms.length}개`;
 }
 
+/** What to know without looking for it: new messages, or that they cannot be read. Empty if there is nothing. */
+export const kakaoNews = (status: string): string => (/^(안 읽은|읽지)/.test(status) ? `카카오톡 ${status}` : "");
+
 /** The rooms to pick from. Picked ones stay in the list when they are out of view, so that they can be taken off. */
 export function choices({ rooms, all, seen }: KakaoView): { name: string; picked: boolean; twice: boolean }[] {
   const names = [...new Set([...rooms, ...(all?.left_out ?? []), ...seen.map(({ name }) => name)])];
