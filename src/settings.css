@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-20);
+  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-24);
   border-bottom: 1px solid var(--line);
 }
 
@@ -31,7 +31,7 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-4);
   width: 128px;
   padding: var(--space-12) var(--space-8);
   border-right: 1px solid var(--line);
@@ -40,7 +40,7 @@
 .settings-tab {
   flex: 1;
   min-width: 0;
-  padding: var(--space-4) var(--space-20) var(--space-20);
+  padding: var(--space-4) var(--space-24) var(--space-24);
   overflow-y: auto;
 }
 
@@ -66,7 +66,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-4) var(--space-8);
 }
 
 .settings-line > span:first-child {
@@ -93,7 +93,7 @@
 
 .settings-times {
   /* Under the words of the line above, past its box. */
-  padding: var(--space-4) var(--space-8) var(--space-4) 29px;
+  padding: var(--space-4) var(--space-8) var(--space-4) 32px;
 }
 
 .settings-reset {
@@ -123,7 +123,7 @@
 }
 
 .settings h3 {
-  padding: var(--space-12) 0 var(--space-6);
+  padding: var(--space-16) 0 var(--space-8);
   font-size: var(--font-small);
   color: var(--muted);
 }
@@ -136,7 +136,7 @@
 }
 
 .account-row {
-  padding: var(--space-10) 0;
+  padding: var(--space-12) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -164,7 +164,7 @@
   display: grid;
   gap: var(--space-8);
   margin-top: var(--space-8);
-  padding: var(--space-10) var(--space-12);
+  padding: var(--space-12) var(--space-12);
   border-radius: var(--radius-card);
   background: var(--bg);
 }
@@ -175,7 +175,7 @@
 }
 
 .settings .error {
-  margin-top: var(--space-6);
+  margin-top: var(--space-8);
 }
 
 .window-name {
@@ -191,15 +191,15 @@
 .themes {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-  margin-top: var(--space-6);
+  gap: var(--space-4);
+  margin-top: var(--space-8);
 }
 
 .themes button {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-4) var(--space-8);
   white-space: nowrap;
 }
 
@@ -207,7 +207,7 @@
   flex: none;
   padding: var(--space-4);
   border: 1px solid;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-small);
 }
 
 .assistants,
@@ -228,7 +228,7 @@
 }
 
 .assistants strong {
-  width: 68px;
+  width: 72px;
 }
 
 .assistants > div :is(select, input) {

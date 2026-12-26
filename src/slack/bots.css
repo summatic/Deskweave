@@ -14,8 +14,8 @@
 .bot-reach::before {
   content: "";
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   box-sizing: border-box;
   margin-right: var(--space-4);
   border: 1.5px solid currentColor;

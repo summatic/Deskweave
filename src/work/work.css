@@ -5,7 +5,7 @@
   width: 232px;
   box-sizing: border-box;
   min-height: 0;
-  padding: var(--space-10) var(--space-8) 0;
+  padding: var(--space-8) var(--space-8) 0;
   border-right: 1px solid var(--line);
   background: var(--chrome);
 }
@@ -54,7 +54,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: var(--space-10);
+  margin-top: var(--space-8);
   padding-top: var(--space-8);
   border-top: 1px solid var(--line);
 }
@@ -69,7 +69,7 @@
 
 .work-head > button,
 .work-head .popover > button {
-  padding: var(--space-4);
+  padding: var(--icon-room);
 }
 
 .work-head .menu {
@@ -80,7 +80,7 @@
 .work-filter {
   display: flex;
   gap: var(--space-4);
-  padding: var(--space-4) 0 var(--space-6);
+  padding: var(--space-4) 0 var(--space-4);
 }
 
 .work-filter input {
@@ -95,12 +95,12 @@
 }
 
 .work-note {
-  margin: 0 0 var(--space-6);
-  font-size: var(--font-note);
+  margin: 0 0 var(--space-8);
+  font-size: var(--font-body);
 }
 
 .work-note button {
-  padding: 0 var(--space-6);
+  padding: 0 var(--space-8);
   border-color: var(--muted);
 }
 
@@ -114,7 +114,7 @@
 
 .work-list h3 {
   margin: 0;
-  padding: var(--space-8) var(--space-8) var(--space-2);
+  padding: var(--space-8) var(--space-8) var(--space-4);
   font-size: var(--font-small);
   font-weight: 400;
   color: var(--muted);
@@ -135,7 +135,7 @@
   position: absolute;
   top: 50%;
   right: 4px;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--icon-room);
   background: var(--raised);
   opacity: 0;
   transform: translateY(-50%);
@@ -166,7 +166,7 @@
   flex: none;
   max-height: 45%;
   margin: 0 calc(-1 * var(--space-8));
-  padding: 0 var(--space-8) var(--space-6);
+  padding: 0 var(--space-8) var(--space-4);
   overflow-y: auto;
   border-top: 1px solid var(--line);
 }
@@ -195,7 +195,7 @@
 }
 
 .menu-part-actions > button {
-  padding: var(--space-4);
+  padding: var(--icon-room);
   color: var(--muted);
   font-size: var(--font-small);
 }
