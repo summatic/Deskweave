@@ -1,14 +1,22 @@
 //! The device's screen and input, against a stand-in for the emulator's control service.
 
 use std::convert::Infallible;
+use std::fs;
 use std::net::{Ipv4Addr, TcpListener};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use deskweave_lib::device::control::{
     ClipData, Control, Empty, EmulatorStatus, Image, ImageFormat, KeyboardEvent, Touch, TouchEvent,
 };
 use deskweave_lib::device::screen::Screen;
+use deskweave_lib::device::sdk::{Sdk, CONTROL_PORT, DEVICE};
+use deskweave_lib::device::Device;
 use prost::Message;
 use tauri::async_runtime::{block_on, spawn};
 use tokio::sync::watch;
@@ -168,12 +176,17 @@ impl Service<http::Request<Body>> for Emulator {
 
 async fn start() -> (Emulator, u16) {
     let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let address = free.local_addr().unwrap();
+    let port = free.local_addr().unwrap().port();
     drop(free);
+    (start_on(port), port)
+}
+
+fn start_on(port: u16) -> Emulator {
+    let address = (Ipv4Addr::LOCALHOST, port).into();
     let emulator = Emulator::default();
     let service = emulator.clone();
     spawn(async move { Server::builder().add_service(service).serve(address).await });
-    (emulator, address.port())
+    emulator
 }
 
 async fn connect(port: u16, token: &str) -> Control {
@@ -246,4 +259,75 @@ fn a_page_gets_each_picture_once_and_another_size_at_once() {
         }
         panic!("the old stream goes on");
     });
+}
+
+fn program(path: &Path, script: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn wait_until(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !done() {
+        assert!(Instant::now() < deadline, "{what}");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The emulator still answers while it saves its state. It took 18 seconds on a real Mac, here 9.
+#[test]
+fn an_app_opened_again_starts_the_device_after_the_old_one_ended() {
+    // The device's name and port are fixed, so a real one that is on would be taken for the old one.
+    if TcpListener::bind((Ipv4Addr::LOCALHOST, CONTROL_PORT)).is_err() {
+        eprintln!("skipped: the device's port is in use");
+        return;
+    }
+    let home = std::env::temp_dir().join(format!("deskweave-device-{}", std::process::id()));
+    let running = home.join("Library/Caches/TemporaryItems/avd/running");
+    fs::create_dir_all(home.join(format!(".android/avd/{DEVICE}.avd"))).unwrap();
+    fs::create_dir_all(&running).unwrap();
+    let port = CONTROL_PORT - 3000;
+    let own = format!("port.serial={port}\navd.id={DEVICE}\ngrpc.token={TOKEN}\n");
+    let reachable = running.join("pid_1.ini");
+    fs::write(&reachable, own).unwrap();
+
+    let mut old = Command::new("sleep")
+        .arg0(format!("qemu-system-test -avd {DEVICE}"))
+        .arg("60")
+        .spawn()
+        .unwrap();
+    let (ended, started) = (home.join("ended"), home.join("started"));
+    let mut sdk = Sdk::new(&home);
+    sdk.folder = home.join("sdk");
+    let end = format!(
+        "case \"$*\" in *'emu kill') sleep 9; touch '{}'; rm '{}'; kill {};; esac",
+        ended.display(),
+        reachable.display(),
+        old.id()
+    );
+    program(&sdk.folder.join("platform-tools/adb"), &end);
+    let start = format!(
+        "test -e '{}' && echo after >> '{}'",
+        ended.display(),
+        started.display()
+    );
+    program(&sdk.folder.join("emulator/emulator"), &start);
+    start_on(CONTROL_PORT);
+    block_on(connect(CONTROL_PORT, TOKEN));
+
+    // One that outlived a crash is taken over as it is.
+    let first = Device::new(sdk.clone());
+    first.start(false);
+    wait_until("the running device is not used", || first.is_ready());
+    assert!(!started.exists());
+
+    first.leave();
+    Device::new(sdk).start(false);
+    let reaped = thread::spawn(move || old.wait());
+    wait_until("the device stays off", || {
+        fs::read_to_string(&started).is_ok_and(|when| when == "after\n")
+    });
+    reaped.join().unwrap().unwrap();
+    fs::remove_dir_all(&home).unwrap();
 }

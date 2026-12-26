@@ -10,6 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::herdr::find_program;
+use crate::space::{Space, SpaceDirs};
 
 /// The device has to have this name, so that no other device is ever touched.
 pub const DEVICE: &str = "deskweave-kakao";
@@ -155,8 +156,10 @@ impl Sdk {
 
     /// Asks the device to save its state and end, and does not wait for it.
     pub fn stop(&self, serial: &str) -> Result<(), String> {
-        let mut stop = self
-            .adb_command()?
+        let mut adb = self.adb_command()?;
+        // Without the note the next start of the app would take this one for a device to go on with.
+        let _ = self.note_ending();
+        let mut stop = adb
             .args(["-s", serial, "emu", "kill"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -170,9 +173,37 @@ impl Sdk {
 
     /// Whether an emulator has the device's disk open, whoever started it.
     pub fn is_running(&self) -> bool {
+        !self.processes().is_empty()
+    }
+
+    fn processes(&self) -> Vec<String> {
         let mut command = Command::new("/usr/bin/pgrep");
         command.args(["-f", &format!("qemu-system.*-avd {DEVICE}( |$)")]);
-        run(command, "pgrep").is_ok_and(|(found, _)| found)
+        let found = run(command, "pgrep").map(|(_, found)| found);
+        found
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Whether the emulator that is running was asked to end, also by an app that is closed by now.
+    /// It answers as usual until its state is saved.
+    pub fn is_ending(&self) -> bool {
+        let asked = std::fs::read_to_string(self.ending()).unwrap_or_default();
+        let running = self.processes();
+        asked.lines().any(|id| running.iter().any(|one| one == id))
+    }
+
+    fn note_ending(&self) -> std::io::Result<()> {
+        let file = self.ending();
+        std::fs::create_dir_all(file.parent().expect("the file is in a folder"))?;
+        std::fs::write(file, self.processes().join("\n"))
+    }
+
+    fn ending(&self) -> PathBuf {
+        let dirs = SpaceDirs::new(&self.home, Space::Personal);
+        dirs.settings.join("device-ending")
     }
 
     /// What the device that the app started asks for with every call. The emulator writes it down for
