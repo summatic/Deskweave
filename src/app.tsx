@@ -274,7 +274,7 @@ export function App() {
           />
           <div className="stage" data-large={large && layout[large].open ? large : undefined}>
             <Chat
-              waiting={waiting}
+              waiting={inFront.some(({ kind }) => kind === "feedback") ? 0 : waiting}
               failed={failedRuns(inbox.items, inbox.seen, work.missions)}
               onOpen={open}
               onFeedback={showFeedback}
@@ -287,9 +287,7 @@ export function App() {
         <StatusBar
           space={space}
           secretary={chat.secretary}
-          waiting={waiting}
           accounts={accounts}
-          onFeedback={showFeedback}
           onOpenSettings={() => setSettings("accounts")}
         />
         {settings && (

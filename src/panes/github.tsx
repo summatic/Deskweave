@@ -101,7 +101,7 @@ function GitHubPane({ space, visible, setTitle }: PaneProps) {
           <List title="내가 연 PR" section={inbox.myPulls} onOpen={openLink} />
           <List title="나에게 할당된 이슈" section={inbox.assignedIssues} onOpen={openLink} />
           <footer>
-            <button disabled={busy} onClick={() => void load(() => invoke("github_disconnect"))}>
+            <button className="quiet muted" disabled={busy} onClick={() => void load(() => invoke("github_disconnect"))}>
               연결 끊기
             </button>
           </footer>

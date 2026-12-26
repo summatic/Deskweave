@@ -24,6 +24,10 @@
   gap: 8px;
 }
 
+.parts details {
+  width: 100%;
+}
+
 .parts h2 {
   width: 100%;
   font-size: var(--font-small);

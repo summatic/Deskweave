@@ -126,7 +126,7 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
             <footer>
               <span>{settings.team}</span>
               <button onClick={() => change("slack_enable", { enabled: false })}>Slack 끄기</button>
-              <button onClick={() => change("slack_disconnect")}>연결 끊기</button>
+              <button className="quiet muted" onClick={() => change("slack_disconnect")}>연결 끊기</button>
             </footer>
           </section>
         )}

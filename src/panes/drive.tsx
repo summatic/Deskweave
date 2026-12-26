@@ -195,7 +195,7 @@ function Browser({ account, params, setParams, onOpen, onLink, onSignedOut, noti
           {listing?.more && <p className="muted">더 있습니다. 찾기로 좁혀 보세요.</p>}
           <footer className="muted">
             {account}
-            <button onClick={() => void run(async () => { await invoke("drive_disconnect"); onSignedOut(); })}>연결 끊기</button>
+            <button className="quiet muted" onClick={() => void run(async () => { await invoke("drive_disconnect"); onSignedOut(); })}>연결 끊기</button>
           </footer>
         </nav>
         <section>
