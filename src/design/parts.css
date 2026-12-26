@@ -107,7 +107,7 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
   padding: var(--space-10) var(--space-12);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: var(--bg);
+  background: var(--card);
   overflow-wrap: anywhere;
 }
 

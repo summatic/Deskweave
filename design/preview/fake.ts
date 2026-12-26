@@ -11,7 +11,10 @@ const space = asked.get("space") === "work" ? "work" : "personal";
 const kind = asked.get("open");
 
 // Each page keeps its own, because the pages side by side would otherwise take over each other's theme.
-const kept = new Map([["theme", asked.get("theme") ?? "system"]]);
+const kept = new Map([
+  ["theme", asked.get("theme") ?? "system"],
+  ["look", asked.get("look") ?? "glass"],
+]);
 Object.defineProperty(window, "localStorage", {
   value: {
     getItem: (key: string) => kept.get(key) ?? null,

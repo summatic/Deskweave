@@ -188,6 +188,11 @@
   min-width: 0;
 }
 
+.look-hint {
+  display: block;
+  color: var(--muted);
+}
+
 .themes {
   display: grid;
   grid-template-columns: 1fr 1fr;

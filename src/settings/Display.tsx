@@ -1,5 +1,6 @@
 import { Logo } from "../icons.tsx";
-import { chooseTheme, SYSTEM, useThemeChoice } from "../theme.ts";
+import { LOOKS } from "../looks.ts";
+import { chooseLook, chooseTheme, SYSTEM, useLook, useThemeChoice } from "../theme.ts";
 import { type Theme, THEMES } from "../themes.ts";
 import {
   changeUi,
@@ -25,6 +26,10 @@ export function DisplaySettings({ tracing, onTrace }: DisplaySettingsProps) {
   const ui = useUiSettings();
   return (
     <>
+      <section>
+        <h3>모양 · 두 창에 함께 적용됩니다</h3>
+        <LookPicker />
+      </section>
       <section>
         <h3>테마 · 두 창에 함께 적용됩니다</h3>
         <ThemePicker />
@@ -92,6 +97,20 @@ export function DisplaySettings({ tracing, onTrace }: DisplaySettingsProps) {
       <button className="settings-reset" onClick={() => changeUi(DEFAULTS)}>
         글자, 터미널, 입력을 처음 값으로
       </button>
+    </>
+  );
+}
+
+function LookPicker() {
+  const { id: chosen } = useLook();
+  return (
+    <>
+      {LOOKS.map(({ id, name, hint }) => (
+        <button key={id} className="quiet row" aria-pressed={id === chosen} onClick={() => chooseLook(id)}>
+          {name}
+          <small className="look-hint">{hint}</small>
+        </button>
+      ))}
     </>
   );
 }

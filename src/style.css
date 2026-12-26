@@ -3,6 +3,7 @@
 @import "./design/font.css";
 @import "./design/tokens.css";
 @import "./design/parts.css";
+@import "./design/looks.css";
 
 body {
   margin: 0;
@@ -12,7 +13,7 @@ body {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: var(--ground);
   color: var(--text);
 }
 
@@ -32,7 +33,7 @@ body {
   flex: none;
   padding: 0 var(--space-8) 0 var(--space-12);
   border-bottom: 1px solid var(--line);
-  background: var(--chrome);
+  background: var(--frame);
   white-space: nowrap;
   user-select: none;
 }
@@ -120,6 +121,14 @@ main {
   border-left: 1px solid var(--line);
 }
 
+.zone.work > .workbench {
+  background: var(--sheet);
+}
+
+.zone.side > .workbench {
+  background: var(--side);
+}
+
 .zone.work[data-large="true"] {
   height: auto;
 }
@@ -200,13 +209,13 @@ main {
 
 .workbench .dockview-theme-dark {
   color-scheme: inherit;
-  --dv-background-color: var(--bg);
-  --dv-group-view-background-color: var(--bg);
-  --dv-tabs-and-actions-container-background-color: var(--chrome);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--chrome);
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--chrome);
+  --dv-background-color: transparent;
+  --dv-group-view-background-color: transparent;
+  --dv-tabs-and-actions-container-background-color: var(--strip);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--tab);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--strip);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--tab);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--strip);
   --dv-activegroup-visiblepanel-tab-color: var(--text);
   --dv-activegroup-hiddenpanel-tab-color: var(--muted);
   --dv-inactivegroup-visiblepanel-tab-color: var(--muted);
