@@ -76,3 +76,42 @@ jobs:
             screen.png
             memory-results.jsonl
           if-no-files-found: ignore
+      - name: Measure what shows through the window (temporary)
+        if: always()
+        run: |
+          sw_vers -productVersion
+          app=src-tauri/target/release/bundle/macos/Deskweave.app
+          cat > "$RUNNER_TEMP/wall.swift" <<'S'
+          import AppKit
+          let white = CommandLine.arguments[1] == "white"
+          let url = URL(fileURLWithPath: "/tmp/wall-\(CommandLine.arguments[1]).png")
+          let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+          for x in 0..<64 { for y in 0..<64 { rep.setColor(white ? .white : .black, atX: x, y: y) } }
+          try rep.representation(using: .png, properties: [:])!.write(to: url)
+          for screen in NSScreen.screens { try NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:]) }
+          S
+          for pair in "Dark white" "Light black" "Light white"; do
+            set -- $pair
+            pkill -f Deskweave.app || true
+            if [ "$1" = Dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle || true; fi
+            swift "$RUNNER_TEMP/wall.swift" "$2" || true
+            sleep 4
+            open "$app"; sleep 12
+            screencapture -x "/tmp/s-$1.png" && sips -s format bmp "/tmp/s-$1.png" --out /tmp/s.bmp >/dev/null
+            python3 - "$1 theme on $2" <<'P'
+          import struct, subprocess, sys
+          d = open("/tmp/s.bmp", "rb").read()
+          off = struct.unpack("<I", d[10:14])[0]
+          w, h = struct.unpack("<ii", d[18:26]); bpp = struct.unpack("<H", d[28:30])[0] // 8
+          row = (w * bpp + 3) // 4 * 4
+          def px(x, y):
+              line = y if h < 0 else abs(h) - 1 - y
+              b, g, r = d[off + line * row + x * bpp:][:3]
+              return f"{r:02x}{g:02x}{b:02x}"
+          reduce = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceTransparency"], capture_output=True, text=True).stdout.strip()
+          out = [f"{w}x{abs(h)} reduce={reduce!r}"]
+          for y in range(20, abs(h), abs(h) // 9):
+              out.append(f"y{y} " + " ".join(px(x, y) for x in range(4, w, w // 48)))
+          print("::notice title=" + sys.argv[1] + "::" + "%0A".join(out))
+          P
+          done
