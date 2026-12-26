@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { inputSettings } from "../input-settings.ts";
+import { hostOf, type MachineView } from "../machine/model.ts";
+import { usePolling } from "../polling.ts";
 import { useShown } from "../inbox/store.ts";
 import { markOutput, markRead } from "../terminal-output.ts";
 import { definePane, type PaneProps } from "../pane.ts";
@@ -20,6 +22,7 @@ function TerminalPane({ params, setParams, setTitle, setActions, open, visible, 
   const view = useRef<TerminalView>(null);
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState(false);
+  const [problem, setProblem] = useState("");
   useShown(params.terminal, visible);
   const shown = useRef({ terminal: params.terminal, visible });
   shown.current = { terminal: params.terminal, visible };
@@ -29,6 +32,7 @@ function TerminalPane({ params, setParams, setTitle, setActions, open, visible, 
 
   useEffect(() => {
     setEnded(false);
+    setProblem("");
     const current = new TerminalView(host.current!, {
       hangulFix: () => uiSettings().hangulFix,
       onSend: (text) => inputSettings.trace.sent(text),
@@ -49,7 +53,9 @@ function TerminalPane({ params, setParams, setTitle, setActions, open, visible, 
       },
       (error) => {
         if (left) return;
-        notify(String(error));
+        // The app can open before its other machine is connected, which is no news.
+        if (hostOf(params.terminal ?? "")) setProblem(String(error));
+        else notify(String(error));
         setEnded(true);
       },
     );
@@ -63,6 +69,20 @@ function TerminalPane({ params, setParams, setTitle, setActions, open, visible, 
   useEffect(() => {
     if (active) view.current?.focus();
   }, [active, attempt]);
+
+  // Another machine that went away comes back by itself, and its terminals went on.
+  const machine = hostOf(params.terminal ?? "");
+  const away = useRef(false);
+  usePolling(ended && machine !== null, params.terminal ?? "", async (isCurrent) => {
+    const view = await invoke<MachineView>("machine_view").catch(() => null);
+    if (!isCurrent() || view?.machine?.host !== machine) return;
+    if (view.state !== "connected") {
+      away.current = true;
+    } else if (away.current) {
+      away.current = false;
+      setAttempt((count) => count + 1);
+    }
+  });
 
   async function copyHistory() {
     try {
@@ -88,7 +108,8 @@ function TerminalPane({ params, setParams, setTitle, setActions, open, visible, 
   useEffect(() => {
     if (!params.terminal) return;
     setActions([
-      { label: "이 폴더에서 바뀐 코드 보기", run: showChanges },
+      // The files of another machine are not here.
+      ...(machine ? [] : [{ label: "이 폴더에서 바뀐 코드 보기", run: showChanges }]),
       { label: "최근 출력 복사", title: "줄바꿈으로 잘린 긴 줄을 이어서 복사합니다", run: copyHistory },
     ]);
   }, [params.terminal]);
@@ -98,7 +119,8 @@ function TerminalPane({ params, setParams, setTitle, setActions, open, visible, 
       <div className="terminal-screen" ref={host} />
       {ended && (
         <div className="terminal-ended">
-          터미널 연결이 끝났습니다.
+          {problem || "터미널 연결이 끝났습니다."}
+          {machine && " 네트워크가 끊긴 것이면 저절로 다시 이어집니다."}
           <button onClick={() => setAttempt(attempt + 1)}>다시 열기</button>
         </div>
       )}

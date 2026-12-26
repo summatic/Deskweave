@@ -14,6 +14,7 @@ use deskweave_lib::chain::Verdict;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
 use deskweave_lib::history::{Query, Recorder};
 use deskweave_lib::joined::{Joined, Member};
+use deskweave_lib::machine::Machine;
 use deskweave_lib::records::Store;
 use deskweave_lib::runs::runs;
 use deskweave_lib::schedules::{Schedule, Timing};
@@ -372,6 +373,17 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
     assert!(flows.delete_bot("bot1").unwrap_err().contains("‘봇’"));
     staffed.nodes[0].mode = Mode::Change;
     assert!(flows.save(&staffed).unwrap().unwrap().contains("읽기만"));
+    // Its documents are on this Mac, so it cannot work on another machine.
+    let studio = Machine {
+        host: "studio".into(),
+        work: true,
+        ports: Vec::new(),
+    };
+    studio.save(&home.0, Space::Personal).unwrap();
+    let away = Workflows::new(Evoroute::new(&home.0, Space::Personal).unwrap());
+    let refused = away.save(&staffed).unwrap().unwrap();
+    assert!(refused.contains("다른 컴퓨터"), "{refused}");
+    Machine::forget(&home.0, Space::Personal).unwrap();
     // What it wanted to keep is added when the run is recorded, once, and the user can take it out.
     let store = Store::open(&dirs).unwrap();
     let recorder = || Recorder::new(&home.0, Space::Personal).unwrap();

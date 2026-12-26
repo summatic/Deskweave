@@ -8,12 +8,14 @@ import type { DeviceView } from "../../src/device/model.ts";
 import type { DriveFile, DriveStatus } from "../../src/drive/model.ts";
 import type { Snapshot } from "../../src/inbox/items.ts";
 import type { KakaoView } from "../../src/kakao/model.ts";
+import type { MachineView } from "../../src/machine/model.ts";
 import type { SpaceInfo } from "../../src/pane.ts";
 import type { EngineStatus, Mission, MissionDetail, MissionSummary } from "../../src/panes/agents-model.ts";
 import type { Entry, Found, Past } from "../../src/panes/records-model.ts";
 import type { ScheduleRow, WorkflowRow } from "../../src/panes/schedules-model.ts";
 import type { Version } from "../../src/results/model.ts";
 import type { Assistants, Chat, Memory, Task, Turn } from "../../src/secretary/model.ts";
+import type { Network, Reached } from "../../src/settings/Network.tsx";
 import type { Preferences } from "../../src/settings/preferences.ts";
 import type { Feed } from "../../src/slack/feed.ts";
 import type { Settings as Slack } from "../../src/slack/model.ts";
@@ -550,6 +552,7 @@ export const answers: Record<string, Answer> = {
     { terminal: "w1:p1", program: "claude" },
     { terminal: "w1:p2", program: "npm" },
     { terminal: "w1:p3", program: null },
+    { terminal: "studio/w1:p1", program: "claude" },
   ]),
   open_terminal: ({ terminal = "w1:p4", onEvent }) => {
     const text = "$ npm test\r\n\r\n\x1b[32m✔\x1b[0m 색인을 한 번만 만듭니다\r\n\x1b[32m✔\x1b[0m 빈 검색어는 찾지 않습니다\r\n\r\n$ ";
@@ -595,6 +598,16 @@ export const answers: Record<string, Answer> = {
   kakao_view: is(kakao),
   kakao_enable: is<KakaoView>({ ...kakao, enabled: false }),
   device_view: is<DeviceView>({ state: "off", problem: null, size: [1080, 2400], busy: false }),
+  // Connected in the personal window only, so that both can be seen.
+  machine_view: ({ space }): MachineView =>
+    space === "work"
+      ? { machine: null, state: "off", problem: null, warnings: [], herdr: false, hosts: ["studio", "mini"] }
+      : { machine: { host: "studio", work: true, ports: [3000] }, state: "connected", problem: null, warnings: [], herdr: true, hosts: ["studio"] },
+  network: is<Network>({ proxy: "", direct: "" }),
+  network_check: is<Reached[]>([
+    { name: "Claude", problem: null },
+    { name: "Slack", problem: "timeout: global" },
+  ]),
   general: is({ language: "system", awake: "off" }),
   login_item: is(false),
   preferences: is<Preferences>({

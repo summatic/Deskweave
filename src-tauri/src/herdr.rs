@@ -13,6 +13,8 @@ use serde_json::Value;
 
 use crate::guard::Guard;
 use crate::language;
+use crate::machine::far::{output_of, quote, Far, Found};
+use crate::machine::Machine;
 use crate::space::{Space, SpaceDirs};
 
 const SERVER_START_TIMEOUT: Duration = Duration::from_secs(10);
@@ -70,6 +72,8 @@ pub enum AgentStatus {
 }
 
 pub struct Herdr {
+    /// Where the terminals are, if not on this Mac.
+    far: Option<(Far, Found)>,
     program: PathBuf,
     home: PathBuf,
     dirs: SpaceDirs,
@@ -81,6 +85,7 @@ impl Herdr {
         let program = find_program("herdr", home)
             .ok_or("herdr를 찾지 못했습니다. `brew install herdr`로 설치해 주세요.")?;
         Ok(Self {
+            far: None,
             program,
             home: home.to_path_buf(),
             dirs: SpaceDirs::new(home, space),
@@ -88,17 +93,73 @@ impl Herdr {
         })
     }
 
-    fn cli(&self) -> Command {
+    /// The terminals on the window's other machine, while it is connected.
+    pub fn far(home: &Path, space: Space, machine: &Machine) -> Result<Self, String> {
+        let dirs = SpaceDirs::new(home, space);
+        let (far, found) = machine.reach(&dirs)?;
+        let program = found.herdr.clone().ok_or_else(|| {
+            format!(
+                "{}에서 herdr를 찾지 못했습니다. 그 컴퓨터에 설치한 뒤 다시 연결해 주세요.",
+                far.host
+            )
+        })?;
+        Ok(Self {
+            far: Some((far, found)),
+            program: program.into(),
+            home: home.to_path_buf(),
+            dirs,
+            other: SpaceDirs::new(home, space.other()),
+        })
+    }
+
+    /// The Herdr that has the terminal `name`, and what that one calls it. On the other machine a
+    /// name is `host/w1:p1`, and only `host/` for one that is still to be made.
+    pub fn of<'a>(home: &Path, space: Space, name: &'a str) -> Result<(Self, &'a str), String> {
+        let Some((host, pane)) = name.split_once('/') else {
+            return Ok((Self::new(home, space)?, name));
+        };
+        let machine = Machine::of(&SpaceDirs::new(home, space))
+            .filter(|machine| machine.host == host)
+            .ok_or_else(|| format!("{host}는 지금 이 창에 연결된 컴퓨터가 아닙니다."))?;
+        Ok((Self::far(home, space, &machine)?, pane))
+    }
+
+    /// What the rest of the app calls a terminal of this Herdr.
+    pub fn name(&self, pane: &str) -> String {
+        match &self.far {
+            Some((far, _)) => format!("{}/{pane}", far.host),
+            None => pane.to_string(),
+        }
+    }
+
+    pub fn is_far(&self) -> bool {
+        self.far.is_some()
+    }
+
+    fn session(&self) -> String {
+        match self.far {
+            // Not the one of a Deskweave on that machine.
+            Some(_) => format!("deskweave-far-{}", self.dirs.space.id()),
+            None => self.dirs.space.session(),
+        }
+    }
+
+    fn cli(&self, args: &[&str]) -> Command {
+        let session = self.session();
+        if let Some((far, found)) = &self.far {
+            let program = self.program.to_string_lossy();
+            let words = [&[program.as_ref(), "--session", &session], args].concat();
+            return far.program(found, &words);
+        }
         let mut command = Command::new(&self.program);
         self.dirs.apply_env(&mut command);
-        command.args(["--session", &self.dirs.space.session()]);
+        command.args(["--session", &session]).args(args);
         command
     }
 
     fn call(&self, args: &[&str]) -> Result<Vec<u8>, String> {
         let output = self
-            .cli()
-            .args(args)
+            .cli(args)
             .stdin(Stdio::null())
             .output()
             .map_err(|err| format!("herdr 실행 실패: {err}"))?;
@@ -119,6 +180,12 @@ impl Herdr {
 
     /// Prepares the space's folders and starts its server if it is not running.
     pub fn ensure_server(&self) -> Result<(), String> {
+        if let Some((far, _)) = &self.far {
+            return match self.call(&["pane", "list"]) {
+                Err(err) if err.contains("server_not_running") => self.start_far_server(far),
+                answer => answer.map(drop),
+            };
+        }
         self.dirs
             .prepare(&self.other)
             .map_err(|err| format!("폴더 준비 실패: {err}"))?;
@@ -151,7 +218,10 @@ impl Herdr {
 
     /// Each terminal gets its own Herdr tab, so that resizing one never affects another.
     pub fn create_pane(&self) -> Result<String, String> {
-        let root = self.dirs.root.to_string_lossy();
+        let root = match &self.far {
+            Some((_, found)) => found.home.as_str().into(),
+            None => self.dirs.root.to_string_lossy(),
+        };
         let list = self.call_json(&["workspace", "list"])?;
         let created = match list["result"]["workspaces"][0]["workspace_id"].as_str() {
             Some(workspace) => self.call_json(&[
@@ -251,6 +321,28 @@ impl Herdr {
         }
     }
 
+    /// No guard goes around it: the app cannot limit what runs on another machine.
+    fn start_far_server(&self, far: &Far) -> Result<(), String> {
+        let script = format!(
+            "mkdir -p Deskweave/far && {{ nohup {} --session {} server </dev/null \
+             >>Deskweave/far/{}-terminals.log 2>&1 & }}",
+            quote(&self.program.to_string_lossy()),
+            self.session(),
+            self.dirs.space.id()
+        );
+        output_of(&mut far.login(&script))?;
+        let deadline = Instant::now() + SERVER_START_TIMEOUT;
+        loop {
+            match self.call(&["pane", "list"]) {
+                Ok(_) => return Ok(()),
+                Err(err) if Instant::now() > deadline => {
+                    return Err(format!("{}의 herdr가 응답하지 않습니다. {err}", far.host))
+                }
+                Err(_) => thread::sleep(Duration::from_millis(200)),
+            }
+        }
+    }
+
     fn start_server(&self) -> Result<(), String> {
         let log = self
             .home
@@ -303,10 +395,19 @@ impl Herdr {
         rows: u16,
         mut on_line: impl FnMut(String) + Send + 'static,
     ) -> Result<Controller, String> {
+        let (cols, rows) = (cols.to_string(), rows.to_string());
         let mut child = self
-            .cli()
-            .args(["terminal", "session", "control", pane, "--takeover"])
-            .args(["--cols", &cols.to_string(), "--rows", &rows.to_string()])
+            .cli(&[
+                "terminal",
+                "session",
+                "control",
+                pane,
+                "--takeover",
+                "--cols",
+                &cols,
+                "--rows",
+                &rows,
+            ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

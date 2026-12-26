@@ -28,10 +28,12 @@ pub mod learn;
 pub mod links;
 pub mod login;
 pub mod login_item;
+pub mod machine;
 pub mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
 pub mod models;
+pub mod network;
 mod notify;
 mod own_checks;
 pub mod preferences;
@@ -71,6 +73,7 @@ use herdr::{Controller, Herdr, TerminalCommand};
 use history::Histories;
 use language::Language;
 use login::{Agent, LoginEvent, Logins};
+use machine::Machine;
 use models::Models;
 use preferences::General;
 use space::{Space, SpaceDirs};
@@ -79,6 +82,7 @@ use space::{Space, SpaceDirs};
 /// an old view cannot cut off a newer one of the same terminal.
 struct View {
     space: Space,
+    /// Its name, as `Herdr::of` takes it.
     pane: String,
     controller: Controller,
 }
@@ -90,6 +94,8 @@ struct Views {
     /// Held while preparing a space, starting a server or creating a terminal, so that panes opening
     /// together do not start two servers.
     starting: Mutex<()>,
+    /// The same for the other machines, which can take long to answer.
+    starting_far: Mutex<()>,
 }
 
 impl Views {
@@ -141,8 +147,9 @@ fn dirs_of(window: &WebviewWindow) -> Result<SpaceDirs, String> {
     Ok(SpaceDirs::new(&home_of(window)?, space_of(window)?))
 }
 
-fn herdr_of(window: &WebviewWindow) -> Result<Herdr, String> {
-    Herdr::new(&home_of(window)?, space_of(window)?)
+/// The Herdr of the terminal `name`, and what that one calls it.
+fn herdr_of<'a>(window: &WebviewWindow, name: &'a str) -> Result<(Herdr, &'a str), String> {
+    Herdr::of(&home_of(window)?, space_of(window)?, name)
 }
 
 #[tauri::command]
@@ -228,18 +235,23 @@ fn open_terminal(
     on_event: Channel<String>,
 ) -> Result<OpenedTerminal, String> {
     let space = space_of(&window)?;
-    let herdr = herdr_of(&window)?;
+    let asked = terminal.unwrap_or_default();
+    let (herdr, asked) = herdr_of(&window, &asked)?;
     let pane = {
-        let _starting = views.starting.lock().unwrap();
+        let starting = if herdr.is_far() {
+            &views.starting_far
+        } else {
+            &views.starting
+        };
+        let _starting = starting.lock().unwrap();
         herdr.ensure_server()?;
-        let panes = herdr.panes()?;
-        match terminal.filter(|terminal| panes.contains(terminal)) {
+        match herdr.panes()?.into_iter().find(|pane| pane == asked) {
             Some(pane) => pane,
             None => {
                 let pane = herdr.create_pane()?;
                 // Herdr counts from the start again after a restart, and an old name would be wrong.
                 if let Ok(store) = histories.of(space) {
-                    let _ = store.rename(&format!("terminal:{pane}"), "");
+                    let _ = store.rename(&format!("terminal:{}", herdr.name(&pane)), "");
                 }
                 pane
             }
@@ -249,12 +261,12 @@ fn open_terminal(
         let _ = on_event.send(line);
     })?;
     let view = views.next_id.fetch_add(1, Ordering::Relaxed);
-    let terminal = pane.clone();
+    let terminal = herdr.name(&pane);
     views.open.lock().unwrap().insert(
         view,
         View {
             space,
-            pane,
+            pane: terminal.clone(),
             controller,
         },
     );
@@ -289,28 +301,40 @@ fn close_terminal(
     terminal: String,
     force: bool,
 ) -> Result<Option<String>, String> {
-    let herdr = herdr_of(&window)?;
-    if !herdr.panes()?.contains(&terminal) {
+    let (herdr, pane) = herdr_of(&window, &terminal)?;
+    if !herdr.panes()?.iter().any(|open| open == pane) {
         return Ok(None);
     }
     if !force {
-        if let Some(program) = herdr.running(&terminal)? {
+        if let Some(program) = herdr.running(pane)? {
             return Ok(Some(program));
         }
     }
-    herdr.close_pane(&terminal)?;
+    herdr.close_pane(pane)?;
     Ok(None)
 }
 
 #[tauri::command(async)]
 fn list_terminals(window: WebviewWindow) -> Result<Vec<RunningTerminal>, String> {
-    let herdr = herdr_of(&window)?;
+    let (home, space) = (home_of(&window)?, space_of(&window)?);
+    let mut terminals = running_in(&Herdr::new(&home, space)?)?;
+    // The other machine can be away, and the terminals here are there all the same.
+    if let Some(machine) = Machine::of(&dirs_of(&window)?) {
+        let far = Herdr::far(&home, space, &machine).and_then(|herdr| running_in(&herdr));
+        terminals.extend(far.unwrap_or_default());
+    }
+    Ok(terminals)
+}
+
+fn running_in(herdr: &Herdr) -> Result<Vec<RunningTerminal>, String> {
     herdr
         .running_panes()?
         .into_iter()
-        .map(|terminal| {
-            let program = herdr.running(&terminal)?;
-            Ok(RunningTerminal { terminal, program })
+        .map(|pane| {
+            Ok(RunningTerminal {
+                terminal: herdr.name(&pane),
+                program: herdr.running(&pane)?,
+            })
         })
         .collect()
 }
@@ -323,13 +347,15 @@ fn read_history(
     lines: u32,
 ) -> Result<String, String> {
     let pane = views.with(&window, view, |view| view.pane.clone())?;
-    herdr_of(&window)?.history(&pane, lines)
+    let (herdr, pane) = herdr_of(&window, &pane)?;
+    herdr.history(pane, lines)
 }
 
 /// The folder that the program in a terminal is working in.
 #[tauri::command(async)]
 fn terminal_folder(window: WebviewWindow, terminal: String) -> Result<String, String> {
-    herdr_of(&window)?.folder(&terminal)
+    let (herdr, pane) = herdr_of(&window, &terminal)?;
+    herdr.folder(pane)
 }
 
 /// The calling window's space and the other one, with their folders and settings files in place.
@@ -482,6 +508,14 @@ pub fn run() {
             background::background_work,
             background::background_stop_terminals,
             background::background_stop_engine,
+            machine::machine_view,
+            machine::machine_save,
+            machine::machine_forget,
+            machine::machine_retry,
+            machine::machine_open_port,
+            network::network,
+            network::save_network,
+            network::network_check,
             load_layout,
             save_layout,
             open_terminal,
@@ -634,6 +668,8 @@ pub fn run() {
             app.manage(Device::open(app.handle())?);
             app.manage(Histories::open(app.handle())?);
             let home = app.path().home_dir()?;
+            network::load(&home);
+            machine::watch(&home);
             language::start(General::of(&home).language);
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
@@ -687,6 +723,9 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<Device>().leave();
+                if let Ok(home) = app.path().home_dir() {
+                    machine::leave(&home);
+                }
             }
         });
 }

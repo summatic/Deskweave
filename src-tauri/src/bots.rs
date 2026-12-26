@@ -482,7 +482,7 @@ impl Workflows {
             .iter()
             .find(|it| it.bot.as_deref().is_some_and(has_more))
         {
-            if self.engine.is_elsewhere() {
+            if self.engine.is_far() {
                 return Err(format!(
                     "‘{}’ 노드: 다른 컴퓨터의 Evoroute에서는 봇의 참고 문서, 기억, 스킬, MCP를 쓸 수 없습니다.",
                     node.name

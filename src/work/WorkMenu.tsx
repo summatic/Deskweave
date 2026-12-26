@@ -160,7 +160,7 @@ export function WorkMenu({ secretary, work, items, current, onOpen, onSecretary,
       </button>
       <div className="work-below">
         <BotMenu slack={work.slack} onOpen={onOpen} />
-        <Connections slack={work.slack} onOpen={onOpen} />
+        <Connections slack={work.slack} machine={work.machine} onOpen={onOpen} />
       </div>
       {menu && (
         <ItemMenu

@@ -2,6 +2,7 @@
 
 import type { Item } from "../inbox/items.ts";
 import type { PaneState } from "../layout.ts";
+import { hostOf } from "../machine/model.ts";
 import { missionState, type MissionSummary } from "../panes/agents-model.ts";
 import { withoutScheduleTag } from "../panes/schedules-model.ts";
 import { taskOfFile } from "../results/model.ts";
@@ -43,6 +44,8 @@ export interface Sources {
   tasks: Task[];
   workflows: { id: string; name: string }[];
   missions: MissionSummary[];
+  /** The other machine that the missions run on, if they do not run on this Mac. */
+  place: string | null;
   terminals: RunningTerminal[];
   /** What the inbox knows about agents in terminals and about runs. */
   agents: Item[];
@@ -60,7 +63,9 @@ const TURN_STATES: Record<Item["turn"], State> = {
 };
 
 export function terminalTitle(terminal: string): string {
-  return `터미널 ${terminal.split(":p").at(-1)}`;
+  const host = hostOf(terminal);
+  const number = terminal.split(":p")[1];
+  return [host, "터미널", number].filter(Boolean).join(" ");
 }
 
 /** The run that an item of the inbox is about, or an empty text. */
@@ -69,7 +74,8 @@ const runOf = ({ open }: Item) => String(open.params.run ?? open.params.selected
 const newestFirst = (a: MissionSummary, b: MissionSummary) => b.created_at - a.created_at;
 const lastChange = (mission: MissionSummary) => mission.finished_at ?? mission.started_at ?? mission.created_at;
 
-export function workItems({ tasks, workflows, missions, terminals, agents, documents, listing }: Sources): WorkItem[] {
+export function workItems({ tasks, workflows, missions, place, terminals, agents, documents, listing }: Sources): WorkItem[] {
+  const there = (detail: string) => (place ? `${detail} · ${place}` : detail);
   const listed = new Map(listing.map((entry) => [entry.item, entry]));
   const ofTask = new Set(tasks.flatMap((task) => task.workflows));
   const sorted = [...missions].sort(newestFirst);
@@ -82,7 +88,7 @@ export function workItems({ tasks, workflows, missions, terminals, agents, docum
       kind: task.workflow ? "workflow" : "agent",
       title: task.title,
       state: task.state,
-      detail: "비서가 맡긴 일",
+      detail: there("비서가 맡긴 일"),
       at: task.updated,
       begun: task.created,
       open: {
@@ -99,7 +105,7 @@ export function workItems({ tasks, workflows, missions, terminals, agents, docum
           kind: "workflow",
           title: name,
           state: last ? stateOf(last) : null,
-          detail: last ? "워크플로우" : "실행한 적 없음",
+          detail: last ? there("워크플로우") : "실행한 적 없음",
           at: last ? lastChange(last) : null,
           begun: last?.created_at ?? null,
           open: { kind: "workflows", params: { workflow: id, ...(last && { view: "run", run: last.id }) } },
@@ -112,7 +118,7 @@ export function workItems({ tasks, workflows, missions, terminals, agents, docum
         kind: "agent",
         title: withoutScheduleTag(mission.title || mission.id),
         state: stateOf(mission),
-        detail: "맡긴 작업",
+        detail: there("맡긴 작업"),
         at: lastChange(mission),
         begun: mission.created_at,
         open: { kind: "agents", params: { selected: mission.id } },
@@ -125,7 +131,7 @@ export function workItems({ tasks, workflows, missions, terminals, agents, docum
         kind: "session",
         title: agent?.title || agent?.agent || program || name,
         state: agent ? TURN_STATES[agent.turn] : null,
-        detail: agent || program ? name : "실행 중인 프로그램 없음",
+        detail: agent || program ? name : hostOf(terminal) ? `${name} · 실행 중인 프로그램 없음` : "실행 중인 프로그램 없음",
         at: agent?.since ?? null,
         begun: null,
         open: { kind: "terminal", params: { terminal } },

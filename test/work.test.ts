@@ -26,7 +26,7 @@ const item = (turn: Item["turn"], kind: string, params: Item["open"]["params"]):
   since: null,
   open: { kind, params },
 });
-const none: Sources = { tasks: [], workflows: [], missions: [], terminals: [], agents: [], documents: [], listing: [] };
+const none: Sources = { tasks: [], workflows: [], missions: [], place: null, terminals: [], agents: [], documents: [], listing: [] };
 const states = (sources: Partial<Sources>) =>
   workItems({ ...none, ...sources }).map(({ key, state }) => [key, state]);
 

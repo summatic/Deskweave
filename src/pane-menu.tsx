@@ -29,6 +29,7 @@ const ICONS: Record<string, ComponentType> = {
   feedback: CheckIcon,
   github: BranchIcon,
   kakao: ChannelIcon,
+  machine: SessionIcon,
   manage: AgentIcon,
   records: HistoryIcon,
   schedules: CalendarIcon,
@@ -45,7 +46,7 @@ export function PaneIcon({ kind }: { kind: string }) {
 }
 
 /** What reaches outside the window. The left menu lists them in a part of their own. */
-export const CONNECTIONS: readonly string[] = ["slack", "kakao", "github", "drive", "device"];
+export const CONNECTIONS: readonly string[] = ["slack", "kakao", "github", "drive", "device", "machine"];
 
 /** By what the user wants to do. The most used come first. */
 const GROUPS: [title: string, kinds: readonly string[]][] = [

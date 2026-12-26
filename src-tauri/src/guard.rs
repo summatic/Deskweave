@@ -24,6 +24,7 @@ use std::process::Command;
 use crate::device::sdk::closed_to_agents;
 use crate::evoroute;
 use crate::herdr::find_programs;
+use crate::network;
 use crate::space::{replace_file, Space, SpaceDirs};
 
 /// What ordinary tools have to change outside the space. Folders that hold programs or startup
@@ -96,6 +97,7 @@ impl Guard {
             .map(|path| path.canonicalize())
             .collect::<io::Result<Vec<_>>>()?;
         let mut closed_ports = Space::ALL.map(Space::evoroute_port).to_vec();
+        closed_ports.extend(Space::ALL.map(Space::far_port));
         for (port, token_file) in evoroute::remotes(&home).map_err(io::Error::other)? {
             // Without the file there is no token to keep.
             denied.extend(token_file.canonicalize());
@@ -179,13 +181,16 @@ impl Guard {
             .map(|word| shell_quote(word))
             .collect();
         // Evoroute hands on only the variables that it knows.
-        let caches: String = own
+        let proxy = network::proxy_env(&own.home).into_iter();
+        let variables: String = own
             .caches()
-            .iter()
-            .map(|(name, path)| format!("export {name}={}\n", shell_quote(path.as_os_str())))
+            .into_iter()
+            .map(|(name, path)| (name, path.into_os_string()))
+            .chain(proxy.map(|(name, value)| (name, value.into())))
+            .map(|(name, value)| format!("export {name}={}\n", shell_quote(&value)))
             .collect();
         let script = format!(
-            "#!/bin/sh\n# Written by Deskweave.\n{caches}exec {} \"$@\"\n",
+            "#!/bin/sh\n# Written by Deskweave.\n{variables}exec {} \"$@\"\n",
             words.join(" ")
         );
         replace_file(&launcher, script.as_bytes())?;

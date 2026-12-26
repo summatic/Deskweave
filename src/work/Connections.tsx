@@ -1,4 +1,5 @@
 import { KakaoRow, useKakao } from "../kakao/KakaoRow.tsx";
+import { type MachineView, menuText } from "../machine/model.ts";
 import { CONNECTIONS, PaneIcon } from "../pane-menu.tsx";
 import { PANES } from "../registry.ts";
 import type { Settings } from "../slack/model.ts";
@@ -7,14 +8,17 @@ import { MenuPart } from "./MenuPart.tsx";
 
 interface ConnectionsProps {
   slack: Settings | null;
+  /** Null until it was read once. */
+  machine: MachineView | null;
   onOpen(kind: string, params?: object): void;
 }
 
 /** What reaches outside this window. It is set up once, so it is folded at first and then tells only what is new. */
-export function Connections({ slack, onOpen }: ConnectionsProps) {
+export function Connections({ slack, machine, onOpen }: ConnectionsProps) {
   const kakao = useKakao();
+  const news = [kakao?.news, machine?.state === "lost" && `${machine.machine?.host} 끊김`];
   return (
-    <MenuPart name="connections" title="연결" news={kakao?.news} folded>
+    <MenuPart name="connections" title="연결" news={news.filter(Boolean).join(" · ")} folded>
       {CONNECTIONS.map((kind) => {
         if (kind === "slack") return <SlackRow key={kind} slack={slack} onOpen={onOpen} />;
         if (kind === "kakao") return kakao && <KakaoRow key={kind} {...kakao} onOpen={onOpen} />;
@@ -22,6 +26,7 @@ export function Connections({ slack, onOpen }: ConnectionsProps) {
           <button key={kind} className="quiet row work-row" onClick={() => onOpen(kind)}>
             <PaneIcon kind={kind} />
             <span className="work-title">{PANES.get(kind)?.title}</span>
+            {kind === "machine" && <span className="work-meta">{menuText(machine)}</span>}
           </button>
         );
       })}
