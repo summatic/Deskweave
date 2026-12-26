@@ -2,32 +2,23 @@ import { type Agent, agentsOf, isHigh, whenText } from "./accounts.ts";
 import type { SpaceInfo } from "./pane.ts";
 import { Popover } from "./popover.tsx";
 import type { Secretary } from "./secretary/model.ts";
-import { StateMark } from "./state.tsx";
 import type { Accounts } from "./use-accounts.ts";
 import "./status-bar.css";
 
 interface StatusBarProps {
   space: SpaceInfo;
   secretary: Secretary;
-  /** How many things wait for the user's decision. */
-  waiting: number;
   accounts: Accounts;
-  onFeedback(): void;
   onOpenSettings(): void;
 }
 
-/** Which window this is, what waits, which accounts its agents use and how much of their plans is used up. */
-export function StatusBar({ space, secretary, waiting, accounts, onFeedback, onOpenSettings }: StatusBarProps) {
+/** Which window this is, which accounts its agents use and how much of their plans is used up. */
+export function StatusBar({ space, secretary, accounts, onOpenSettings }: StatusBarProps) {
   const { status, error, checking, checkedAt, check } = accounts;
   const warnings = status?.warnings ?? [];
   return (
     <footer className="status-bar">
       <span className="status-space">{space.title} 창</span>
-      {waiting > 0 && (
-        <button className="quiet state" data-state="feedback" onClick={onFeedback}>
-          <StateMark state="feedback" /> 피드백 대기 {waiting}
-        </button>
-      )}
       {status &&
         agentsOf(status).map((agent) => (
           <AgentStatus key={agent.id} agent={agent} onOpenSettings={onOpenSettings} />

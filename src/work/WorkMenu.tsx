@@ -1,15 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ComponentType, type MouseEvent, useState } from "react";
 import { BotMenu } from "../bots/BotMenu.tsx";
-import { AgentIcon, DocumentIcon, HistoryIcon, MoreIcon, PlusIcon, SessionIcon, WorkflowIcon } from "../icons.tsx";
+import { AgentIcon, DocumentIcon, HistoryIcon, MoreIcon, PlusIcon, SearchIcon, SessionIcon, WorkflowIcon } from "../icons.tsx";
 import { elapsed } from "../inbox/items.ts";
 import { PaneMenu } from "../pane-menu.tsx";
 import { below, type Point, Popover } from "../popover.tsx";
 import type { Secretary } from "../secretary/model.ts";
 import { StateMark } from "../state.tsx";
 import { type State, STATE_NAMES, STATES } from "../states.ts";
+import { Connections } from "./Connections.tsx";
 import { ItemMenu, RemoveDialog, RenameField } from "./ItemDialogs.tsx";
-import { filterWork, type WorkItem, type WorkKind } from "./items.ts";
+import { filterWork, grouped, type WorkItem, type WorkKind } from "./items.ts";
 import { renameWork } from "./listing.ts";
 import type { Work } from "./use-work.ts";
 import "./work.css";
@@ -34,16 +35,26 @@ interface WorkMenuProps {
   notify(message: string): void;
 }
 
-/** The bots that are always there, and everything that is or was worked on in this window. */
+/**
+ * From what is used most to what is only set up now and then: the secretary, everything that is or was
+ * worked on in this window, the bots, and what connects to the outside.
+ */
 export function WorkMenu({ secretary, work, items, current, onOpen, onSecretary, onRemoved, notify }: WorkMenuProps) {
   const [state, setState] = useState<State | "">("");
   const [search, setSearch] = useState("");
+  const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState<{ item: WorkItem; at: Point }>();
   /** The key of the item whose name is being changed. */
   const [renaming, setRenaming] = useState("");
   const [removing, setRemoving] = useState<WorkItem>();
   const shown = filterWork(items, state, search);
 
+  const toggleSearch = () => {
+    // Nothing may stay out of the list because of words that cannot be seen.
+    setSearch("");
+    setState("");
+    setSearching(!searching);
+  };
   const rename = async (item: WorkItem, name: string | null) => {
     setRenaming("");
     if (name === null) return;
@@ -65,10 +76,17 @@ export function WorkMenu({ secretary, work, items, current, onOpen, onSecretary,
   };
   return (
     <nav className="work-menu" aria-label="봇과 작업">
-      <BotMenu secretary={secretary} slack={work.slack} onOpen={onOpen} onSecretary={onSecretary} />
+      <button className="quiet row work-row work-secretary" onClick={onSecretary}>
+        <AgentIcon />
+        <strong className="work-title">비서</strong>
+        <span className="work-meta">{secretary.ready ? (secretary.model ?? "준비됨") : "연결 안 됨"}</span>
+      </button>
 
       <div className="work-head">
         <h2>작업</h2>
+        <button className="quiet" aria-label="작업 찾기" title="이름과 상태로 찾기" aria-pressed={searching} onClick={toggleSearch}>
+          <SearchIcon />
+        </button>
         <Popover label={<PlusIcon />} title="새로 열기">
           {(close) => (
             <PaneMenu
@@ -80,23 +98,26 @@ export function WorkMenu({ secretary, work, items, current, onOpen, onSecretary,
           )}
         </Popover>
       </div>
-      <div className="work-filter">
-        <input
-          type="search"
-          aria-label="작업 찾기"
-          placeholder="작업 찾기"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <select aria-label="상태" value={state} onChange={(event) => setState(event.target.value as State | "")}>
-          <option value="">모든 상태</option>
-          {STATES.map((state) => (
-            <option key={state} value={state}>
-              {STATE_NAMES[state]}
-            </option>
-          ))}
-        </select>
-      </div>
+      {searching && (
+        <div className="work-filter">
+          <input
+            type="search"
+            autoFocus
+            aria-label="작업 찾기"
+            placeholder="작업 찾기"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <select aria-label="상태" value={state} onChange={(event) => setState(event.target.value as State | "")}>
+            <option value="">모든 상태</option>
+            {STATES.map((state) => (
+              <option key={state} value={state}>
+                {STATE_NAMES[state]}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {work.engine && (
         <div className="note work-note" title={work.engine}>
           Evoroute가 응답하지 않아 맡긴 작업의 상태를 볼 수 없습니다. <button onClick={startEngine}>켜기</button>
@@ -107,29 +128,40 @@ export function WorkMenu({ secretary, work, items, current, onOpen, onSecretary,
           {error}
         </p>
       ))}
-      <ul>
-        {shown.map((item) => (
-          <li key={item.key}>
-            {item.key === renaming ? (
-              <RenameField title={item.title} onDone={(name) => rename(item, name)} />
-            ) : (
-              <Row
-                item={item}
-                current={current.has(item.key)}
-                onOpen={() => onOpen(item.open.kind, item.open.params)}
-                onMenu={(at) => setMenu({ item, at })}
-              />
-            )}
-          </li>
+      <div className="work-list">
+        {grouped(shown).map(({ title, items }) => (
+          <section key={title} aria-label={title}>
+            <h3>{title}</h3>
+            <ul>
+              {items.map((item) => (
+                <li key={item.key}>
+                  {item.key === renaming ? (
+                    <RenameField title={item.title} onDone={(name) => rename(item, name)} />
+                  ) : (
+                    <Row
+                      item={item}
+                      current={current.has(item.key)}
+                      onOpen={() => onOpen(item.open.kind, item.open.params)}
+                      onMenu={(at) => setMenu({ item, at })}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
-      {shown.length === 0 && (
-        <p className="empty">{items.length > 0 ? "찾는 작업이 없습니다." : "아직 작업이 없습니다. +를 눌러 시작하세요."}</p>
-      )}
+        {shown.length === 0 && (
+          <p className="empty">{items.length > 0 ? "찾는 작업이 없습니다." : "아직 작업이 없습니다. +를 눌러 시작하세요."}</p>
+        )}
+      </div>
       <button className="quiet row work-row work-past" onClick={() => onOpen("records")}>
         <HistoryIcon />
         <span className="work-title">지난 기록</span>
       </button>
+      <div className="work-below">
+        <BotMenu slack={work.slack} onOpen={onOpen} />
+        <Connections slack={work.slack} onOpen={onOpen} />
+      </div>
       {menu && (
         <ItemMenu
           at={menu.at}
@@ -172,11 +204,11 @@ function Row({ item, current, onOpen, onMenu }: RowProps) {
   };
   return (
     <div className="work-item" onContextMenu={onContextMenu}>
-      <button className="quiet row work-row" title={item.title} aria-current={current || undefined} onClick={onOpen}>
+      <button className="quiet row work-row" title={[item.title, item.state && STATE_NAMES[item.state]].filter(Boolean).join(" · ")} aria-current={current || undefined} onClick={onOpen}>
         <Icon />
         <span className="work-title">
           {item.title}
-          <small>{[item.detail, item.state && STATE_NAMES[item.state], time].filter(Boolean).join(" · ")}</small>
+          <small>{[item.detail, time].filter(Boolean).join(" · ")}</small>
         </span>
         {item.state && <StateMark state={item.state} />}
       </button>

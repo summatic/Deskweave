@@ -75,4 +75,4 @@ Slack과 카카오톡은 따로 준비해야 합니다: [Slack 연결](docs/guid
 
 ## 라이선스
 
-[MIT](LICENSE)
+[MIT](LICENSE). 함께 들어 있는 글꼴 [Pretendard](https://github.com/orioncactus/pretendard)는 [SIL Open Font License 1.1](src/design/fonts/LICENSE.txt)입니다.

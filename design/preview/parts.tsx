@@ -109,6 +109,17 @@ function Parts() {
           글 속의 <code>코드</code>
         </span>
       </Part>
+      <Part title="접는 묶음 · .fold">
+        <details className="fold">
+          <summary>
+            스킬 <small>없음</small>
+          </summary>
+        </details>
+        <details className="fold" open>
+          <summary>가드레일</summary>
+          <p className="muted">지시문과 달리 봇이 어길 수 없습니다.</p>
+        </details>
+      </Part>
       <Part title="말풍선 · Avatar, .bubble, .day">
         <Avatar name="다라" />
         <div className="bubble">다른 사람이 쓴 글</div>

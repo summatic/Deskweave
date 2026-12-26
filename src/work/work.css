@@ -63,6 +63,11 @@
   padding-bottom: 0;
 }
 
+.work-head > h2 {
+  flex: 1;
+}
+
+.work-head > button,
 .work-head .popover > button {
   padding: var(--space-4);
 }
@@ -99,11 +104,25 @@
   border-color: var(--muted);
 }
 
-.work-menu ul {
+/* Gets all the room that the rest leaves. */
+.work-list {
+  flex: 1;
   min-height: 0;
-  margin: 0;
-  padding: 0 0 var(--space-8);
+  padding-bottom: var(--space-8);
   overflow-y: auto;
+}
+
+.work-list h3 {
+  margin: 0;
+  padding: var(--space-8) var(--space-8) var(--space-2);
+  font-size: var(--font-small);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.work-menu ul {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -111,7 +130,7 @@
   position: relative;
 }
 
-/* Over the state, which the row's own text says as well. */
+/* Over the state, which the title of the row says as well. */
 .work-more {
   position: absolute;
   top: 50%;
@@ -138,20 +157,45 @@
 }
 
 .work-menu > .work-past {
-  margin-top: auto;
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
 
-.bot-head {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
+/* However many bots there are, the work above stays in reach. */
+.work-below {
+  flex: none;
+  max-height: 45%;
+  margin: 0 calc(-1 * var(--space-8));
+  padding: 0 var(--space-8) var(--space-6);
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
 }
 
-/* However many bots there are, the work below stays in reach. */
-.bot-list {
-  flex: none;
-  max-height: 40%;
-  overflow-y: auto;
+.menu-part {
+  position: relative;
+  padding-top: var(--space-4);
+}
+
+.menu-part summary {
+  font-size: var(--font-small);
+  color: var(--muted);
+}
+
+.menu-part summary > small {
+  margin-left: auto;
+  font-size: var(--font-small);
+}
+
+.menu-part-actions {
+  position: absolute;
+  top: var(--space-4);
+  right: 0;
+  display: flex;
+  align-items: center;
+}
+
+.menu-part-actions > button {
+  padding: var(--space-4);
+  color: var(--muted);
+  font-size: var(--font-small);
 }

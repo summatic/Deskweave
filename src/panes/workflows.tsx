@@ -286,7 +286,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
             ))}
           </ul>
         )}
-        <button aria-pressed={view === "levels"} onClick={() => setParams({ view: view === "levels" ? "edit" : "levels" })}>
+        <button className="quiet row" aria-pressed={view === "levels"} onClick={() => setParams({ view: view === "levels" ? "edit" : "levels" })}>
           난이도별 모델
         </button>
       </nav>
@@ -406,11 +406,13 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                   >
                     노드 추가
                   </button>
-                  <button disabled={!draft} onClick={() => guarded(save)}>
+                  <button className={draft ? "primary" : undefined} disabled={!draft} onClick={() => guarded(save)}>
                     {draft ? "저장" : "저장됨"}
                   </button>
-                  <button onClick={remove}>워크플로우 삭제</button>
-                  <span className="muted">노드를 고르면 할 일과 모델을 정하고, 아래쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
+                  <button className="quiet muted flow-last" onClick={remove}>
+                    워크플로우 삭제
+                  </button>
+                  <span className="muted flow-hint">노드를 고르면 할 일과 모델을 정하고, 아래쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
                 </div>
                 <div className="flow-canvas">
                   <Graph

@@ -13,7 +13,7 @@ import { adopt, beginSide, beginTopic, cancelTask, closeSide, hearAgain, lookAga
 import "./chat.css";
 
 interface ChatProps {
-  /** How many things wait for the user's decision. */
+  /** How many things wait for the user's decision, if they are not on the screen already. */
   waiting: number;
   /** Runs that failed and that the user has not looked at. */
   failed: Item[];
@@ -332,26 +332,28 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
           {task.result?.applied && <p>원본 폴더에 적용했습니다. 커밋은 직접 해 주세요.</p>}
           {task.error && <p className="error">{task.error}</p>}
           <div>
-            {task.workflow && (
-              <button
-                onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}
-              >
-                워크플로우 보기
-              </button>
-            )}
-            {task.versions > 0 && (
-              <button onClick={() => onOpen("task-result", { task: task.id })}>
-                {task.result ? "결과 보기" : "이전 결과 보기"}
-              </button>
-            )}
-            {task.result?.applied && task.folder && (
-              <button onClick={() => onOpen("changes", { folder: task.folder })}>적용한 변경 보기</button>
-            )}
+            {/* What to do next has a frame, and what can be looked at has none. */}
             {task.state === "feedback" && <button onClick={onFeedback}>피드백 주기</button>}
             {task.state === "failed" && <button onClick={() => run(retryTask(task.id))}>다시 실행</button>}
             {task.hold && <button onClick={() => run(lookAgain())}>지금 확인</button>}
             {canCancel(task) && (
               <button onClick={() => run(cancelTask(task.id))}>멈추기</button>
+            )}
+            {task.versions > 0 && (
+              <button className="quiet" onClick={() => onOpen("task-result", { task: task.id })}>
+                {task.result ? "결과 보기" : "이전 결과 보기"}
+              </button>
+            )}
+            {task.result?.applied && task.folder && (
+              <button className="quiet" onClick={() => onOpen("changes", { folder: task.folder })}>적용한 변경 보기</button>
+            )}
+            {task.workflow && (
+              <button
+                className="quiet"
+                onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}
+              >
+                워크플로우 보기
+              </button>
             )}
           </div>
         </div>

@@ -52,7 +52,7 @@ export function SendReview({ send, onOpen }: SendReviewProps) {
         <button disabled={sending} onClick={() => decide("drop")}>
           {waits ? "보내지 않기" : "닫기"}
         </button>
-        <button onClick={() => (kakao ? onOpen("kakao", {}) : onOpen("slack", { channel: send.channel, manage: false }))}>
+        <button className="quiet" onClick={() => (kakao ? onOpen("kakao", {}) : onOpen("slack", { channel: send.channel, manage: false }))}>
           <ChannelIcon /> {kakao ? "카카오톡 보기" : "채널 보기"}
         </button>
       </div>
