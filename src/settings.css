@@ -228,7 +228,7 @@
 }
 
 .assistants strong {
-  width: 40px;
+  width: 68px;
 }
 
 .assistants > div :is(select, input) {

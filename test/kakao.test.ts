@@ -45,5 +45,11 @@ test("rooms stand as in KakaoTalk's list, and one out of view is still there", (
 });
 
 test("a folded menu tells only of news from KakaoTalk", () => {
-  assert.deepEqual(["안 읽은 방 1개", "읽지 못함", "방 2개", "꺼짐"].map(kakaoNews), ["카카오톡 안 읽은 방 1개", "카카오톡 읽지 못함", "", ""]);
+  const views = [
+    view({ rooms: ["가족"], seen: [room("가족", "3")] }),
+    view({ rooms: ["가족"], problem: "꺼져 있습니다" }),
+    view({ rooms: ["가족"], seen: [room("가족"), room("모임", "2")] }),
+    view({ rooms: ["가족"], enabled: false, seen: [room("가족", "3")] }),
+  ];
+  assert.deepEqual(views.map(kakaoNews), ["카카오톡 안 읽은 방 1개", "카카오톡 읽지 못함", "", ""]);
 });

@@ -8,6 +8,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tauri::{Manager, WebviewWindow};
 
 use crate::attention::Turn;
+use crate::language::{self, Language};
 use crate::notify::{self, Notice};
 use crate::space::{replace_file, Space, SpaceDirs};
 
@@ -15,6 +16,7 @@ use crate::space::{replace_file, Space, SpaceDirs};
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct General {
+    pub language: Language,
     pub awake: KeepAwake,
 }
 
@@ -105,6 +107,10 @@ impl General {
     pub fn of(home: &Path) -> Self {
         read(&general_file(home)).unwrap_or_default()
     }
+
+    pub fn save(&self, home: &Path) -> Result<(), String> {
+        write(&general_file(home), self)
+    }
 }
 
 impl Preferences {
@@ -175,7 +181,7 @@ pub fn general(window: WebviewWindow) -> Result<General, String> {
 /// Runs on the main thread on purpose, like the two below: async commands could save an older choice last.
 #[tauri::command]
 pub fn save_general(window: WebviewWindow, general: General) -> Result<(), String> {
-    write(&general_file(&home_of(&window)?), &general)
+    general.save(&home_of(&window)?)
 }
 
 #[tauri::command(async)]
@@ -210,8 +216,8 @@ pub fn try_notice(window: WebviewWindow) -> Result<(), String> {
     notify::show(&Notice {
         space: dirs.space,
         id: format!("try:{}", crate::attention::now()),
-        title: "Deskweave · 시험 알림".into(),
-        body: format!("{} 창", dirs.name()),
+        title: language::say("Deskweave · 시험 알림", &[]),
+        body: language::say("{0} 창", &[&dirs.name()]),
         sound: Preferences::of(&dirs).notices.sound,
     });
     Ok(())

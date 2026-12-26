@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use crate::attention::{agent_name, now, Item, Open, Turn};
 use crate::evoroute::{Evoroute, Status};
+use crate::language;
 use crate::space::Space;
 use crate::workflows::Workflows;
 
@@ -81,7 +82,7 @@ fn not_started(schedules: &[Value], now: u64) -> Vec<Item> {
             items.push(Item {
                 id: format!("run:schedule:{}", text_of(&turn["id"])),
                 turn: Turn::NotStarted,
-                agent: "예약 실행".into(),
+                agent: language::say("예약 실행", &[]),
                 title: text_of(&schedule["name"]).to_string(),
                 detail: turn["error"].as_str().map(str::to_string),
                 since: Some(at),
@@ -133,7 +134,7 @@ fn item(mission: &Value, turn: Turn, detail: Option<&str>) -> Item {
     let workflow = text_of(&mission["workflow_id"]);
     let (agent, open) = match workflow.strip_prefix("dw-") {
         Some(workflow) => (
-            "워크플로우".to_string(),
+            language::say("워크플로우", &[]),
             Open {
                 kind: "workflows",
                 params: json!({ "workflow": workflow, "view": "run", "run": id }),
@@ -143,7 +144,7 @@ fn item(mission: &Value, turn: Turn, detail: Option<&str>) -> Item {
             let agents = rows(mission, "agents").iter().filter_map(Value::as_str);
             let names: Vec<_> = agents.map(agent_name).collect();
             let name = if names.is_empty() {
-                "맡긴 작업".to_string()
+                language::say("맡긴 작업", &[])
             } else {
                 names.join(", ")
             };

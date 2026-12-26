@@ -38,7 +38,7 @@ export interface RecordsParams {
 const REFRESH_MS = 5000;
 const TYPING_MS = 250;
 const NONE: Found = { entries: [], more: false, works: [], nodes: [] };
-const when = new Intl.DateTimeFormat("ko", { dateStyle: "medium", timeStyle: "short" });
+const when = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short" });
 
 const ACTIONS = { approve: "승인", reject: "반려", revise: "수정 지시", answer: "답변", retry: "다시 시도" };
 const KINDS: [string, string][] = [

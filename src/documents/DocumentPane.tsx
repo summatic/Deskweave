@@ -35,9 +35,9 @@ interface Props extends PaneProps<DocumentParams> {
 }
 
 const REFRESH_MS = 3000;
-const time = new Intl.DateTimeFormat("ko", { dateStyle: "short", timeStyle: "short" });
+const time = new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeStyle: "short" });
 
-export const byPath = (a: Entry, b: Entry) => a.path.localeCompare(b.path, "ko");
+export const byPath = (a: Entry, b: Entry) => a.path.localeCompare(b.path, "ko-KR");
 export const newestFirst = (a: Entry, b: Entry) => b.modified_ms - a.modified_ms;
 
 function useListing(source: Source, visible: boolean) {

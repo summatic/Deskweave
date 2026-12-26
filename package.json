@@ -7,6 +7,7 @@
     "dev": "vite",
     "design": "vite --port 1430 --open /design/preview/",
     "build": "tsc --noEmit && vite build",
+    "locale": "node locale/update.ts",
     "test": "node --test test/*.test.ts",
     "tauri": "tauri"
   },

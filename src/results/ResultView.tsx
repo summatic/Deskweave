@@ -24,7 +24,7 @@ interface ResultViewProps extends ResultParams {
   notify(message: string): void;
 }
 
-const time = new Intl.DateTimeFormat("ko", { dateStyle: "short", timeStyle: "short" });
+const time = new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeStyle: "short" });
 
 function useVersions(task: string) {
   // The chat is read anew after every change of the records, so its tasks tell when to look again.
