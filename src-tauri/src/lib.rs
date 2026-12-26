@@ -22,6 +22,7 @@ pub mod instructions;
 pub mod joined;
 pub mod kakao;
 pub mod knowledge;
+pub mod language;
 pub mod layout;
 pub mod learn;
 pub mod links;
@@ -68,8 +69,10 @@ use device::Device;
 use documents::{Listing, Source};
 use herdr::{Controller, Herdr, TerminalCommand};
 use history::Histories;
+use language::Language;
 use login::{Agent, LoginEvent, Logins};
 use models::Models;
+use preferences::General;
 use space::{Space, SpaceDirs};
 
 /// One terminal shown in one window. The ID belongs to the view and not to the terminal, so closing
@@ -161,6 +164,40 @@ fn rename_space(window: WebviewWindow, name: String) -> Result<String, String> {
     let name = dirs.name();
     let _ = window.set_title(&window_title(&name));
     Ok(name)
+}
+
+/// Opens the pages of both windows again, because much of what they show is made only once.
+#[tauri::command(async)]
+fn set_language(
+    app: AppHandle,
+    views: State<'_, Views>,
+    logins: State<'_, Logins>,
+    language: Language,
+) -> Result<(), String> {
+    let home = app.path().home_dir().map_err(|err| err.to_string())?;
+    General {
+        language,
+        ..General::of(&home)
+    }
+    .save(&home)?;
+    language::start(language);
+    for space in Space::ALL {
+        let Some(window) = app.get_webview_window(space.id()) else {
+            continue;
+        };
+        // The new page connects to its terminals itself.
+        views
+            .open
+            .lock()
+            .unwrap()
+            .retain(|_, view| view.space != space);
+        logins.cancel_all(space);
+        let _ = window.set_title(&window_title(&SpaceDirs::new(&home, space).name()));
+        let mut page = window.url().map_err(|err| err.to_string())?;
+        page.set_query(Some(language::query()));
+        window.navigate(page).map_err(|err| err.to_string())?;
+    }
+    Ok(())
 }
 
 /// Shown by macOS where it lists windows, not in the window itself.
@@ -419,6 +456,7 @@ pub fn run() {
         .manage(attention::Attention::default())
         .invoke_handler(tauri::generate_handler![
             space_info,
+            set_language,
             rename_space,
             drive::drive_status,
             drive::drive_connect,
@@ -596,14 +634,19 @@ pub fn run() {
             app.manage(Device::open(app.handle())?);
             app.manage(Histories::open(app.handle())?);
             let home = app.path().home_dir()?;
+            language::start(General::of(&home).language);
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
-                let window = WebviewWindowBuilder::new(app, space.id(), WebviewUrl::default())
-                    .title(window_title(&SpaceDirs::new(&home, space).name()))
-                    .inner_size(1200.0, 760.0)
-                    // Tauri's own file drop handling would swallow the drags that move panes.
-                    .disable_drag_drop_handler()
-                    .position(80.0 + offset, 80.0 + offset);
+                let window = WebviewWindowBuilder::new(
+                    app,
+                    space.id(),
+                    WebviewUrl::App(language::page().into()),
+                )
+                .title(window_title(&SpaceDirs::new(&home, space).name()))
+                .inner_size(1200.0, 760.0)
+                // Tauri's own file drop handling would swallow the drags that move panes.
+                .disable_drag_drop_handler()
+                .position(80.0 + offset, 80.0 + offset);
                 // The page's header takes the place of the title bar and leaves room for its buttons.
                 #[cfg(target_os = "macos")]
                 let window = window

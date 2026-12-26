@@ -1,7 +1,7 @@
 /** How a list of messages is divided. No DOM here, for the tests. */
 
-const DAY = new Intl.DateTimeFormat("ko", { month: "long", day: "numeric", weekday: "long" });
-const CLOCK = new Intl.DateTimeFormat("ko", { hour: "numeric", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "long" });
+const CLOCK = new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit" });
 /** After so long a silence the name is shown again. */
 const PAUSE_MS = 5 * 60_000;
 

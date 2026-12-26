@@ -1,5 +1,4 @@
 import { KakaoRow, useKakao } from "../kakao/KakaoRow.tsx";
-import { kakaoNews } from "../kakao/model.ts";
 import { CONNECTIONS, PaneIcon } from "../pane-menu.tsx";
 import { PANES } from "../registry.ts";
 import type { Settings } from "../slack/model.ts";
@@ -15,7 +14,7 @@ interface ConnectionsProps {
 export function Connections({ slack, onOpen }: ConnectionsProps) {
   const kakao = useKakao();
   return (
-    <MenuPart title="연결" news={kakao ? kakaoNews(kakao.status) : ""} folded>
+    <MenuPart name="connections" title="연결" news={kakao?.news} folded>
       {CONNECTIONS.map((kind) => {
         if (kind === "slack") return <SlackRow key={kind} slack={slack} onOpen={onOpen} />;
         if (kind === "kakao") return kakao && <KakaoRow key={kind} {...kakao} onOpen={onOpen} />;

@@ -1,6 +1,8 @@
 import { type ReactNode, useState } from "react";
 
 interface MenuPartProps {
+  /** Keeps its state under this name, whatever the title says. */
+  name: string;
   title: string;
   /** Shown beside the title while the part is folded. */
   news?: string;
@@ -12,8 +14,8 @@ interface MenuPartProps {
 }
 
 /** A part of the left menu under the work list. It stays folded or open as the user left it. */
-export function MenuPart({ title, news, folded = false, actions, children }: MenuPartProps) {
-  const key = `menu-part:${title}`;
+export function MenuPart({ name, title, news, folded = false, actions, children }: MenuPartProps) {
+  const key = `menu-part:${name}`;
   const [open, setOpen] = useState((localStorage.getItem(key) ?? (folded ? "folded" : "open")) === "open");
   return (
     <section className="menu-part" aria-label={title}>

@@ -6,8 +6,16 @@ import { Check, Pick, Problem, useSaved } from "./fields.tsx";
 
 /** Mirrors `General` in src-tauri/src/preferences.rs. */
 interface General {
+  language: "system" | "ko" | "en";
   awake: "off" | "working" | "scheduled";
 }
+
+/** Each in its own words, so that whoever cannot read the page still finds theirs. */
+const LANGUAGES = [
+  ["system", "시스템 설정 따라가기"],
+  ["ko", "한국어"],
+  ["en", "English"],
+] as const;
 
 const AWAKE = [
   ["off", "막지 않음"],
@@ -27,9 +35,23 @@ export function GeneralSettings({ space, onRename }: { space: SpaceInfo; onRenam
     () => invoke<General>("general"),
     (general) => invoke("save_general", { general }),
   );
+  const [problem, setProblem] = useState("");
   return (
     <>
       <WindowName title={space.title} onRename={onRename} />
+      <section>
+        <h3>언어 · 두 창에 함께 적용됩니다</h3>
+        {value && (
+          <Pick
+            label="언어 (Language)"
+            hint="바꾸면 두 창의 화면을 새로 엽니다. 보내거나 저장하지 않은 글은 사라집니다. 터미널과 작업은 계속됩니다."
+            value={value.language}
+            options={LANGUAGES}
+            onChange={(language) => void invoke("set_language", { language }).catch((reason) => setProblem(String(reason)))}
+          />
+        )}
+        <Problem>{problem}</Problem>
+      </section>
       <section>
         <h3>Mac · 두 창에 함께 적용됩니다</h3>
         {value && (

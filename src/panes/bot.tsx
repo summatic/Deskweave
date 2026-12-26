@@ -152,8 +152,8 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
           <Lines label="막을 파일" placeholder={".env\nsecrets/**"} lines={bot.limits.files} onChange={(files) => limit({ files })}>
             한 줄에 하나씩, 작업 폴더 기준. 봇의 도구로 읽고 고치는 것을 막습니다.
           </Lines>
-          <Count label="최대 차례 수" most={1000} value={bot.limits.max_turns} onChange={(max_turns) => limit({ max_turns })} />
-          <Count label="최대 시간(분)" most={60} value={bot.max_minutes} onChange={(max_minutes) => change({ max_minutes })} />
+          <Count label="최대 차례 수" most={1000} empty="제한 없음" value={bot.limits.max_turns} onChange={(max_turns) => limit({ max_turns })} />
+          <Count label="최대 시간(분)" most={60} empty="60" value={bot.max_minutes} onChange={(max_minutes) => change({ max_minutes })} />
         </div>
         <label className="bot-check">
           <input type="checkbox" checked={bot.limits.no_web} onChange={(event) => limit({ no_web: event.target.checked })} />
@@ -482,11 +482,13 @@ function Lines({ label, placeholder, lines, onChange, children }: LinesProps) {
 interface CountProps {
   label: string;
   most: number;
+  /** Shown while it is empty. */
+  empty: string;
   value: number | null;
   onChange(value: number | null): void;
 }
 
-function Count({ label, most, value, onChange }: CountProps) {
+function Count({ label, most, empty, value, onChange }: CountProps) {
   return (
     <label>
       {label}
@@ -495,7 +497,7 @@ function Count({ label, most, value, onChange }: CountProps) {
         min={1}
         max={most}
         step={1}
-        placeholder={label.includes("시간") ? `${most}` : "제한 없음"}
+        placeholder={empty}
         value={value ?? ""}
         onChange={(event) => onChange(event.target.value === "" ? null : Math.round(event.target.valueAsNumber))}
       />

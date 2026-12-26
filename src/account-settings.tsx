@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type AgentId, agentsOf } from "./accounts.ts";
+import { coreText } from "./language.ts";
 import type { SpaceInfo } from "./pane.ts";
 import type { Accounts } from "./use-accounts.ts";
 
@@ -162,7 +163,7 @@ function AgentRow({ row: { id, name, state, detail }, space, shared, onChange }:
     onEvent.onmessage = (event) => {
       if (current !== attempt.current) return;
       if (event.type === "failed") {
-        finish(event.message);
+        finish(coreText(event.message));
       } else if (event.type === "done") {
         finish("");
         void refresh();

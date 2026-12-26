@@ -574,7 +574,7 @@ export const answers: Record<string, Answer> = {
   kakao_view: is(kakao),
   kakao_enable: is<KakaoView>({ ...kakao, enabled: false }),
   device_view: is<DeviceView>({ state: "off", problem: null, size: [1080, 2400], busy: false }),
-  general: is({ awake: "off" }),
+  general: is({ language: "system", awake: "off" }),
   login_item: is(false),
   preferences: is<Preferences>({
     notices: { answer: true, done: true, stuck: true, sound: false, quiet: { from: 22 * 60, to: 8 * 60 } },
