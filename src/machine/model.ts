@@ -24,6 +24,12 @@ export const STATE_TEXT: Record<MachineView["state"], string> = {
   lost: "끊김 · 저절로 다시 연결합니다",
 };
 
+/** For the narrow menu. Its own page tells the rest. */
+export function menuText(view: MachineView | null): string {
+  if (!view?.machine) return "연결 안 됨";
+  return view.state === "lost" ? "끊김" : view.state === "connected" ? view.machine.host : "연결하는 중…";
+}
+
 /** Null if it is not one that can be opened. The core checks it again. */
 export function portOf(text: string): number | null {
   const port = /^\d{4,5}$/.test(text.trim()) ? Number(text) : 0;

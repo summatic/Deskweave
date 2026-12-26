@@ -53,7 +53,7 @@ function Question({ item, onOpen }: { item: Item; onOpen(): void }) {
       <h3>{item.title || item.agent}</h3>
       <p className="feedback-meta">{[item.agent, elapsed(item.since, Date.now())].filter(Boolean).join(" · ")}</p>
       {Answer ? <Answer item={item} /> : item.detail && <pre>{item.detail}</pre>}
-      <button onClick={onOpen}>{item.open.kind === "terminal" ? "터미널에서 답하기" : "작업 보기"}</button>
+      <button className={Answer ? "quiet" : undefined} onClick={onOpen}>{item.open.kind === "terminal" ? "터미널에서 답하기" : "작업 보기"}</button>
     </article>
   );
 }
@@ -81,24 +81,6 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
     <article className="card" data-state="feedback">
       <h3>{task.title}</h3>
       <p>{conclusion}</p>
-      <div className="feedback-row">
-        <button onClick={() => onOpen("task-result", { task: task.id })}>
-          <DocumentIcon /> {artifact.title}
-          {version > 1 && ` v${version}`}
-        </button>
-        {changes && (
-          <button onClick={() => onOpen("task-changes", { task: task.id, title: task.title })}>
-            <ChangesIcon /> 바뀐 코드
-          </button>
-        )}
-        {task.workflow && (
-          <button onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}>
-            <WorkflowIcon /> 워크플로우
-          </button>
-        )}
-      </div>
-      <Facts title="확인한 것" lines={verification.map(({ what, result }) => `${what}: ${result}`)} />
-      <Facts title="확인하지 못한 것" lines={limits} />
       {feedback && (
         <>
           <p className="feedback-question">{feedback.question}</p>
@@ -110,6 +92,24 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
           ))}
         </>
       )}
+      <div className="feedback-row">
+        <button className="quiet" onClick={() => onOpen("task-result", { task: task.id })}>
+          <DocumentIcon /> {artifact.title}
+          {version > 1 && ` v${version}`}
+        </button>
+        {changes && (
+          <button className="quiet" onClick={() => onOpen("task-changes", { task: task.id, title: task.title })}>
+            <ChangesIcon /> 바뀐 코드
+          </button>
+        )}
+        {task.workflow && (
+          <button className="quiet" onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}>
+            <WorkflowIcon /> 워크플로우
+          </button>
+        )}
+      </div>
+      <Facts title="확인한 것" lines={verification.map(({ what, result }) => `${what}: ${result}`)} />
+      <Facts title="확인하지 못한 것" lines={limits} />
       {notes > 0 && <p className="feedback-meta">결과에 단 코멘트 {notes}개는 수정 지시나 답과 함께 전달됩니다.</p>}
       <textarea
         aria-label="피드백"
@@ -120,12 +120,12 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
       />
       <div className="feedback-row">
         {feedback && (
-          <button disabled={sending || empty} onClick={() => decide("answer")}>
+          <button className="primary" disabled={sending || empty} onClick={() => decide("answer")}>
             답 보내기
           </button>
         )}
         {status !== "failed" && (
-          <button className="primary" disabled={sending} onClick={() => decide("approve")}>
+          <button className={feedback ? undefined : "primary"} disabled={sending} onClick={() => decide("approve")}>
             {changes ? "승인하고 원본에 적용" : "승인"}
           </button>
         )}

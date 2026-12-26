@@ -7,8 +7,8 @@ import { describeKakao, type KakaoView } from "./model.ts";
 
 const REFRESH_MS = 5000;
 
-/** KakaoTalk in the list on the left. Only the personal window has it. */
-export function KakaoRow({ onOpen }: { onOpen(kind: string): void }) {
+/** What the left menu says about KakaoTalk. Null in the work window, which does not have it. */
+export function useKakao(): { status: string; problem: string } | null {
   const here = getCurrentWebviewWindow().label === "personal";
   const [view, setView] = useState<KakaoView | null>(null);
   const [problem, setProblem] = useState("");
@@ -28,11 +28,15 @@ export function KakaoRow({ onOpen }: { onOpen(kind: string): void }) {
     REFRESH_MS,
   );
   if (!here) return null;
+  return { status: problem ? "읽지 못함" : describeKakao(view), problem: (problem || view?.problem) ?? "" };
+}
+
+export function KakaoRow({ status, problem, onOpen }: { status: string; problem: string; onOpen(kind: string): void }) {
   return (
-    <button className="quiet row work-row" title={(problem || view?.problem) ?? ""} onClick={() => onOpen("kakao")}>
+    <button className="quiet row work-row" title={problem} onClick={() => onOpen("kakao")}>
       <ChannelIcon />
       <span className="work-title">카카오톡</span>
-      <span className="work-meta">{problem ? "읽지 못함" : describeKakao(view)}</span>
+      <span className="work-meta">{status}</span>
     </button>
   );
 }

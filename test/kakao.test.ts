@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choices, describeKakao, type KakaoView, talks } from "../src/kakao/model.ts";
+import { choices, describeKakao, kakaoNews, type KakaoView, talks } from "../src/kakao/model.ts";
 import type { Send } from "../src/slack/model.ts";
 
 const room = (name: string, unread = "") => ({ name, unread, last: "", time: "" });
@@ -42,4 +42,8 @@ test("rooms stand as in KakaoTalk's list, and one out of view is still there", (
   const seen = [room("모임", "2"), room("비밀"), room("가족")];
   const list = talks(view({ rooms: ["먼 방", "가족", "모임"], seen }), []);
   assert.deepEqual(list.map(({ name, unread }) => [name, unread]), [["모임", "2"], ["가족", ""], ["먼 방", ""]]);
+});
+
+test("a folded menu tells only of news from KakaoTalk", () => {
+  assert.deepEqual(["안 읽은 방 1개", "읽지 못함", "방 2개", "꺼짐"].map(kakaoNews), ["카카오톡 안 읽은 방 1개", "카카오톡 읽지 못함", "", ""]);
 });

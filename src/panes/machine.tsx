@@ -96,7 +96,7 @@ function MachinePane({ space, visible, open }: PaneProps) {
           </section>
           <Ports machine={machine} connected={view.state === "connected"} onSave={save} onOpen={(port) => run("machine_open_port", { port })} />
           <footer>
-            <button onClick={() => run("machine_forget")}>연결 끊기</button>
+            <button className="quiet muted" onClick={() => run("machine_forget")}>연결 끊기</button>
             <p className="muted">그 컴퓨터의 터미널과 진행 중인 일은 계속됩니다.</p>
           </footer>
         </>
@@ -157,7 +157,7 @@ function Ports({ machine, connected, onSave, onOpen }: PortsProps) {
           <button disabled={!connected} onClick={() => onOpen(port)}>
             브라우저에서 열기
           </button>
-          <button onClick={() => void onSave({ ...machine, ports: machine.ports.filter((other) => other !== port) })}>빼기</button>
+          <button className="quiet muted" onClick={() => void onSave({ ...machine, ports: machine.ports.filter((other) => other !== port) })}>빼기</button>
         </div>
       ))}
       <form className="machine-form" onSubmit={add}>

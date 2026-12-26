@@ -197,12 +197,21 @@ export function removal({ kind, state }: WorkItem): { text: string; action: stri
   return { text: `목록에서만 지웁니다. 기록과 결과 파일은 남고, ${back}`, action: "삭제" };
 }
 
-/** What needs the user, then what runs, then open terminals, then the rest. */
+/** The parts of the list from top to bottom: what needs the user, what goes on, and then what is only there to be opened. */
+const GROUPS = ["내 답을 기다림", "진행 중", "터미널", "최근 일", "문서"];
+
 function rank({ state, kind }: WorkItem): number {
   if (state === "feedback") return 0;
-  if (state === "running") return 1;
-  return kind === "session" ? 2 : 3;
+  if (state === "running" || state === "waiting") return 1;
+  if (kind === "session") return 2;
+  return kind === "document" ? 4 : 3;
 }
+
+/** Puts a list that is in order into its parts. Empty ones are left out. */
+export const grouped = (items: WorkItem[]): { title: string; items: WorkItem[] }[] =>
+  GROUPS.map((title, index) => ({ title, items: items.filter((item) => rank(item) === index) })).filter(
+    ({ items }) => items.length > 0,
+  );
 
 const plain = (text: string) => text.normalize("NFC").toLowerCase();
 

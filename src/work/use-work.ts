@@ -10,6 +10,7 @@ const REFRESH_MS = 5000;
 
 export interface Work extends Omit<Sources, "tasks" | "agents" | "listing"> {
   slack: Settings | null;
+  machine: MachineView | null;
   /** Why the delegated work is not listed. Empty if it is. */
   engine: string;
   /** What else could not be read. */
@@ -20,7 +21,7 @@ export interface Work extends Omit<Sources, "tasks" | "agents" | "listing"> {
 /** The work list as it was last read, for panes that show a part of it. Reading stays in one place. */
 export const WorkContext = createContext<{ items: WorkItem[]; engine: string; refresh(): void }>({ items: [], engine: "", refresh() {} });
 
-const NONE = { workflows: [], missions: [], place: null, terminals: [], documents: [], slack: null, engine: "", errors: [] };
+const NONE = { workflows: [], missions: [], place: null, terminals: [], documents: [], slack: null, machine: null, engine: "", errors: [] };
 
 /** Reads the window's work every few seconds. It does not start Evoroute, which costs memory. */
 export function useWork(): Work {
@@ -50,6 +51,7 @@ export function useWork(): Work {
         terminals: valueOf(terminals) ?? [],
         documents: valueOf(documents)?.entries ?? [],
         slack: valueOf(slack),
+        machine: valueOf(machine),
         engine: missions.status === "rejected" ? String(missions.reason) : "",
         errors: failed.map(({ reason }) => String(reason)),
       });

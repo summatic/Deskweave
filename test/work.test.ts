@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Item } from "../src/inbox/items.ts";
 import type { MissionSummary } from "../src/panes/agents-model.ts";
 import type { Task } from "../src/secretary/model.ts";
-import { atWork, canStop, failedRuns, filterWork, isAbout, itemOf, removal, type Sources, workItems } from "../src/work/items.ts";
+import { atWork, canStop, failedRuns, filterWork, grouped, isAbout, itemOf, removal, type Sources, workItems } from "../src/work/items.ts";
 
 const mission = (id: string, workflow_id: string, status: string, created_at = 1): MissionSummary => ({
   id,
@@ -62,6 +62,17 @@ test("terminals get the state of the agent in them", () => {
     ["Claude Code", "running"],
     ["터미널 1", null],
   ]);
+});
+
+test("the list is in parts, from what needs the user to documents", () => {
+  const items = workItems({
+    ...none,
+    missions: [mission("m1", "x", "succeeded", 9), mission("m2", "x", "queued"), mission("m3", "x", "waiting_input"), mission("m4", "x", "running")],
+    documents: [{ path: "a.md", modified_ms: 99 }],
+  });
+  const parts = grouped(items);
+  assert.deepEqual(parts.map(({ title, items }) => [title, items.length]), [["내 답을 기다림", 1], ["진행 중", 2], ["최근 일", 1], ["문서", 1]]);
+  assert.deepEqual(parts.flatMap(({ items }) => items), items);
 });
 
 test("the list is narrowed by state and by text in either Unicode form", () => {

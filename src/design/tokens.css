@@ -58,7 +58,7 @@
   /* The same in every theme: pages that agents made expect white, and a device's screen is black. */
   --paper: #ffffff;
   --screen: #000000;
-  font: var(--font-body) / 1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
+  font: var(--font-body) / 1.5 "Pretendard Variable", -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
 }
 
 :root[data-space="work"] {

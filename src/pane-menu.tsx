@@ -45,16 +45,19 @@ export function PaneIcon({ kind }: { kind: string }) {
   return <Icon />;
 }
 
+/** What reaches outside the window. The left menu lists them in a part of their own. */
+export const CONNECTIONS: readonly string[] = ["slack", "kakao", "github", "drive", "device", "machine"];
+
 /** By what the user wants to do. The most used come first. */
 const GROUPS: [title: string, kinds: readonly string[]][] = [
   ["일 시작하기", ["terminal", "workflows", "agents"]],
-  ["살펴보기", ["manage", "changes", "schedules", "records"]],
-  ["연결", ["github", "drive", "slack", "kakao", "device", "machine"]],
+  ["살펴보기", ["changes", "schedules", "records", "manage"]],
+  ["연결", CONNECTIONS],
   ["오른쪽 패널", SIDE_KINDS],
 ];
 
 interface PaneMenuProps {
-  /** Only what opens in this zone. */
+  /** Only what opens in this zone. Without one, what has no place in the left menu or a tab at the right already. */
   zone?: ZoneName;
   onOpen(kind: string): void;
 }
@@ -64,7 +67,8 @@ export function PaneMenu({ zone, onOpen }: PaneMenuProps) {
   const grouped = new Set(GROUPS.flatMap(([, kinds]) => kinds));
   const rest = [...PANES].filter(([kind, pane]) => pane.listed !== false && !grouped.has(kind)).map(([kind]) => kind);
   const groups = [...GROUPS, ["그 밖에", rest] as const].filter(
-    ([, kinds]) => kinds.length > 0 && (!zone || (kinds === SIDE_KINDS) === (zone === "side")),
+    ([, kinds]) =>
+      kinds.length > 0 && (kinds === SIDE_KINDS) === (zone === "side") && (zone !== undefined || kinds !== CONNECTIONS),
   );
   return groups.map(([title, kinds]) => (
     <div key={title} className="menu-group" role="group" aria-label={title}>

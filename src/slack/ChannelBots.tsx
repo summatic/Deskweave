@@ -37,16 +37,6 @@ export function ChannelBots({ slack, onOpen }: ChannelBotsProps) {
           </button>
         );
       })}
-      <button className="quiet row work-row" onClick={() => onOpen("slack", slack?.agents.length ? undefined : { manage: true })}>
-        <ChannelIcon />
-        <span className="work-title">Slack</span>
-        <span className="work-meta">{describe(slack)}</span>
-      </button>
     </>
   );
-}
-
-function describe(slack: Settings | null): string {
-  if (!slack?.team) return "연결 안 됨";
-  return slack.enabled ? `채널 ${slack.channels.length}개` : "꺼짐";
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hostOf, newTerminalOn, portOf } from "../src/machine/model.ts";
+import { hostOf, type MachineView, menuText, newTerminalOn, portOf } from "../src/machine/model.ts";
 import { type Sources, terminalTitle, workItems } from "../src/work/items.ts";
 
 test("a terminal says which machine it is on, unless it is this one", () => {
@@ -18,6 +18,11 @@ test("delegated work says where it runs only if that is another machine", () => 
   };
   assert.equal(detail("studio"), "맡긴 작업 · studio");
   assert.equal(detail(null), "맡긴 작업");
+});
+
+test("the menu names the machine while it is there", () => {
+  const view = (state: MachineView["state"]) => ({ machine: { host: "studio", work: false, ports: [] }, state }) as unknown as MachineView;
+  assert.deepEqual([null, view("connected"), view("lost")].map(menuText), ["연결 안 됨", "studio", "끊김"]);
 });
 
 test("only ports that a user's program can have are taken", () => {

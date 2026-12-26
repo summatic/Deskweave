@@ -77,6 +77,15 @@
   min-width: 120px;
 }
 
+/* Away from what is used while drawing. */
+.flow-last {
+  margin-left: auto;
+}
+
+.flow-hint {
+  flex-basis: 100%;
+}
+
 .flow-name {
   font-weight: 600;
 }
