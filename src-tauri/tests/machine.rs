@@ -5,6 +5,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -73,6 +74,26 @@ fn network() -> Option<Child> {
     }
 }
 
+/// Gives each connection to a server of its own. The server of macOS needs the connection itself: without
+/// an address to write down it ends the session (`setaudit_addr failed`).
+fn serve(server: String) -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut child = Command::new("sh")
+                .args(["-c", &server])
+                .stdin(OwnedFd::from(stream.try_clone().unwrap()))
+                .stdout(OwnedFd::from(stream))
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            thread::spawn(move || child.wait());
+        }
+    });
+    port
+}
+
 impl Test {
     fn new() -> Self {
         // Unix socket paths are limited to about 100 bytes, so the folder has to be short.
@@ -104,14 +125,18 @@ impl Test {
         let network = network();
         let sudo = || Command::new("sudo").args(["-n", "true"]).output();
         let enter = match &network {
-            Some(child) => format!("nsenter -n -t {} ", child.id()),
-            None if sudo().is_ok_and(|it| it.status.success()) => "sudo -n ".into(),
-            None => String::new(),
+            Some(child) => format!("nsenter -n -t {}", child.id()),
+            None if sudo().is_ok_and(|it| it.status.success()) => "sudo -n".into(),
+            None => "env".into(),
         };
+        let port = serve(format!(
+            "exec {enter} /usr/sbin/sshd -i -f {ssh}/sshd -E {ssh}/log",
+            ssh = ssh.display()
+        ));
         fs::write(
             ssh.join("config"),
             format!(
-                "Host studio\n  ProxyCommand {enter}/usr/sbin/sshd -i -f {ssh}/sshd -E {ssh}/log\n  \
+                "Host studio\n  HostName 127.0.0.1\n  Port {port}\n  HostKeyAlias studio\n  \
                  IdentityFile {ssh}/user\n  IdentitiesOnly yes\n  \
                  UserKnownHostsFile {ssh}/known\n  StrictHostKeyChecking yes\n\
                  \x20 RemoteCommand exit 9\n  ControlPersist yes\n",
@@ -179,35 +204,10 @@ impl Test {
             if Instant::now() > deadline {
                 let log = fs::read_to_string(self.root.join("ssh/log")).unwrap();
                 let end = log.len().saturating_sub(3000);
-                panic!("not {state}: {view}\n{}\n{}", &log[end..], self.compare());
+                panic!("not {state}: {view}\n{}", &log[end..]);
             }
             thread::sleep(Duration::from_millis(50));
         }
-    }
-
-    /// For now: which setting makes the server of macOS end the connection.
-    fn compare(&self) -> String {
-        let script = r#"
-cd "$1/ssh"
-for root in "" "sudo -n "; do
-  for without in none UsePAM SetEnv 'UsePAM|SetEnv'; do
-    grep -vE "^($without) " sshd > try-sshd
-    : > try-log
-    printf 'Host studio\n ProxyCommand %s/usr/sbin/sshd -i -f %s/try-sshd -E %s/try-log\n' "$root" "$PWD" "$PWD" > try
-    printf ' IdentityFile %s/user\n IdentitiesOnly yes\n UserKnownHostsFile %s/known\n' "$PWD" "$PWD" >> try
-    echo "=== root='$root' without=$without"
-    /usr/bin/ssh -F try studio 'echo "ok $HOME $SHELL"' < /dev/null 2>&1
-    echo "exit $?"
-    tail -n 25 try-log
-  done
-done
-"#;
-        let output = Command::new("bash")
-            .args(["-c", script, "compare"])
-            .arg(&self.root)
-            .output()
-            .unwrap();
-        String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
     fn allow(&self) {
