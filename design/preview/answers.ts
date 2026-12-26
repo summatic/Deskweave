@@ -418,6 +418,7 @@ const bot: Bot = {
   hooks: [{ on: "after_tool", tools: "Edit", run: "npm run lint" }],
   max_minutes: 30,
   knows: { documents: ["요리"], skills: ["글다듬기"], remembers: true },
+  mcp: [{ name: "notes", tools: ["search"] }],
   ignored: [],
 };
 
@@ -514,6 +515,7 @@ export const answers: Record<string, Answer> = {
     { name: "글다듬기", description: "한국어 글의 맞춤법과 띄어쓰기를 확인할 때" },
     { name: "표만들기", description: "흩어진 숫자를 표로 정리할 때" },
   ]),
+  bot_servers: is(["notes", "calendar"]),
   bot_memory: is("- 제목에는 마침표를 찍지 않는다\n- 재료의 양은 숟가락으로 적는다\n"),
   bot_records: is<BotRecord[]>([{ bot: "b1", done: 12, failed: 1, average_ms: 4 * MINUTE + 20_000, last: now - 2 * HOUR }]),
   evoroute_start: is<EngineStatus>({ state: "running", address: "127.0.0.1", version: "0.0.1" }),

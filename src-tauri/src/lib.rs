@@ -27,6 +27,7 @@ pub mod learn;
 pub mod links;
 pub mod login;
 pub mod login_item;
+pub mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
 pub mod models;
@@ -482,6 +483,7 @@ pub fn run() {
             knowledge::bot_skills,
             knowledge::bot_memory,
             knowledge::bot_memory_save,
+            mcp::bot_servers,
             workflows::workflow_library,
             workflows::workflow_save,
             workflows::workflow_delete,

@@ -30,8 +30,8 @@ use crate::workflows::Workflows;
 use far::Far;
 
 /// 0.6 starts agents through the launcher. An older one would give them its own, looser limits. 0.7
-/// can pause a run, and 0.8 keeps the limits of a bot.
-const MIN_VERSION: (u32, u32) = (0, 8);
+/// can pause a run, 0.8 keeps the limits of a bot, and 0.9 starts its MCP servers.
+const MIN_VERSION: (u32, u32) = (0, 9);
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Checking an agent asks it a short question, which Evoroute stops after 40 seconds.
@@ -669,7 +669,8 @@ mod tests {
             ("0.4.0", false),
             ("0.6.0", false),
             ("0.7.0", false),
-            ("0.8.0", true),
+            ("0.8.0", false),
+            ("0.9.0", true),
             ("1.0.0", true),
             ("", false),
             ("x", false),

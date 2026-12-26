@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use tauri::WebviewWindow;
 
 use crate::core::workflow::WEB_TOOLS;
-pub use crate::core::workflow::{Bot, Hook, Knowledge, Limits, Moment};
+pub use crate::core::workflow::{Bot, Hook, Knowledge, Limits, McpServer, Moment};
 use crate::evoroute::{checked, Agent, Mode};
 use crate::workflows::{workflows_for, Choice, Node, Worker, Workflow, Workflows};
 
@@ -73,6 +73,9 @@ fn write(bot: &Bot, others: &[Field]) -> String {
     if bot.knows.remembers {
         head.push(("remembers", json!(true)));
     }
+    if !bot.mcp.is_empty() {
+        head.push(("mcp", json!(bot.mcp)));
+    }
     if bot.paused {
         head.push(("paused", json!(true)));
     }
@@ -127,6 +130,7 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
         max_minutes: None,
         paused: false,
         knows: Knowledge::default(),
+        mcp: Vec::new(),
         ignored: Vec::new(),
     };
     let mut fields: Vec<Field> = Vec::new();
@@ -175,6 +179,7 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
             "review",
             "paused",
             "remembers",
+            "mcp",
             "hooks",
         ];
         if own.contains(&key.as_str()) && several {
@@ -215,6 +220,10 @@ fn read(id: &str, text: &str) -> Result<(Bot, Vec<Field>), String> {
             }
             "remembers" => {
                 bot.knows.remembers = value.as_bool().ok_or(bad("true나 false로 적어 주세요."))?
+            }
+            "mcp" => {
+                bot.mcp = serde_json::from_value(value.clone())
+                    .map_err(|_| bad("서버의 name과 tools를 목록으로 적어 주세요."))?
             }
             "hooks" => bot.hooks = read_hooks(&value).ok_or(bad("읽을 수 없는 훅이 있습니다."))?,
             _ => {
@@ -467,11 +476,15 @@ impl Workflows {
             })?;
             bot.take(node, level);
         }
-        let knows = |node: &Node| node.bot.as_ref().is_some_and(|bot| !bot.knows.is_empty());
-        if let Some(node) = staffed.nodes.iter().find(|node| knows(node)) {
+        let has_more = |bot: &Bot| !bot.knows.is_empty() || !bot.mcp.is_empty();
+        let nodes = &staffed.nodes;
+        if let Some(node) = nodes
+            .iter()
+            .find(|it| it.bot.as_deref().is_some_and(has_more))
+        {
             if self.engine.is_elsewhere() {
                 return Err(format!(
-                    "‘{}’ 노드: 다른 컴퓨터의 Evoroute에서는 봇의 참고 문서, 스킬, 기억을 쓸 수 없습니다.",
+                    "‘{}’ 노드: 다른 컴퓨터의 Evoroute에서는 봇의 참고 문서, 기억, 스킬, MCP를 쓸 수 없습니다.",
                     node.name
                 ));
             }
@@ -544,6 +557,10 @@ mod tests {
                 skills: vec!["pdf".into()],
                 remembers: true,
             },
+            mcp: vec![McpServer {
+                name: "notes".into(),
+                tools: vec!["search".into()],
+            }],
             ignored: Vec::new(),
         }
     }
@@ -555,6 +572,7 @@ mod tests {
         plain.limits = Limits::default();
         plain.hooks.clear();
         plain.knows = Knowledge::default();
+        plain.mcp.clear();
         for bot in [bot(), plain] {
             assert_eq!(read("b1", &write(&bot, &[])).unwrap().0, bot);
         }
@@ -586,6 +604,7 @@ mod tests {
     #[test]
     fn what_cannot_be_followed_is_refused() {
         for (field, reason) in [
+            ("mcp: [\"notes\"]", "name"),
             ("permissionMode: bypassPermissions", "acceptEdits"),
             ("description: |\n  long", "한 줄"),
             ("hooks: {\"SessionStart\":[]}", "훅"),
@@ -614,6 +633,12 @@ mod tests {
             .contains("Claude Code만"));
         bot.limits = Limits::default();
         bot.hooks.clear();
+        let codex = bot.can_use(Space::Personal, Mode::Ask, Agent::Codex);
+        assert!(codex.unwrap_err().contains("MCP"));
+        bot.mcp[0].tools.clear();
+        bot.mode = Mode::Change;
+        assert!(bot.check(Space::Personal).unwrap_err().contains("쓸 도구"));
+        bot.mcp.clear();
         bot.knows = Knowledge::default();
         assert_eq!(bot.guard(), None);
         assert_eq!(bot.check(Space::Personal), Ok(()));

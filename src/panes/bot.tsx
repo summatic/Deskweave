@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { type Bot, givable, type Hook, type Knowledge, type Moment, MOMENTS, MOST_NAME, needsClaude, newBot, NOTHING, type Skill, summaries, tidy } from "../bots/model.ts";
+import { type Bot, givable, type Hook, type Knowledge, type McpServer, type Moment, MOMENTS, MOST_NAME, needsClaude, newBot, NOTHING, type Skill, summaries, tidy } from "../bots/model.ts";
 import { deleteBot, saveBot, useBots } from "../bots/store.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { ChoicePicker } from "../workflows/ChoicePicker.tsx";
@@ -120,6 +120,15 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
 
       <Fold name="스킬" set={set.skills}>
         <Skills space={space.root} chosen={bot.knows?.skills ?? []} onChange={(skills) => know({ skills })} />
+      </Fold>
+
+      <Fold name="MCP" set={set.mcp} open={other !== "" && !!bot.mcp}>
+        {other && bot.mcp && (
+          <p className="error" role="alert">
+            {other}는 봇의 MCP를 쓰지 못합니다. Claude Code를 고르거나 이 설정을 비워 주세요.
+          </p>
+        )}
+        <Servers mode={bot.mode} chosen={bot.mcp ?? []} onChange={(mcp) => change({ mcp: mcp.length > 0 ? mcp : undefined })} />
       </Fold>
 
       <Fold name="가드레일" set={set.guardrails} open={other !== "" && needsClaude(bot)}>
@@ -344,6 +353,58 @@ function Skills({ space, chosen, onChange }: ChosenProps & { space: string }) {
   );
 }
 
+interface ServersProps {
+  mode: Mode;
+  chosen: McpServer[];
+  onChange(chosen: McpServer[]): void;
+}
+
+function Servers({ mode, chosen, onChange }: ServersProps) {
+  const [servers, setServers] = useState<string[]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    invoke<string[]>("bot_servers").then(setServers, (cause) => setError(String(cause)));
+  }, []);
+  const names = [...new Set([...(servers ?? []), ...chosen.map(({ name }) => name)])];
+  return (
+    <>
+      <p>
+        이 창의 Claude Code에 등록한 서버입니다. 이 창의 터미널에서 <code>claude mcp add --scope user</code>로 더합니다. 고른 서버만 켜고, 적은
+        도구는 묻지 않고 씁니다. 글을 보내거나 지우는 도구는 꼭 필요할 때만 적어 주세요.
+      </p>
+      {servers?.length === 0 && <p>아직 등록한 서버가 없습니다.</p>}
+      {names.map((name) => {
+        const server = chosen.find((other) => other.name === name);
+        return (
+          <div key={name} className="bot-server">
+            <label className="bot-check">
+              <input
+                type="checkbox"
+                checked={!!server}
+                onChange={(event) => onChange(event.target.checked ? [...chosen, { name, tools: [] }] : chosen.filter((other) => other !== server))}
+              />
+              {name}
+              {servers && !servers.includes(name) && <small className="error">찾을 수 없음</small>}
+            </label>
+            {server && (
+              <Lines
+                label={`${name}에서 쓸 도구`}
+                placeholder={"search\nread_page"}
+                lines={server.tools}
+                onChange={(tools) => onChange(chosen.map((other) => (other === server ? { name, tools } : other)))}
+              >
+                한 줄에 하나씩. 이름은 터미널의 Claude Code에서 <code>/mcp</code>로 봅니다.{" "}
+                {mode === "ask" ? "비우면 서버가 읽기 전용이라고 밝힌 도구를 모두 씁니다." : "수정까지 하는 봇은 꼭 적어야 합니다."}
+              </Lines>
+            )}
+          </div>
+        );
+      })}
+      {error && <p className="error">{error}</p>}
+    </>
+  );
+}
+
 /** What the bot has noted so far. Saved by itself, because the bot adds to it meanwhile. */
 function Memory({ id }: { id: string }) {
   const [saved, setSaved] = useState<string>();
@@ -398,7 +459,7 @@ interface LinesProps {
   placeholder: string;
   lines: string[];
   onChange(lines: string[]): void;
-  children: string;
+  children: ReactNode;
 }
 
 function Lines({ label, placeholder, lines, onChange, children }: LinesProps) {

@@ -93,6 +93,9 @@ pub struct Bot {
     pub paused: bool,
     #[serde(default, skip_serializing_if = "Knowledge::is_empty")]
     pub knows: Knowledge,
+    /// MCP servers of the space's Claude Code. Only Claude Code gets them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp: Vec<McpServer>,
     /// Fields of the file that the app keeps but does not follow, by name.
     #[serde(default)]
     pub ignored: Vec<String>,
@@ -129,6 +132,23 @@ impl Knowledge {
             return Err("스킬은 폴더 이름으로 적어 주세요.".into());
         }
         Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct McpServer {
+    pub name: String,
+    /// The tools it may use. Empty for all, which only a bot that changes nothing can have: Claude
+    /// Code then keeps it to the tools that the server calls read-only.
+    #[serde(default)]
+    pub tools: Vec<String>,
+}
+
+impl McpServer {
+    /// Whether Claude Code has the name unchanged in `mcp__<server>__<tool>`.
+    pub fn is_name(name: &str) -> bool {
+        let plain = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+        !name.is_empty() && name.chars().all(plain)
     }
 }
 
@@ -205,6 +225,16 @@ impl Bot {
             ));
         }
         self.knows.check()?;
+        for McpServer { name, tools } in &self.mcp {
+            if !McpServer::is_name(name) || !tools.iter().all(|tool| McpServer::is_name(tool)) {
+                return Err("MCP 서버와 도구의 이름은 영문, 숫자, _, -로만 적어 주세요.".into());
+            }
+            if self.mode == Mode::Change && tools.is_empty() {
+                return Err(format!(
+                    "MCP 서버 ‘{name}’에서 쓸 도구를 적어 주세요. 수정까지 하는 봇은 적은 도구를 묻지 않고 씁니다."
+                ));
+            }
+        }
         match &self.choice {
             Some(choice) => self.can_use(space, self.mode, choice.agent).map(|_| ()),
             None => Ok(()),
@@ -222,6 +252,12 @@ impl Bot {
         if agent != Agent::Claude && self.guard().is_some() {
             return Err(format!(
                 "‘{}’ 봇의 훅과 막을 것, 최대 차례 수는 Claude Code만 지킬 수 있습니다.",
+                self.name
+            ));
+        }
+        if agent != Agent::Claude && !self.mcp.is_empty() {
+            return Err(format!(
+                "‘{}’ 봇의 MCP는 Claude Code에서만 쓸 수 있습니다.",
                 self.name
             ));
         }

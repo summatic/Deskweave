@@ -426,6 +426,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
         max_minutes: Some(5),
         paused: false,
         knows: Knowledge::default(),
+        mcp: Vec::new(),
         ignored: Vec::new(),
     };
     assert_eq!(flows.save_bot(&bot).unwrap(), None);

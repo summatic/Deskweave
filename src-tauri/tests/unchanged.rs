@@ -177,6 +177,7 @@ fn bot() -> Bot {
         max_minutes: Some(5),
         paused: false,
         knows: Knowledge::default(),
+        mcp: Vec::new(),
         ignored: vec![],
     }
 }

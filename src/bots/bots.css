@@ -137,6 +137,11 @@
   gap: var(--space-8);
 }
 
+.bot-server {
+  display: grid;
+  gap: var(--space-8);
+}
+
 .bot-skill {
   align-items: baseline;
 }

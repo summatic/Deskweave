@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use deskweave_lib::attention::Turn;
-use deskweave_lib::bots::{Bot, Knowledge, Limits};
+use deskweave_lib::bots::{Bot, Knowledge, Limits, McpServer};
 use deskweave_lib::chain::Verdict;
 use deskweave_lib::evoroute::{Agent, Evoroute, Mode};
 use deskweave_lib::history::{Query, Recorder};
@@ -302,6 +302,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         max_minutes: None,
         paused: false,
         knows: Knowledge::default(),
+        mcp: Vec::new(),
         ignored: Vec::new(),
     };
     assert_eq!(flows.save_bot(&bot).unwrap(), None);
@@ -332,11 +333,21 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         skills: vec!["pdf".into()],
         remembers: true,
     };
+    bot.mcp = vec![McpServer {
+        name: "notes".into(),
+        tools: vec!["search".into()],
+    }];
     let missing = flows.save_bot(&bot).unwrap().unwrap();
     assert!(missing.contains("‘요리.md’"), "{missing}");
     fs::write(&recipe, "된장").unwrap();
     fs::create_dir_all(&skill).unwrap();
     fs::write(skill.join("SKILL.md"), "---\ndescription: PDF 읽기\n---\n").unwrap();
+    let missing = flows.save_bot(&bot).unwrap().unwrap();
+    assert!(missing.contains("MCP 서버 ‘notes’"), "{missing}");
+    let servers =
+        r#"{"mcpServers":{"notes":{"command":"x","env":{"KEY":"made-up-token"}},"한글":{}}}"#;
+    fs::write(dirs.claude.join(".claude.json"), servers).unwrap();
+    assert_eq!(deskweave_lib::mcp::servers(&dirs), ["notes"]);
     assert_eq!(flows.save_bot(&bot).unwrap(), None);
     staffed.nodes[0].prompt = "$ echo; echo '기억할 것: 된장은 나중에 넣는다'".into();
     assert_eq!(flows.save(&staffed).unwrap(), None);
@@ -352,9 +363,12 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         "- pdf: PDF 읽기 (",
         "memory/bot1.md",
         "Read|Grep|Glob",
+        "mcp__notes__search",
+        "--mcp-config",
     ] {
         assert!(own.contains(part), "{part}: {own}");
     }
+    assert!(!own.contains("made-up-token"), "{own}");
     assert!(flows.delete_bot("bot1").unwrap_err().contains("‘봇’"));
     staffed.nodes[0].mode = Mode::Change;
     assert!(flows.save(&staffed).unwrap().unwrap().contains("읽기만"));

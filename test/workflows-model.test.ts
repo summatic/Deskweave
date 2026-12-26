@@ -165,8 +165,10 @@ test("folders of the second brain can be given as well as its files", () => {
 
 test("a folded part of the form says what is set in it", () => {
   const bot = newBot("b1");
-  assert.deepEqual(summaries(bot), { knowledge: "없음", skills: "없음", guardrails: "읽기만", hooks: "없음" });
+  assert.deepEqual(summaries(bot), { knowledge: "없음", skills: "없음", mcp: "없음", guardrails: "읽기만", hooks: "없음" });
   const knows = { documents: ["a"], skills: ["x", "y"], remembers: true };
-  const set = summaries({ ...bot, knows, review: true, limits: { ...bot.limits, commands: ["git push", ""] } });
-  assert.deepEqual(set, { knowledge: "문서 1개, 기억함", skills: "2개", guardrails: "읽기만, 막을 것 1개, 내가 승인", hooks: "없음" });
+  const mcp = [{ name: "notes", tools: ["search", " "] }];
+  assert.deepEqual(tidy({ ...bot, mcp }).mcp, [{ name: "notes", tools: ["search"] }]);
+  const set = summaries({ ...bot, knows, mcp, review: true, limits: { ...bot.limits, commands: ["git push", ""] } });
+  assert.deepEqual(set, { knowledge: "문서 1개, 기억함", skills: "2개", mcp: "notes", guardrails: "읽기만, 막을 것 1개, 내가 승인", hooks: "없음" });
 });

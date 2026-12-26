@@ -20,6 +20,7 @@ pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::device::sdk::Sdk;
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
 use crate::knowledge;
+use crate::mcp;
 use crate::own_checks::{self, HOW_TO_CHECK};
 use crate::space::SpaceDirs;
 
@@ -267,6 +268,9 @@ impl Workflow {
             }
             if let (Some(known), "claude") = (&known, agent) {
                 guard = Some(known.open(guard));
+            }
+            if let Some(bot) = node.bot.as_ref().filter(|bot| !bot.mcp.is_empty()) {
+                guard = Some(mcp::open(bot, dirs, guard).map_err(|err| problem(&err))?);
             }
             if let Some(guard) = guard {
                 step["guard"] = guard;
