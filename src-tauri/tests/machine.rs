@@ -93,21 +93,24 @@ impl Test {
             format!(
                 "HostKey {ssh}/host\nAuthorizedKeysFile {ssh}/allowed\nStrictModes no\nUsePAM no\n\
                  PermitRootLogin yes\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
-                 PidFile none\nSetEnv HOME={far} SHELL=/bin/bash\n",
+                 PidFile none\nLogLevel DEBUG\nSetEnv HOME={far} SHELL=/bin/bash\n",
                 ssh = ssh.display(),
                 far = far.display(),
             ),
         )
         .unwrap();
         let network = network();
+        let sudo = || Command::new("sudo").args(["-n", "true"]).output();
         let enter = match &network {
             Some(child) => format!("nsenter -n -t {} ", child.id()),
+            // Without root, the server of macOS ends the connection right after the sign-in.
+            None if sudo().is_ok_and(|it| it.status.success()) => "sudo -n ".into(),
             None => String::new(),
         };
         fs::write(
             ssh.join("config"),
             format!(
-                "Host studio\n  ProxyCommand {enter}/usr/sbin/sshd -i -f {ssh}/sshd\n  \
+                "Host studio\n  ProxyCommand {enter}/usr/sbin/sshd -i -f {ssh}/sshd -E {ssh}/log\n  \
                  IdentityFile {ssh}/user\n  IdentitiesOnly yes\n  \
                  UserKnownHostsFile {ssh}/known\n  StrictHostKeyChecking yes\n\
                  \x20 RemoteCommand exit 9\n  ControlPersist yes\n",
@@ -172,7 +175,11 @@ impl Test {
             if view["state"] == state {
                 return view;
             }
-            assert!(Instant::now() < deadline, "not {state}: {view}");
+            if Instant::now() > deadline {
+                let log = fs::read_to_string(self.root.join("ssh/log")).unwrap_or_default();
+                let end = log.len().saturating_sub(3000);
+                panic!("not {state}: {view}\n{}", &log[end..]);
+            }
             thread::sleep(Duration::from_millis(50));
         }
     }
