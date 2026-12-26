@@ -686,6 +686,8 @@ pub fn run() {
                 // The page's header takes the place of the title bar and leaves room for its buttons.
                 #[cfg(target_os = "macos")]
                 let window = window
+                    // For the looks that let the desktop through, see src/looks.ts.
+                    .transparent(true)
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true)
                     .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0));

@@ -8,11 +8,12 @@
 
 무엇을 언제 쓰는지는 [디자인 시스템](../design/system.md)에 있습니다. 여기서는 고치는 방법만 적습니다.
 
-`npm run design`은 앱의 실제 화면을 브라우저에서 엽니다. Rust 빌드도 Mac도 필요 없고, CSS를 저장하면 바로 바뀝니다. 위에서 화면, 테마, 창을 고르고, **모든 테마**로 열 가지를 나란히 봅니다. `npm run tauri dev`가 켜져 있으면 대신 브라우저에서 `http://localhost:1420/design/preview/`를 엽니다. 답은 `design/preview/answers.ts`에 지어낸 값이라 저장하거나 보내는 동작은 되지 않습니다. 터미널과 macOS 웹뷰에서만 다른 모양은 앱에서 확인합니다.
+`npm run design`은 앱의 실제 화면을 브라우저에서 엽니다. Rust 빌드도 Mac도 필요 없고, CSS를 저장하면 바로 바뀝니다. 위에서 화면, 테마, 모양, 창을 고르고, **모든 테마**로 열 가지를 나란히 봅니다. `npm run tauri dev`가 켜져 있으면 대신 브라우저에서 `http://localhost:1420/design/preview/`를 엽니다. 답은 `design/preview/answers.ts`에 지어낸 값이라 저장하거나 보내는 동작은 되지 않습니다. 비치는 배경화면은 흉내 낸 그림입니다. 터미널과 macOS 웹뷰에서만 다른 모양은 앱에서 확인합니다.
 
 | 바꾸거나 더할 것 | 자리 |
 |---|---|
 | 색, 테마 | `src/themes.ts`의 `THEMES`. 글자가 잘 읽히는 대비인지 `npm test`가 확인합니다 |
+| 모양(유리, 빛, 전부 투명, 기본) | 목록은 `src/looks.ts`, 바탕과 빛은 `src/design/tokens.css`의 `data-look`, 조각의 자리는 `src/design/looks.css` |
 | 글자 크기, 간격, 버튼 높이, 모서리, 겹치는 순서, 그림자 | `src/design/tokens.css` |
 | 버튼, 입력칸, 목록의 줄, 카드, 코드, 메뉴, 대화상자, 흐린 글과 오류 글 | `src/design/parts.css` |
 | 아이콘 | `src/icons.tsx` |

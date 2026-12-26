@@ -3,7 +3,6 @@
   box-sizing: border-box;
   padding: var(--space-16);
   overflow-y: auto;
-  background: var(--chrome);
   user-select: text;
 }
 

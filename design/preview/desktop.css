@@ -1,0 +1,8 @@
+/* Stands in for the desktop and for the blur that macOS puts between it and the window. */
+:root:is([data-look="glass"], [data-look="clear"]) {
+  background: linear-gradient(150deg, #16306e, #2c4fa8 28%, #1b2238 48%, #a8642a 74%, #3b2030) fixed;
+}
+
+:root:is([data-look="glass"], [data-look="clear"])[style*="light"] {
+  background: linear-gradient(150deg, #bcd0f2, #e4ebf7 35%, #f2e3cd 65%, #e9bd85) fixed;
+}

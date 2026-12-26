@@ -4,7 +4,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: var(--sheet);
 }
 
 .chat > * {
@@ -156,7 +156,7 @@
 
 .task-card {
   margin-top: var(--space-8);
-  background: var(--chrome);
+  background: var(--task);
 }
 
 .task-card > div {

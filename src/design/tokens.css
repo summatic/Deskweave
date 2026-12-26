@@ -20,6 +20,24 @@
   --drop: color-mix(in srgb, var(--accent) 22%, transparent);
   --veil: color-mix(in srgb, var(--bg) 85%, transparent);
 
+  /* The surfaces, from the window up. A look changes them, see looks.css. */
+  --ground: var(--bg);
+  --frame: var(--chrome);
+  --sheet: var(--bg);
+  --pane: var(--bg);
+  --strip: var(--chrome);
+  --tab: var(--bg);
+  --side: var(--chrome);
+  --card: var(--bg);
+  --task: var(--chrome);
+  /* The light of a look: an edge that catches it, the thread around the field for the secretary, and what waits or runs. */
+  --edge: color-mix(in srgb, var(--text) 13%, transparent);
+  --thread: linear-gradient(100deg, var(--personal), color-mix(in srgb, var(--personal) 25%, var(--chrome)) 45%, color-mix(in srgb, var(--work) 25%, var(--chrome)) 60%, var(--work));
+  --running-edge: conic-gradient(from 215deg, var(--accent), var(--state-running) 18%, var(--line) 34% 70%, var(--accent));
+  --running-glow: 0 0 24px -4px color-mix(in srgb, var(--state-running) 45%, transparent);
+  --waiting-edge: linear-gradient(90deg, transparent, var(--state-feedback), transparent);
+  --waiting-light: linear-gradient(color-mix(in srgb, var(--state-feedback) 12%, transparent), transparent 64px);
+
   /* Text. The user sets --reading-size, for the conversation and documents. A line of the body is 20 pixels high. */
   --font-small: 11px;
   --font-body: 13px;
@@ -63,4 +81,35 @@
 
 :root[data-space="work"] {
   --accent: var(--work);
+}
+
+/* Sheets that lie apart need no other colour for their tabs. */
+:root[data-look]:not([data-look="plain"]) {
+  --frame: transparent;
+  --strip: transparent;
+  --tab: transparent;
+}
+
+/* The desktop shows, blurred by macOS, through the frame and the side panel. What is read for long stays solid. */
+:root[data-look="glass"] {
+  --ground: color-mix(in srgb, var(--chrome) 80%, transparent);
+  --side: color-mix(in srgb, var(--bg) 45%, transparent);
+}
+
+/* The same frame without the desktop, lit in the colour of the window. */
+:root[data-look="glow"] {
+  --ground:
+    radial-gradient(900px 500px at 0 0, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%),
+    radial-gradient(900px 520px at 100% 100%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    var(--chrome);
+}
+
+/* The desktop shows through everything but terminals, menus and dialogs. */
+:root[data-look="clear"] {
+  --ground: color-mix(in srgb, var(--chrome) 50%, transparent);
+  --sheet: color-mix(in srgb, var(--bg) 25%, transparent);
+  --pane: transparent;
+  --side: transparent;
+  --card: color-mix(in srgb, var(--bg) 35%, transparent);
+  --task: color-mix(in srgb, var(--chrome) 45%, transparent);
 }

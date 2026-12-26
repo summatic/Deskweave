@@ -1,0 +1,85 @@
+/*
+ * How the parts of the window lie on it in every look but the plain one: as sheets with room between them.
+ * What the sheets are made of is in tokens.css, and the looks themselves are in src/looks.ts.
+ */
+:root[data-look]:not([data-look="plain"]) {
+  :is(.titlebar, .work-menu, .status-bar) {
+    border-color: transparent;
+  }
+
+  main {
+    padding-right: var(--space-8);
+  }
+
+  .chat,
+  .zone > .workbench {
+    overflow: hidden;
+    border-radius: var(--radius-dialog);
+    box-shadow: inset 0 0 0 1px var(--edge);
+  }
+
+  .zone {
+    border: 0;
+  }
+
+  .zone.side:not([data-large="true"]) {
+    margin-left: var(--space-8);
+  }
+
+  .zone.work[data-open="true"] {
+    margin-top: var(--space-8);
+  }
+
+  .zone.work[data-large="true"] {
+    margin: 0 0 var(--space-8);
+  }
+
+  .work-menu :is(.work-head, .work-past, .work-below) {
+    border-color: var(--edge);
+  }
+
+  .card[data-state="feedback"] {
+    border-top: 1px solid var(--line);
+    background:
+      var(--waiting-edge) top / 100% 2px no-repeat border-box,
+      var(--waiting-light),
+      var(--card);
+  }
+
+  .task-card[data-state="feedback"] {
+    background:
+      var(--waiting-edge) top / 100% 2px no-repeat border-box,
+      var(--waiting-light),
+      var(--task);
+  }
+
+  /* Solid, because the edge is drawn under the whole of it. */
+  :is(.card, .flow-node)[data-state="running"] {
+    border-color: transparent;
+    background:
+      linear-gradient(var(--chrome) 0 0) padding-box,
+      var(--running-edge) border-box;
+    box-shadow: var(--running-glow);
+  }
+
+  .composer > div {
+    border-color: transparent;
+    background:
+      linear-gradient(var(--chrome) 0 0) padding-box,
+      var(--thread) border-box;
+  }
+}
+
+/* The enlarged side panel lies over the conversation, which must not show through it. */
+:root[data-look="glass"] .zone.side[data-large="true"] > .workbench {
+  background: var(--bg);
+}
+
+:root[data-look="clear"] .zone.side[data-large="true"] > .workbench {
+  background: var(--chrome);
+}
+
+/* Without the material that macOS puts behind the window, there is nothing to see through it. */
+:root:not([data-platform="mac"]) {
+  background: var(--chrome);
+}

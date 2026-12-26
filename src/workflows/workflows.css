@@ -7,7 +7,7 @@
   display: grid;
   grid-template-columns: 176px minmax(0, 1fr);
   height: 100%;
-  background: var(--bg);
+  background: var(--pane);
   color: var(--text);
 }
 
@@ -304,7 +304,7 @@
 }
 
 .flow .react-flow {
-  --xy-background-color: var(--bg);
+  --xy-background-color: transparent;
   --xy-background-pattern-color: var(--line);
   --xy-edge-stroke: var(--muted);
   --xy-edge-stroke-selected: var(--accent);
