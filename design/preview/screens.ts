@@ -13,6 +13,8 @@ export const SCREENS: [name: string, kind?: string, params?: object][] = [
   ["예약 실행", "schedules"],
   ["에이전트 관리", "manage"],
   ["봇 설정", "bot", { bot: "b1" }],
+  ["골든셋", "golden", { bot: "b1", view: "set" }],
+  ["봇 평가 결과", "golden", { bot: "b1", view: "results" }],
   ["Second brain", "brain", { path: "요리/된장찌개.md" }],
   ["Artifacts", "artifacts", { path: "검색 속도 개선 t000001 v2.md" }],
   ["GitHub", "github"],

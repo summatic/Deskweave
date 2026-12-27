@@ -15,6 +15,7 @@ use tauri::{State, WebviewWindow};
 
 use crate::desk::Desks;
 use crate::evoroute::checked;
+use crate::golden::is_trial;
 use crate::workflows::{workflows_for, Node, Rest, Workflow, Workflows, OWN_PREFIX};
 
 /// Between the workflow and the first run in the id of the later parts' workflow. IDs have no dash.
@@ -352,6 +353,10 @@ impl Workflows {
         let mut known = HashSet::new();
         let mut rows = Vec::new();
         for mission in missions["missions"].as_array().into_iter().flatten() {
+            // Trials of a bot are no work of the user. `golden` looks after them.
+            if mission["workflow_id"].as_str().is_some_and(is_trial) {
+                continue;
+            }
             let mut row = mission.clone();
             row["part"] = mission["id"].clone();
             let Some((workflow, first)) = origin(mission) else {

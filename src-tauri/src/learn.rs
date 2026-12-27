@@ -17,7 +17,7 @@ use crate::space::{replace_file, SpaceDirs};
 use crate::workflows::{workflows_for, Choice, Level, Workflows};
 
 /// Ends that say nothing about the model.
-const NOT_ITS_FAULT: &[&str] = &[
+pub(crate) const NOT_ITS_FAULT: &[&str] = &[
     "limited",
     "lost",
     "launch",

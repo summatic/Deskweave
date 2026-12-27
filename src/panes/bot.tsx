@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { type Bot, givable, type Hook, type Knowledge, type McpServer, type Moment, MOMENTS, MOST_NAME, needsClaude, newBot, NOTHING, type Skill, summaries, tidy } from "../bots/model.ts";
 import { deleteBot, saveBot, useBots } from "../bots/store.ts";
+import { describeGolden, type Golden, type Summary } from "../golden/model.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { ChoicePicker } from "../workflows/ChoicePicker.tsx";
 import { AGENT_NAMES, type Mode } from "./agents-model.ts";
@@ -14,7 +15,7 @@ interface Params {
 }
 
 /** What a bot is told, which model it runs on and what it may not do. */
-function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Params>) {
+function BotPane({ space, params, setParams, setTitle, open, notify }: PaneProps<Params>) {
   const { bots } = useBots();
   const [draft, setDraft] = useState<Bot | null>(params.draft ?? null);
   const [saving, setSaving] = useState(false);
@@ -210,6 +211,8 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
         </button>
       </Fold>
 
+      {saved && <Evaluations bot={bot.id} open={open} />}
+
       {bot.ignored.length > 0 && (
         <p>봇 파일의 이 항목은 아직 적용하지 않습니다. 지우지 않고 그대로 둡니다: {bot.ignored.join(", ")}</p>
       )}
@@ -222,7 +225,7 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
         <button disabled={saving || (!draft && saved !== undefined)}>{!saved ? "만들기" : draft ? "저장" : "저장됨"}</button>
         {removing ? (
           <>
-            <span>이 봇을 삭제할까요? 되돌릴 수 없습니다. 지난 작업의 결과는 남습니다.</span>
+            <span>이 봇을 삭제할까요? 골든셋과 평가 기록도 지워지고, 되돌릴 수 없습니다. 지난 작업의 결과는 남습니다.</span>
             <button type="button" disabled={saving} onClick={remove}>
               삭제
             </button>
@@ -239,6 +242,25 @@ function BotPane({ space, params, setParams, setTitle, notify }: PaneProps<Param
         )}
       </footer>
     </form>
+  );
+}
+
+/** How the bot did on its golden set. Everything else about that has a pane of its own. */
+function Evaluations({ bot, open }: { bot: string } & Pick<PaneProps, "open">) {
+  const [set, setSet] = useState("");
+  useEffect(() => {
+    Promise.all([invoke<Golden>("golden", { bot }), invoke<Summary[]>("golden_runs", { bot })]).then(
+      ([{ examples }, runs]) => setSet(describeGolden(examples.length, runs)),
+      (cause) => setSet(String(cause)),
+    );
+  }, [bot]);
+  return (
+    <Fold name="골든셋 평가" set={set}>
+      <p>예제와 기대 답을 정해 두고 봇에게 풀게 해 채점합니다. 지시문이나 모델을 바꾼 뒤 나아졌는지 비교할 수 있습니다.</p>
+      <button type="button" onClick={() => open("golden", { bot })}>
+        골든셋 열기
+      </button>
+    </Fold>
   );
 }
 

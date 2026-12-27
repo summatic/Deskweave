@@ -410,7 +410,7 @@ impl Evoroute {
     }
 
     pub fn missions(&self) -> Result<Value, String> {
-        self.call("GET", "/api/missions?limit=50", None)
+        self.call("GET", "/api/missions?limit=100", None)
     }
 
     pub fn mission(&self, id: &str) -> Result<Value, String> {

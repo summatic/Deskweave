@@ -444,9 +444,15 @@ impl Workflows {
                 names.join(", ")
             ));
         }
+        if self.is_on_trial(id)? {
+            return Err(
+                "이 봇을 평가하고 있습니다. 끝나기를 기다리거나 평가를 먼저 멈춰 주세요.".into(),
+            );
+        }
         fs::remove_file(self.folder.join(Self::bot_file(id)?))
             .map_err(|err| format!("삭제 실패: {err}"))?;
-        self.forget(id)
+        self.forget(id)?;
+        self.forget_golden(id)
     }
 
     pub(crate) fn with_bot(&self, id: &str) -> Result<Vec<Workflow>, String> {

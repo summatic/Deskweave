@@ -1,0 +1,91 @@
+.golden {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--space-16);
+  overflow-y: auto;
+}
+
+.golden > * {
+  flex: none;
+  width: 100%;
+  max-width: 860px;
+}
+
+.golden :is(h3, p, ul) {
+  margin: 0;
+}
+
+.golden h3 {
+  font-size: var(--font-body);
+}
+
+.golden :is(form, section, .golden-list) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.golden label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.golden .flow-choice,
+.golden-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.golden-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-12);
+}
+
+.golden-grow {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.golden-list > details > section {
+  padding: var(--space-8) 0;
+}
+
+.golden summary > .golden-grow {
+  white-space: nowrap;
+}
+
+.golden-marks {
+  display: grid;
+  gap: var(--space-12);
+  padding: 0;
+  list-style: none;
+}
+
+.golden pre {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+/* In view while the examples scroll. */
+.golden footer {
+  position: sticky;
+  bottom: calc(-1 * var(--space-16));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-12) 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}

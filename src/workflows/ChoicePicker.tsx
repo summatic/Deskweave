@@ -8,14 +8,16 @@ interface ChoicePickerProps {
   /** Null where the choice is for nodes of both kinds. */
   mode: Mode | null;
   choice: Choice | null;
+  /** The only agents to choose from. All that the window has without it. */
+  only?: AgentName[];
   onChange(choice: Choice): void;
 }
 
 /** An agent, one of its models and an effort. */
-export function ChoicePicker({ label, space, mode, choice, onChange }: ChoicePickerProps) {
+export function ChoicePicker({ label, space, mode, choice, only, onChange }: ChoicePickerProps) {
   const agent = choice?.agent;
   const usable = agentsFor(space, mode);
-  const offered = agentsFor(space, null);
+  const offered = only ?? agentsFor(space, null);
   // Antigravity's model names already hold the effort.
   const effortApplies = choice !== null && (choice.agent !== "agy" || choice.model === "" || choice.effort !== "");
   return (

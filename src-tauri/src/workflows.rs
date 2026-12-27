@@ -19,6 +19,7 @@ use crate::core::way::way;
 pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::device::sdk::Sdk;
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
+use crate::golden::{is_trial, NOBODY_ANSWERS};
 use crate::knowledge;
 use crate::mcp;
 use crate::own_checks::{self, HOW_TO_CHECK};
@@ -32,7 +33,7 @@ pub(crate) const OWN_PREFIX: &str = "dw-";
 const LEVELS_FILE: &str = "levels.json";
 const ASSISTANTS_FILE: &str = "assistants.json";
 const REGISTERED: &str = "registered";
-const MAX_NODES: usize = 30;
+pub(crate) const MAX_NODES: usize = 30;
 /// A node that has a check command gets its failures back this many times in total.
 const CHECKED_ATTEMPTS: usize = 3;
 /// Every question to the user ends an attempt, so a run needs more of them than it has nodes.
@@ -218,7 +219,12 @@ impl Workflow {
             if checks_itself {
                 prompt += &format!("\n\n{HOW_TO_CHECK}");
             }
-            prompt += &format!("\n\n{HOW_TO_ASK}");
+            let ask = if is_trial(id) {
+                NOBODY_ANSWERS
+            } else {
+                HOW_TO_ASK
+            };
+            prompt += &format!("\n\n{ask}");
 
             let mut route = json!({ "agent": agent });
             for (key, value) in [("model", &choice.model), ("effort", &choice.effort)] {
@@ -241,7 +247,12 @@ impl Workflow {
                     check.into()
                 };
                 verify.push(json!({ "type": "command", "run": run }));
-                CHECKED_ATTEMPTS
+                // A trial shows what the bot does by itself.
+                if is_trial(id) {
+                    1
+                } else {
+                    CHECKED_ATTEMPTS
+                }
             } else {
                 1
             };

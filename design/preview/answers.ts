@@ -3,6 +3,7 @@
 import type { Channel } from "@tauri-apps/api/core";
 import type { AccountStatus } from "../../src/accounts.ts";
 import type { Bot, BotRecord, Skill } from "../../src/bots/model.ts";
+import { type Evaluation, type Golden, type Mark, newExample, type Summary, type Trial, verdictOf } from "../../src/golden/model.ts";
 import type { FileChange } from "../../src/changes/ChangedFiles.tsx";
 import type { DeviceView } from "../../src/device/model.ts";
 import type { DriveFile, DriveStatus } from "../../src/drive/model.ts";
@@ -444,6 +445,57 @@ const bot: Bot = {
 
 const resting: Bot = { ...bot, id: "b2", name: "코드 검토자", description: "바뀐 코드에서 버그와 빠진 경우를 찾습니다", choice: claude, mode: "ask", paused: true };
 
+const golden: Golden = {
+  folder: PROJECT,
+  level: "med",
+  judge: { agent: "codex", model: "", effort: "" },
+  examples: [
+    { ...newExample("e1"), prompt: "안내문의 맞춤법을 고쳐 주세요: 내일 뵈요", expected: "내일 봬요", excludes: ["뵈요"] },
+    { ...newExample("e2"), prompt: "회의 알림을 부드러운 말투로 바꿔 주세요: 3시까지 오세요", criteria: ["시각 3시가 그대로 있다", "명령하는 말투가 아니다"] },
+    { ...newExample("e3"), prompt: "이 문단을 두 문장으로 줄여 주세요", expected: "행사는 토요일에 열립니다. 비가 오면 실내로 옮깁니다.", criteria: ["두 문장이다"] },
+    { ...newExample("e4"), prompt: "README의 띄어쓰기를 고쳐 주세요", includes: ["README"], check: "npm run lint" },
+  ],
+};
+const mark = (by: Mark["by"], what: string, passed: boolean | null, reason = "", own: boolean | null = null): Mark => ({ by, what, passed, reason, own });
+const trialOf = (index: number, answer: string, marks: Mark[]): Trial => ({
+  example: golden.examples[index], state: "done", attempt: `a-e${index}`, answer, changes: null, error: null, ms: 40_000 + index * 9000, marks,
+});
+const evaluated = (id: string, begun: number, model: string, instructions: string, trials: Trial[]): Evaluation => ({
+  id, bot: { ...bot, instructions }, choice: { agent: "claude", model, effort: "" }, judge: golden.judge, folder: PROJECT,
+  begun, ended: begun + 6 * MINUTE, stopped: false, problem: null, trials,
+});
+const spelled = trialOf(0, "내일 봬요", [mark("excludes", "뵈요", true), mark("expected", "", true, "기대 답과 같은 문장입니다.", true)]);
+const evaluations: Evaluation[] = [
+  evaluated("g2", now - 20 * MINUTE, "sonnet", bot.instructions, [
+    spelled,
+    trialOf(1, "3시까지 와 주시면 고맙겠습니다.", [
+      mark("judge", "시각 3시가 그대로 있다", true, "답에 ‘3시까지’가 있습니다."),
+      mark("judge", "명령하는 말투가 아니다", true, "‘와 주시면 고맙겠습니다’는 부탁하는 말투입니다."),
+    ]),
+    trialOf(2, "행사는 토요일입니다. 우천 시 실내에서 합니다. 문의는 전화로 주세요.", [
+      mark("expected", "", true, "토요일에 열리고 비가 오면 실내로 옮긴다는 내용이 모두 있습니다."),
+      mark("judge", "두 문장이다", false, "문의를 덧붙여 세 문장입니다."),
+    ]),
+    trialOf(3, "README의 띄어쓰기 네 곳을 고쳤습니다.", [mark("includes", "README", true), mark("command", "npm run lint", true)]),
+  ]),
+  evaluated("g1", now - 26 * HOUR, "haiku", "글을 고칩니다.", [
+    spelled,
+    trialOf(1, "3시까지 꼭 오세요.", [
+      mark("judge", "시각 3시가 그대로 있다", true, "답에 ‘3시까지’가 있습니다."),
+      mark("judge", "명령하는 말투가 아니다", false, "‘꼭 오세요’는 시키는 말투입니다."),
+    ]),
+    trialOf(2, "행사는 토요일에 합니다. 비가 오면 실내에서 합니다.", [
+      mark("expected", "", true, "핵심 두 가지가 모두 있습니다."),
+      mark("judge", "두 문장이다", true, "두 문장입니다."),
+    ]),
+    trialOf(3, "README를 고쳤습니다.", [mark("includes", "README", true), mark("command", "npm run lint", false, "exit 1")]),
+  ]),
+];
+const summaryOf = ({ trials, ...rest }: Evaluation): Summary => {
+  const count = (wanted: string) => trials.filter((trial) => verdictOf(trial) === wanted).length;
+  return { ...rest, total: trials.length, passed: count("pass"), failed: count("fail"), over: trials.length };
+};
+
 const schedules: ScheduleRow[] = [
   {
     id: "sc1",
@@ -537,6 +589,9 @@ export const answers: Record<string, Answer> = {
   ]),
   bot_servers: is(["notes", "calendar"]),
   bot_memory: is("- 제목에는 마침표를 찍지 않는다\n- 재료의 양은 숟가락으로 적는다\n"),
+  golden: is(golden),
+  golden_runs: is(evaluations.map(summaryOf)),
+  golden_run: ({ id }) => evaluations.find((evaluation) => evaluation.id === id),
   bot_records: is<BotRecord[]>([{ bot: "b1", done: 12, failed: 1, average_ms: 4 * MINUTE + 20_000, last: now - 2 * HOUR }]),
   evoroute_start: is<EngineStatus>({ state: "running", address: "127.0.0.1", version: "0.0.1" }),
   evoroute_missions: is({ missions }),
