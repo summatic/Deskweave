@@ -80,9 +80,11 @@ impl Guard {
             &other.records,
             &other.settings,
             &other.engine,
+            &other.browser,
             &own.records,
             &own.settings,
             &own.engine,
+            &own.browser,
         ];
         let open = [&own.root, &own_session, &own.copies, &own.engine_run];
         for dir in denied.into_iter().chain(open) {
@@ -98,6 +100,7 @@ impl Guard {
             .collect::<io::Result<Vec<_>>>()?;
         let mut closed_ports = Space::ALL.map(Space::evoroute_port).to_vec();
         closed_ports.extend(Space::ALL.map(Space::far_port));
+        closed_ports.push(other.space.browser_port());
         for (port, token_file) in evoroute::remotes(&home).map_err(io::Error::other)? {
             // Without the file there is no token to keep.
             denied.extend(token_file.canonicalize());
@@ -159,6 +162,22 @@ impl Guard {
         self.ends_with_app = true;
         self.only_reads = true;
         Ok(self)
+    }
+
+    /// For the browser that agents use through the app. It opens pages that nobody has checked, so it
+    /// changes nothing. `cookies` is the one part of the app's own folder that it can read. It ends by
+    /// itself when the app no longer writes to it.
+    pub fn for_browser(mut self, cookies: &Path) -> io::Result<Self> {
+        self.writable.clear();
+        self.reopened = vec![cookies.canonicalize()?];
+        self.profile_path = self.profile_path.with_extension("browser.sb");
+        self.only_reads = true;
+        Ok(self)
+    }
+
+    /// Ports of this Mac that agents must not reach, for a program that cannot run under the guard.
+    pub fn closed_ports(&self) -> &[u16] {
+        &self.closed_ports
     }
 
     /// Also lets the program write the space's git directory, which its terminals cannot. The profile

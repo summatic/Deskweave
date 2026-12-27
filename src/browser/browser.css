@@ -1,0 +1,42 @@
+.browser {
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--space-16);
+}
+
+.browser h2 {
+  margin: var(--space-16) 0 var(--space-4);
+  font-size: var(--font-body);
+}
+
+.browser p {
+  margin: var(--space-8) 0;
+}
+
+.browser-line,
+.browser-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: var(--space-8) 0;
+}
+
+.browser-line > :first-child,
+.browser-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.browser-line small {
+  display: block;
+}
+
+.browser .settings-check {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.browser .settings-check small {
+  display: block;
+}

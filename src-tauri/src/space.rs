@@ -60,9 +60,14 @@ impl Space {
         self.evoroute_port() + 10
     }
 
+    /// Port where the app offers the browser to the space's agents. Closed to those of the other one.
+    pub fn browser_port(self) -> u16 {
+        self.evoroute_port() + 20
+    }
+
     /// Whether the app itself needs this port for the space.
     pub fn takes(self, port: u16) -> bool {
-        port == self.evoroute_port() || port == self.far_port()
+        [self.evoroute_port(), self.far_port(), self.browser_port()].contains(&port)
     }
 
     pub fn session(self) -> String {
@@ -139,6 +144,8 @@ pub struct SpaceDirs {
     pub copies: PathBuf,
     /// The socket of its tmux server, which runs commands outside the agents' limits.
     pub engine_run: PathBuf,
+    /// The logins of the browser that agents use through the app. Closed to agents too.
+    pub browser: PathBuf,
 }
 
 impl SpaceDirs {
@@ -161,6 +168,7 @@ impl SpaceDirs {
             settings: base.join("settings").join(space.id()),
             copies: evoroute.join("work"),
             engine_run: engine.join("run"),
+            browser: base.join("browser").join(space.id()),
             evoroute,
             engine,
             root,
@@ -394,7 +402,7 @@ pub(crate) fn read_own_file(path: &Path) -> io::Result<Vec<u8>> {
     Ok(content)
 }
 
-fn restrict_to_owner(path: &Path) -> io::Result<()> {
+pub(crate) fn restrict_to_owner(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))
 }

@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
 use crate::awake::Awake;
+use crate::browser;
 pub(crate) use crate::core::agent::agent_name;
 use crate::desk::{Desks, News};
 use crate::herdr::{AgentStatus, Herdr, TerminalAgent};
@@ -32,7 +33,7 @@ const NEWS_FOR_MS: u64 = 60_000;
 type Source = fn(home: &Path, space: Space) -> Result<Vec<Item>, String>;
 
 /// Everything that the window knows to wait, run or be finished. Another kind of agent work needs only its function here.
-const SOURCES: &[Source] = &[terminals, far_terminals, runs];
+const SOURCES: &[Source] = &[terminals, far_terminals, runs, browser::waiting];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
