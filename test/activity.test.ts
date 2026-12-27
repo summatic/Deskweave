@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addTokens, countCalls, progressText, readLog, readTokens, timeline } from "../src/activity/model.ts";
+import { type Activity, addTokens, countCalls, progressText, readLog, readTokens, timeline } from "../src/activity/model.ts";
 
 const lines = (...events: object[]) => events.map((event) => JSON.stringify(event)).join("\r\n");
 const use = (id: string, name: string, input: object, timestamp?: string) => ({ type: "assistant", timestamp, message: { content: [{ type: "tool_use", id, name, input }] } });
@@ -99,4 +99,69 @@ test("the progress names what runs, waits for the user or failed", () => {
   ];
   assert.equal(progressText(nodes), "노드 3개 중 1개 완료 · 지금: 수정");
   assert.equal(progressText([nodes[0], { name: "검토", state: "feedback" }]), "노드 2개 중 1개 완료 · 피드백 대기: 검토");
+});
+
+const call = (one: Activity | undefined) => {
+  assert.ok(one?.kind === "call");
+  return one;
+};
+const inside = (parent_tool_use_id: string, event: object) => ({ ...event, parent_tool_use_id });
+
+test("what a subagent does stands inside the call that started it, at any depth", () => {
+  const all = readLog(
+    lines(
+      use("a", "Agent", { description: "조사", subagent_type: "Explore", prompt: "찾아 줘" }),
+      inside("a", use("b", "Grep", { pattern: "x" })),
+      inside("a", result("b", "없음", { is_error: true })),
+      inside("a", use("c", "Agent", { description: "더 조사", prompt: "더" })),
+      inside("c", use("d", "Read", { file_path: "a.ts" })),
+      inside("c", result("d", "글")),
+      inside("a", result("c", "끝")),
+      result("a", "두 곳입니다"),
+      use("e", "Bash", { command: "ls" }),
+    ),
+    false,
+  );
+  assert.equal(all.length, 2);
+  const agent = call(all[0]);
+  assert.deepEqual([agent.name, agent.target, agent.input, agent.state, agent.output], ["하위 에이전트 · Explore", "조사", "찾아 줘", "done", "두 곳입니다"]);
+  assert.deepEqual(agent.steps!.map((one) => call(one).id), ["b", "c"]);
+  assert.equal(call(call(agent.steps![1]).steps![0]).output, "글");
+  assert.equal(countCalls(all), "하위 에이전트 2개 · 도구 3번 · 실패 1번");
+});
+
+test("a subagent in the background runs until the news of its end", () => {
+  const begun = [
+    use("a", "Agent", { description: "조사", prompt: "찾아 줘" }, "2026-01-01T00:00:00Z"),
+    { ...result("a", "Async agent launched"), tool_use_result: { status: "async_launched" } },
+  ];
+  const end = (status: string) => ({ type: "system", subtype: "task_notification", tool_use_id: "a", status, summary: "찾았습니다", usage: { duration_ms: 7000 } });
+  const read = (...more: object[]) => call(readLog(lines(...begun, ...more), false)[0]);
+  assert.deepEqual([read().state, read().output], ["running", ""]);
+  const done = read(end("completed"));
+  assert.deepEqual([done.state, done.output, done.finished! - done.started!], ["done", "찾았습니다", 7000]);
+  assert.equal(read(end("stopped")).state, "failed");
+});
+
+test("the news of a command in the background changes nothing", () => {
+  const all = readLog(lines(use("a", "Bash", { command: "x" }), { type: "system", subtype: "task_notification", tool_use_id: "a", status: "failed" }), false);
+  assert.equal(call(all[0]).state, "running");
+});
+
+test("steps of a subagent stay together when the line that started it is cut off", () => {
+  const all = readLog(lines(inside("a", use("b", "Bash", { command: "ls" })), inside("a", result("b", "1")), result("a", "끝")), true);
+  assert.equal(all.length, 1);
+  assert.deepEqual([call(all[0]).state, call(all[0]).output, call(all[0]).steps!.length], ["done", "끝", 1]);
+});
+
+test("a subagent of Codex gets its state from the calls after it", () => {
+  const spawn = { id: "i1", type: "collab_tool_call", tool: "spawn_agent", prompt: "조사해 줘", receiver_thread_ids: [], agents_states: {}, status: "in_progress" };
+  const spawned = { ...spawn, receiver_thread_ids: ["t1"], agents_states: { t1: { status: "pending_init", message: null } }, status: "completed" };
+  const wait = (status: string, message: string | null) => ({ type: "item.completed", item: { id: "i2", type: "collab_tool_call", tool: "wait", receiver_thread_ids: ["t1"], agents_states: { t1: { status, message } }, status: "completed" } });
+  const started = [{ type: "item.started", item: spawn }, { type: "item.completed", item: spawned }];
+  const read = (...more: object[]) => readLog(lines(...started, ...more), false);
+  assert.deepEqual([read().length, call(read()[0]).state, call(read()[0]).target], [1, "running", "조사해 줘"]);
+  const closed = call(read(wait("completed", "찾았습니다"), wait("shutdown", null))[0]);
+  assert.deepEqual([closed.state, closed.output], ["done", "찾았습니다"]);
+  assert.equal(call(read(wait("errored", "오류"))[0]).state, "failed");
 });

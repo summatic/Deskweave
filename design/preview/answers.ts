@@ -273,6 +273,11 @@ const LOG = [
   ...used("t3", "Bash", { command: "npm test", description: "테스트 실행" }, 22, { content: "✖ 빈 검색어는 찾지 않습니다\n1 failed", is_error: true }),
   { type: "assistant", message: { content: [{ type: "text", text: "빈 검색어를 따로 다뤄야 합니다. 고치고 다시 돌립니다." }] } },
   ...used("t4", "Edit", { file_path: "src/search.ts", old_string: "readAll()", new_string: "openIndex()" }, 40, { content: "수정했습니다." }),
+  ...used("g1", "Agent", { description: "검색을 쓰는 화면 조사", subagent_type: "Explore", prompt: "검색 함수를 부르는 화면을 모두 찾아 주세요." }, 48, { content: "화면 두 곳에서 부릅니다: 목록, 즐겨찾기" }),
+  ...used("g1a", "Grep", { pattern: "search\\(" }, 49, { content: "src/list.tsx:8\nsrc/favorites.tsx:21" }).map((event) => ({ ...event, parent_tool_use_id: "g1" })),
+  ...used("g1b", "Read", { file_path: "src/favorites.tsx" }, 50, { content: "const found = search(words);" }).map((event) => ({ ...event, parent_tool_use_id: "g1" })),
+  ...used("g2", "Agent", { description: "색인 크기 재기", subagent_type: "general-purpose", prompt: "글 1만 개로 색인의 크기를 재 주세요." }, 52),
+  ...used("g2a", "Bash", { command: "node scripts/measure.js 10000" }, 53).map((event) => ({ ...event, parent_tool_use_id: "g2" })),
   ...used("t5", "Bash", { command: "npm test -- --test-name-pattern='검색'" }, 55),
 ]
   .map((event) => JSON.stringify(event))

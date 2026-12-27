@@ -454,7 +454,8 @@ impl Evoroute {
     }
 
     pub fn log(&self, id: &str) -> Result<Value, String> {
-        let path = format!("/api/attempts/{}/log?tail=200", checked(id)?);
+        // Subagents write into the same log. Evoroute also stops at 256 KB.
+        let path = format!("/api/attempts/{}/log?tail=1000", checked(id)?);
         self.call("GET", &path, None)
     }
 

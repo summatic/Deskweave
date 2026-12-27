@@ -1,4 +1,4 @@
-.activity > ol {
+.activity ol {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -46,6 +46,16 @@
 
 .call > .code {
   max-height: 260px;
+}
+
+/* What a subagent did hangs on a line below it. */
+.call > ol {
+  margin-left: var(--space-24);
+  border-left: 1px solid var(--line);
+}
+
+.call > summary > .icon {
+  flex: none;
 }
 
 .times-rows {
