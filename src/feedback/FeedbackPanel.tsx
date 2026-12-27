@@ -46,6 +46,8 @@ export function FeedbackList({ questions, tasks, sends, onOpen }: FeedbackListPr
   );
 }
 
+const OPEN_TEXT: Record<string, string> = { terminal: "터미널에서 답하기", browser: "로그인하러 가기" };
+
 function Question({ item, onOpen }: { item: Item; onOpen(): void }) {
   const Answer = answers[`../inbox/answers/${item.open.kind}.tsx`];
   return (
@@ -53,7 +55,7 @@ function Question({ item, onOpen }: { item: Item; onOpen(): void }) {
       <h3>{item.title || item.agent}</h3>
       <p className="feedback-meta">{[item.agent, elapsed(item.since, Date.now())].filter(Boolean).join(" · ")}</p>
       {Answer ? <Answer item={item} /> : item.detail && <pre>{item.detail}</pre>}
-      <button className={Answer ? "quiet" : undefined} onClick={onOpen}>{item.open.kind === "terminal" ? "터미널에서 답하기" : "작업 보기"}</button>
+      <button className={Answer ? "quiet" : undefined} onClick={onOpen}>{OPEN_TEXT[item.open.kind] ?? "작업 보기"}</button>
     </article>
   );
 }

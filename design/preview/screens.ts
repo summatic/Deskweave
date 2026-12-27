@@ -22,6 +22,7 @@ export const SCREENS: [name: string, kind?: string, params?: object][] = [
   ["Slack", "slack", { channel: "C1" }],
   ["Slack 봇 관리", "slack", { manage: true }],
   ["카카오톡", "kakao"],
+  ["브라우저", "browser"],
   ["가상 기기", "device"],
   ["다른 컴퓨터", "machine"],
 ];

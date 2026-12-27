@@ -9,6 +9,7 @@ import type { DeviceView } from "../../src/device/model.ts";
 import type { DriveFile, DriveStatus } from "../../src/drive/model.ts";
 import type { Snapshot } from "../../src/inbox/items.ts";
 import type { KakaoView } from "../../src/kakao/model.ts";
+import type { BrowserView } from "../../src/browser/model.ts";
 import type { MachineView } from "../../src/machine/model.ts";
 import type { SpaceInfo } from "../../src/pane.ts";
 import type { EngineStatus, Mission, MissionDetail, MissionSummary } from "../../src/panes/agents-model.ts";
@@ -658,6 +659,19 @@ export const answers: Record<string, Answer> = {
   kakao_view: is(kakao),
   kakao_enable: is<KakaoView>({ ...kakao, enabled: false }),
   device_view: is<DeviceView>({ state: "off", problem: null, size: [1080, 2400], busy: false }),
+  // Not installed yet in the work window, so that both can be seen.
+  browser_view: ({ space }): BrowserView =>
+    space === "work"
+      ? { on: false, sites: [], asked: [], lightpanda: false, chrome: true, window: { state: "closed" }, problem: null }
+      : {
+          on: true,
+          sites: [{ host: "example.com", since: 0 }],
+          asked: [{ host: "shop.example", url: "https://shop.example/login", reason: "지난달 주문 내역을 읽으려고 합니다.", since: 0 }],
+          lightpanda: true,
+          chrome: true,
+          window: { state: "closed" },
+          problem: null,
+        },
   // Connected in the personal window only, so that both can be seen.
   machine_view: ({ space }): MachineView =>
     space === "work"

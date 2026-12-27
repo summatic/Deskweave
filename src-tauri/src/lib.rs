@@ -5,6 +5,7 @@ pub mod attention;
 mod awake;
 pub mod background;
 pub mod bots;
+pub mod browser;
 pub mod chain;
 pub mod changes;
 pub mod contacts;
@@ -67,6 +68,7 @@ use tauri::{
 use tauri_plugin_window_state::StateFlags;
 
 use accounts::{AccountStatus, Connections};
+use browser::Browsers;
 use desk::Desks;
 use device::Device;
 use documents::{Listing, Source};
@@ -557,6 +559,13 @@ pub fn run() {
             knowledge::bot_memory,
             knowledge::bot_memory_save,
             mcp::bot_servers,
+            browser::browser_view,
+            browser::browser_switch,
+            browser::browser_sign_in,
+            browser::browser_extension,
+            browser::browser_finish,
+            browser::browser_forget,
+            browser::browser_dismiss,
             workflows::workflow_library,
             workflows::workflow_save,
             workflows::workflow_delete,
@@ -680,6 +689,7 @@ pub fn run() {
             network::load(&home);
             machine::watch(&home);
             language::start(General::of(&home).language);
+            app.manage(Browsers::open(&home));
             for (index, space) in Space::ALL.into_iter().enumerate() {
                 let offset = 60.0 * index as f64;
                 let window = WebviewWindowBuilder::new(
@@ -735,6 +745,7 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<Device>().leave();
+                app.state::<Browsers>().leave();
                 if let Ok(home) = app.path().home_dir() {
                     machine::leave(&home);
                 }

@@ -37,6 +37,7 @@ export const CalendarIcon = () => <Icon path="M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2.
 export const BranchIcon = () => (
   <Icon path="M5 5.5v5M5 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM5 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM11 6.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM11 6.5c0 2.5-3 2-6 4" />
 );
+export const BrowserIcon = () => <Icon path="M2.5 3.5h11v9h-11zM2.5 6h11M4.5 4.75h1" />;
 export const FolderIcon = () => <Icon path="M2.5 3.5h4L8 5.5h5.5v7h-11z" />;
 export const PhoneIcon = () => <Icon path="M4.5 2.5h7v11h-7zM7 11.5h2" />;
 export const SettingsIcon = () => (

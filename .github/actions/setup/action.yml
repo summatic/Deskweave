@@ -38,6 +38,14 @@ runs:
         echo "b9b12eaeba43acf5671acf3857d947525440b544185a8db34ea557199a090251  $archive" | shasum -a 256 -c
         sudo tar -xzf "$archive" -C /usr/local/bin tmux
         tmux -V
+    - name: Install Lightpanda
+      shell: bash
+      # Chrome comes with the runner.
+      run: |
+        sudo curl -fsSL --retry 5 --retry-all-errors -o /usr/local/bin/lightpanda \
+          "https://github.com/lightpanda-io/browser/releases/download/1.0.11/lightpanda-x86_64-macos"
+        echo "3e7f8263e25054db26b8c666ea1c6628aa077190686737d2474baaa47c33d340  /usr/local/bin/lightpanda" | shasum -a 256 -c
+        sudo chmod +x /usr/local/bin/lightpanda
     - name: Install Evoroute
       shell: bash
       env:

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
+import { type BrowserView, stateText } from "../browser/model.ts";
 import type { DriveStatus } from "../drive/model.ts";
 import type { KakaoView } from "../kakao/model.ts";
 import { type MachineView, STATE_TEXT } from "../machine/model.ts";
@@ -78,6 +79,16 @@ const SERVICES: Service[] = [
     },
     disconnect: ["drive_disconnect"],
     warning: "로그인과 저장한 클라이언트 값을 지웁니다.",
+  },
+  {
+    pane: "browser",
+    name: "에이전트의 브라우저",
+    async look() {
+      const state = stateText(await invoke<BrowserView>("browser_view"));
+      return state === null ? { connected: false, detail: "꺼짐" } : { connected: true, detail: state };
+    },
+    disconnect: ["browser_switch", { on: false }],
+    warning: "이 창의 에이전트가 브라우저를 쓰지 못하게 됩니다. 로그인한 사이트는 남아 있고, 다시 켜면 이어집니다.",
   },
   {
     pane: "kakao",
