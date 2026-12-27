@@ -29,6 +29,8 @@ const LOAD_TIME: Duration = Duration::from_secs(20);
 const SETTLE_TIME: Duration = Duration::from_millis(500);
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 800;
+/// How the folders of the profiles for one picture begin.
+const PICTURE: &str = "picture-";
 /// Models take no picture that is much higher.
 const MOST_HEIGHT: f64 = 6000.0;
 
@@ -118,6 +120,15 @@ pub fn cookies(
     Ok(found)
 }
 
+/// Removes what `picture` could not, such as after a crash. It holds logins.
+pub fn clean(folder: &Path) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(PICTURE) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// What `picture` shows.
 pub struct Shot<'a> {
     pub url: &'a str,
@@ -132,7 +143,7 @@ pub struct Shot<'a> {
 pub fn picture(program: &Path, folder: &Path, home: &Path, shot: Shot) -> Result<String, String> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let count = COUNT.fetch_add(1, Ordering::Relaxed);
-    let profile = Folder(folder.join(format!("picture-{}-{count}", std::process::id())));
+    let profile = Folder(folder.join(format!("{PICTURE}{}-{count}", std::process::id())));
     fs::create_dir_all(&profile.0).map_err(|err| err.to_string())?;
     let mut options: Vec<OsString> = ALWAYS[..2].iter().map(OsString::from).collect();
     options.push(format!("--window-size={WIDTH},{HEIGHT}").into());
@@ -233,7 +244,14 @@ struct Folder(PathBuf);
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        // Chrome's helpers can still write for a moment after it has ended.
+        for _ in 0..50 {
+            let _ = fs::remove_dir_all(&self.0);
+            if !self.0.exists() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
     }
 }
 

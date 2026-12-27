@@ -516,6 +516,7 @@ impl Browsers {
     pub fn open(home: &Path) -> Self {
         let browsers = Space::ALL.map(|space| Arc::new(Browser::new(SpaceDirs::new(home, space))));
         for browser in &browsers {
+            chrome::clean(&browser.dirs.browser);
             if lock(&browser.kept).on {
                 *lock(&browser.problem) = browser.serve().err();
             }
