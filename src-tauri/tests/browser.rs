@@ -6,6 +6,7 @@ use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -26,8 +27,9 @@ impl Home {
         // Nobody is there to sign in or to open the keychain. Linux containers run as root.
         let stand_in = path.join("chrome.sh");
         let script = format!(
-            "#!/bin/sh\nexec '{}' --headless=new --no-sandbox --use-mock-keychain --password-store=basic \"$@\"\n",
-            chrome.display()
+            "#!/bin/sh\nexec '{}' --headless=new --no-sandbox --use-mock-keychain --password-store=basic \"$@\" 2>>'{}'\n",
+            chrome.display(),
+            path.join("chrome.log").display()
         );
         fs::write(&stand_in, script).unwrap();
         fs::set_permissions(&stand_in, fs::Permissions::from_mode(0o755)).unwrap();
@@ -42,12 +44,16 @@ impl Drop for Home {
     }
 }
 
-/// Signs in whoever opens /login, with a cookie that ends with the browser. Returns its address.
-fn site() -> String {
+/// Signs in whoever opens /login, with a cookie that ends with the browser. Returns its address, and how
+/// often that happened.
+fn site() -> (String, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
+    let logins = Arc::new(AtomicUsize::new(0));
+    let count = logins.clone();
     thread::spawn(move || {
         for stream in listener.incoming().map_while(Result::ok) {
+            let count = count.clone();
             thread::spawn(move || {
                 let mut lines = BufReader::new(&stream).lines().map_while(Result::ok);
                 let first = lines.next().unwrap_or_default();
@@ -69,10 +75,13 @@ fn site() -> String {
                     )
                     .as_bytes(),
                 );
+                if !cookie.is_empty() {
+                    count.fetch_add(1, Ordering::Relaxed);
+                }
             });
         }
     });
-    address
+    (address, logins)
 }
 
 /// An agent, which knows only what Claude Code's file says.
@@ -173,7 +182,7 @@ fn agents_read_pages_with_the_users_login_but_never_get_the_login() {
     let config = fs::read_to_string(dirs.claude.join(".claude.json")).unwrap();
     assert!(config.contains("\"mine\"") && config.contains("\"a\": 1"));
 
-    let site = site();
+    let (site, logins) = site();
     let agent = Agent::new(&dirs);
 
     // The tools, and which of them an agent that only reads can use.
@@ -228,13 +237,17 @@ fn agents_read_pages_with_the_users_login_but_never_get_the_login() {
     browser.sign_in(&format!("{site}/login")).unwrap();
     assert_eq!(seen(&browser)["window"]["state"], "open");
     assert!(browser.sign_in(&site).is_err());
-    thread::sleep(Duration::from_secs(4));
+    wait_until("Chrome opens the site", || {
+        logins.load(Ordering::Relaxed) > 0
+    });
+    thread::sleep(Duration::from_secs(1));
     browser.finish();
     wait_until("the login is taken over", || {
         seen(&browser)["window"]["state"] == "closed"
     });
     let view = seen(&browser);
-    assert_eq!(view["problem"], Value::Null);
+    let log = fs::read_to_string(home.0.join("chrome.log")).unwrap_or_default();
+    assert_eq!(view["problem"], Value::Null, "{log}");
     assert_eq!(view["sites"][0]["host"], "127.0.0.1");
     assert_eq!(view["asked"], json!([]));
     assert!(agent.read(&site).contains("로그인됨"));
