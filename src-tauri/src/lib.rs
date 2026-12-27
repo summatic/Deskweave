@@ -15,6 +15,7 @@ pub mod documents;
 pub mod drive;
 pub mod evoroute;
 pub mod github;
+pub mod golden;
 pub mod guard;
 pub mod herdr;
 pub mod history;
@@ -596,6 +597,14 @@ pub fn run() {
             desk::commands::task_feedback,
             desk::commands::task_changes,
             desk::commands::task_patch,
+            golden::golden,
+            golden::golden_save,
+            golden::golden_start,
+            golden::golden_stop,
+            golden::golden_runs,
+            golden::golden_run,
+            golden::golden_mark,
+            golden::golden_judge_again,
             history::past_works,
             history::bot_records,
             history::past_work,
@@ -702,6 +711,7 @@ pub fn run() {
                     }
                 });
             }
+            golden::watch(&home);
             joined::watch(home);
             attention::start(app.handle())?;
             history::start(app.handle())?;

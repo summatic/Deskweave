@@ -31,6 +31,7 @@ pub fn runs(home: &Path, space: Space) -> Result<Vec<Item>, String> {
     );
     items.extend(workflows.not_started(now() - DONE_FOR_MS)?);
     items.extend(not_started(rows(&schedules, "schedules"), now()));
+    items.extend(workflows.trials(now() - DONE_FOR_MS)?);
     Ok(items)
 }
 

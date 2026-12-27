@@ -123,6 +123,19 @@ export function workItems({ tasks, workflows, missions, place, terminals, agents
         begun: mission.created_at,
         open: { kind: "agents", params: { selected: mission.id } },
       })),
+    // Evoroute's runs behind these are not listed, because each of them is only a part.
+    ...agents
+      .filter(({ open, turn }) => open.kind === "golden" && turn !== "done")
+      .map((item): WorkItem => ({
+        key: `golden:${item.open.params.run}`,
+        kind: "agent",
+        title: item.title,
+        state: TURN_STATES[item.turn],
+        detail: "봇 평가",
+        at: item.since,
+        begun: item.since,
+        open: item.open as PaneState,
+      })),
     ...terminals.map(({ terminal, program }): WorkItem => {
       const agent = agents.find(({ open }) => open.kind === "terminal" && open.params.terminal === terminal);
       const name = terminalTitle(terminal);
@@ -166,7 +179,7 @@ function isHidden({ state, begun }: WorkItem, hidden: number | null): boolean {
 }
 
 /** The param that says which item of the list a pane of this kind shows. */
-const ITEM_PARAMS: Record<string, string> = { agents: "selected", artifacts: "path", terminal: "terminal", workflows: "workflow" };
+const ITEM_PARAMS: Record<string, string> = { agents: "selected", golden: "run", artifacts: "path", terminal: "terminal", workflows: "workflow" };
 
 export function itemOf({ kind, params }: PaneState, items: WorkItem[]): WorkItem | undefined {
   const shown = (params as Record<string, unknown>)[ITEM_PARAMS[kind]];

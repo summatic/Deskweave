@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod balance;
+pub mod golden;
 pub mod lead;
 pub mod learn;
 pub mod memory;

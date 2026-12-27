@@ -27,7 +27,14 @@ const MOST_NAME_CHARS: usize = 200;
 /// The `work` of every job that was given to one agent, for the filter.
 const JOBS: &str = "mission:";
 /// The kinds of items in the work list, as src/work/items.ts names them.
-const ITEMS: &[&str] = &["task:", "workflow:", JOBS, "terminal:", "document:"];
+const ITEMS: &[&str] = &[
+    "task:",
+    "workflow:",
+    JOBS,
+    "terminal:",
+    "document:",
+    "golden:",
+];
 
 /// A run that has ended, with everything its nodes said.
 #[derive(Clone, Debug, PartialEq, Serialize)]

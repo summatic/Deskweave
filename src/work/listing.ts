@@ -54,6 +54,10 @@ export async function stopWork({ key, open }: WorkItem): Promise<boolean> {
     await invoke("evoroute_cancel", { id });
     return true;
   }
+  if (key.startsWith("golden:")) {
+    await invoke("golden_stop", { bot: (open.params as { bot: string }).bot, id });
+    return true;
+  }
   const { run } = open.params as { run: string };
   const { mission } = await invoke<{ mission: { id: string; status: string } }>("workflow_run_detail", { id: run });
   // Its last part has ended, and the next one starts only if the user wants it.

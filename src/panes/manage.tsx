@@ -147,6 +147,7 @@ function Bots({ visible, open, notify }: Pick<PaneProps, "visible" | "open" | "n
                 </span>
                 {bot.paused && <span className="muted">쉬는 중</span>}
                 <button onClick={() => open("bot", { bot: bot.id })}>설정</button>
+                <button onClick={() => open("golden", { bot: bot.id })}>평가</button>
                 <button onClick={() => copy(bot)}>복제</button>
                 <button onClick={() => pause(bot, !bot.paused)}>{bot.paused ? "다시 일하기" : "쉬게 하기"}</button>
               </div>
