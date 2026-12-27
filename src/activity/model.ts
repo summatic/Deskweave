@@ -15,6 +15,8 @@ export interface Call {
   output: string;
   started: number | null;
   finished: number | null;
+  /** What a subagent did, if this call started one. Codex does not log it. */
+  steps: Activity[] | null;
 }
 
 export type Activity = Call | { kind: "said" | "raw"; text: string };
@@ -45,11 +47,23 @@ interface Item {
   result?: unknown;
   error?: { message?: string } | null;
   query?: string;
+  receiver_thread_ids?: string[];
+  prompt?: string | null;
+  agents_states?: Record<string, { status: string; message: string | null }>;
 }
 
 interface LogEvent {
   type?: string;
+  subtype?: string;
   timestamp?: string;
+  /** The call that started the subagent which this comes from. */
+  parent_tool_use_id?: string | null;
+  tool_use_result?: { status?: string } | string | null;
+  /** On the news of a subagent, which call started it. */
+  tool_use_id?: string;
+  status?: string;
+  summary?: string;
+  usage?: { duration_ms?: number };
   message?: { content?: Part[] | string };
   item?: Item;
 }
@@ -68,12 +82,20 @@ const MOST_OUTPUT = 10_000;
 export function readLog(log: string, ended: boolean): Activity[] {
   const all: Activity[] = [];
   const calls = new Map<string, Call>();
-  const add = (call: Omit<Call, "kind">) => {
+  /** Codex's subagents by their threads. */
+  const threads = new Map<string, Call>();
+  const add = (call: Omit<Call, "kind" | "steps">, into: Activity[], isAgent = false) => {
     const known = calls.get(call.id);
-    if (known) return void Object.assign(known, call);
-    const added: Call = { kind: "call", ...call };
+    if (known) return Object.assign(known, call);
+    const added: Call = { kind: "call", ...call, steps: isAgent ? [] : null };
     calls.set(call.id, added);
-    all.push(added);
+    into.push(added);
+    return added;
+  };
+  /** Where the steps of a subagent go. The line that started it may be cut off. */
+  const stepsOf = (id: string): Activity[] => {
+    const call = calls.get(id) ?? add({ id, name: toolName("Agent"), target: "", input: "", output: "", state: "running", started: null, finished: null }, all, true);
+    return (call.steps ??= []);
   };
   const keep = (line: string) => {
     const last = all.at(-1);
@@ -96,21 +118,50 @@ export function readLog(log: string, ended: boolean): Activity[] {
     const { type = "", message, item } = event;
     const at = event.timestamp ? Date.parse(event.timestamp) || null : null;
     if ((type === "assistant" || type === "user") && Array.isArray(message?.content)) {
+      const into = event.parent_tool_use_id ? stepsOf(event.parent_tool_use_id) : all;
       for (const part of message.content) {
-        if (type === "assistant" && part.type === "text" && part.text) all.push({ kind: "said", text: part.text });
+        if (type === "assistant" && part.type === "text" && part.text) into.push({ kind: "said", text: part.text });
         if (part.type === "tool_use") {
-          add({ id: part.id ?? `${all.length}`, ...called(part.name ?? "", part.input ?? {}), state: "running", output: "", started: at, finished: null });
+          const isAgent = part.name === "Agent" || part.name === "Task";
+          add({ id: part.id ?? `${all.length}`, ...called(part.name ?? "", part.input ?? {}), state: "running", output: "", started: at, finished: null }, into, isAgent);
         }
         const call = part.type === "tool_result" && calls.get(part.tool_use_id ?? "");
-        if (call) Object.assign(call, { state: part.is_error ? "failed" : "done", output: shorten(plain(part.content)), finished: at });
+        // A subagent in the background only tells that it has begun.
+        const began = typeof event.tool_use_result === "object" && event.tool_use_result?.status?.endsWith("_launched");
+        if (call && !(call.steps && began)) Object.assign(call, { state: part.is_error ? "failed" : "done", output: shorten(plain(part.content)), finished: at });
       }
+    } else if (type === "system" && event.subtype === "task_notification") {
+      const call = calls.get(event.tool_use_id ?? "");
+      if (!call?.steps || call.state !== "running") continue;
+      const took = event.usage?.duration_ms;
+      Object.assign(call, {
+        state: event.status === "completed" ? "done" : "failed",
+        output: shorten(event.summary ?? ""),
+        finished: call.started !== null && took !== undefined ? call.started + took : at,
+      });
     } else if ((type === "item.started" || type === "item.updated" || type === "item.completed") && item) {
       if (item.type === "agent_message") {
         if (type === "item.completed" && item.text) all.push({ kind: "said", text: item.text });
         continue;
       }
+      if (item.type === "collab_tool_call") {
+        if (item.tool === "spawn_agent") {
+          const id = item.id ?? `${all.length}`;
+          const state = item.status === "failed" ? "failed" : "running";
+          const prompt = item.prompt ?? "";
+          const agent = add({ id, name: toolName("Agent"), target: oneLine(prompt), input: shorten(prompt), output: "", state, started: null, finished: null }, all, true);
+          for (const thread of item.receiver_thread_ids ?? []) threads.set(thread, agent);
+        }
+        // Every one of these calls tells how the subagents it is about are doing.
+        for (const [thread, { status, message }] of Object.entries(item.agents_states ?? {})) {
+          const agent = threads.get(thread);
+          const state = AGENT_STATES[status];
+          if (agent && state) Object.assign(agent, { state, output: shorten(message ?? agent.output) });
+        }
+        continue;
+      }
       const call = codexCall(item);
-      if (call) add({ id: item.id ?? `${all.length}`, ...call, state: codexState(type, item), started: null, finished: null });
+      if (call) add({ id: item.id ?? `${all.length}`, ...call, state: codexState(type, item), started: null, finished: null }, all);
     } else if (!SILENT.test(type)) {
       keep(line);
     }
@@ -122,6 +173,16 @@ export function readLog(log: string, ended: boolean): Activity[] {
   }
   return all;
 }
+
+/** Codex's states of a subagent. One that was only closed keeps the state it had. */
+const AGENT_STATES: Record<string, State> = {
+  pending_init: "running",
+  running: "running",
+  completed: "done",
+  interrupted: "failed",
+  errored: "failed",
+  not_found: "failed",
+};
 
 /** Claude Code's names, in the words of the screens. Others are shown as they are. */
 function toolName(name: string): string {
@@ -151,6 +212,11 @@ function toolName(name: string): string {
 }
 
 function called(name: string, input: Record<string, unknown>): Pick<Call, "name" | "target" | "input"> {
+  if (name === "Agent" || name === "Task") {
+    // The default kind says nothing.
+    const kind = typeof input.subagent_type === "string" && input.subagent_type !== "general-purpose" ? ` · ${input.subagent_type}` : "";
+    return { name: toolName(name) + kind, target: oneLine(String(input.description ?? "")), input: shorten(String(input.prompt ?? "")) };
+  }
   const target = [input.command, input.file_path, input.notebook_path, input.pattern, input.url, input.query, input.description].find((value) => typeof value === "string");
   // A command says it all. What Claude Code adds to it is only a description.
   const only = typeof input.command === "string" || (target !== undefined && Object.keys(input).length === 1);
@@ -204,11 +270,19 @@ function shorten(text: string): string {
   return `${text.slice(0, MOST_OUTPUT / 2)}\n⋯\n${text.slice(-MOST_OUTPUT / 2)}`;
 }
 
+/** Counts what the subagents did too. */
 export function countCalls(all: Activity[]): string {
-  const calls = all.filter((one) => one.kind === "call");
+  const flat = (some: Activity[]): Call[] => some.flatMap((one) => (one.kind === "call" ? [one, ...flat(one.steps ?? [])] : []));
+  const calls = flat(all);
+  const agents = calls.filter(({ steps }) => steps).length;
   const failed = calls.filter(({ state }) => state === "failed").length;
-  if (calls.length === 0) return "";
-  return failed > 0 ? `도구 ${calls.length}번 · 실패 ${failed}번` : `도구 ${calls.length}번`;
+  return [
+    agents > 0 && `하위 에이전트 ${agents}개`,
+    calls.length > agents && `도구 ${calls.length - agents}번`,
+    failed > 0 && `실패 ${failed}번`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Tokens of one attempt. `cached` was read again from the provider's store, which costs far less. */
