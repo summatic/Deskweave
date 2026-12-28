@@ -179,3 +179,36 @@ fn a_second_brain_that_is_a_link_is_not_uploaded() {
     std::os::unix::fs::symlink(&private, &setup.own.brain).unwrap();
     assert!(setup.sync.run(None).is_err());
 }
+
+#[test]
+fn another_repository_takes_over_only_if_it_works() {
+    let setup = Setup::new("replace");
+    setup.connect();
+    setup.sync();
+    let first = setup.sync.remote();
+    git(
+        &setup.base,
+        &["init", "-q", "--bare", "-b", "main", "b.git"],
+    );
+    let second = setup.base.join("b.git").display().to_string();
+
+    let failed = setup.sync.replace(|| {
+        setup.sync.connect(None, &second)?;
+        Err::<(), _>("no right to write".to_string())
+    });
+    assert!(failed.is_err());
+    assert_eq!(setup.sync.remote(), first);
+    setup.write("메모.md", "still synced\n");
+    assert!(setup.sync().is_empty());
+
+    setup
+        .sync
+        .replace(|| {
+            setup.sync.connect(None, &second)?;
+            setup.sync.run(None)
+        })
+        .unwrap();
+    assert_eq!(setup.sync.remote(), Some(second));
+    assert_eq!(setup.read("메모.md"), "still synced\n");
+    assert!(!setup.own.settings.join("sync-before").exists());
+}

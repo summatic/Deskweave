@@ -48,17 +48,6 @@ const SERVICES: Service[] = [
     warning: "이 Mac에 저장한 토큰을 지웁니다. GitHub에 만든 토큰은 남습니다.",
   },
   {
-    pane: "brain",
-    name: "Second brain 동기화",
-    async look() {
-      const remote = await invoke<string | null>("sync_status");
-      if (!remote) return OFF;
-      return { connected: true, detail: remote.replace("https://github.com/", "").replace(/\.git$/, "") };
-    },
-    disconnect: ["disconnect_sync"],
-    warning: "동기화만 멈춥니다. 문서는 이 Mac의 폴더와 저장소에 그대로 남습니다.",
-  },
-  {
     pane: "slack",
     name: "Slack",
     async look() {

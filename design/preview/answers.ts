@@ -17,6 +17,7 @@ import type { Entry, Found, Past } from "../../src/panes/records-model.ts";
 import type { ScheduleRow, WorkflowRow } from "../../src/panes/schedules-model.ts";
 import type { Version } from "../../src/results/model.ts";
 import type { Assistants, Chat, Memory, Task, Turn } from "../../src/secretary/model.ts";
+import type { Brain, Change } from "../../src/settings/Brain.tsx";
 import type { Network, Reached } from "../../src/settings/Network.tsx";
 import type { Preferences } from "../../src/settings/preferences.ts";
 import type { Feed } from "../../src/slack/feed.ts";
@@ -638,7 +639,18 @@ export const answers: Record<string, Answer> = {
     truncated: false,
   }),
   read_document: ({ path }) => documents[String(path)] ?? "",
-  sync_status: is(null),
+  // Chosen and connected in the personal window only, so that both can be seen.
+  sync_status: ({ space }) => (space === "work" ? null : "https://github.com/me/notes.git"),
+  brain_folder: ({ space }): Brain =>
+    space === "work"
+      ? { folder: "/Users/me/Deskweave/work/second-brain", chosen: false, missing: false }
+      : { folder: "/Users/me/Documents/노트", chosen: true, missing: false },
+  pick_brain_folder: is("/Users/me/Documents/회의록"),
+  check_brain_folder: ({ folder, space }): Change => ({
+    folder: String(folder ?? `/Users/me/Deskweave/${space}/second-brain`),
+    terminals: 2,
+    programs: ["claude"],
+  }),
   github_inbox: is({
     state: "ready",
     login: "me",
