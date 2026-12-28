@@ -22,6 +22,7 @@ import { keysOf } from "./shortcuts.ts";
 const ICONS: Record<string, ComponentType> = {
   agents: AgentIcon,
   artifacts: DocumentIcon,
+  chat: AgentIcon,
   bot: AgentIcon,
   brain: BookIcon,
   browser: BrowserIcon,

@@ -11,7 +11,6 @@
     padding-right: var(--space-8);
   }
 
-  .chat,
   .zone > .workbench {
     overflow: hidden;
     border-radius: var(--radius-dialog);
