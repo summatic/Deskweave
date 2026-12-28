@@ -84,17 +84,31 @@ main {
   display: flex;
 }
 
-/* The conversation, with the work zone under it. The side zone stays in full view beside what it is about. */
+/*
+ * The conversation, with the work zone under it or beside it. The side zone stays in full view beside what it is
+ * about. When there is no room for all, the zones give way before the conversation does.
+ */
 .stage {
   position: relative;
   flex: 1;
   min-width: 0;
   display: grid;
-  grid: "chat side" minmax(0, 1fr) "work side" auto / minmax(0, 1fr) auto;
+  /* Between the parts. */
+  --gap: 0px;
+  --side-track: minmax(0, min(var(--side-width), 50vw));
+  grid: "chat side" minmax(0, 1fr) "work side" auto / minmax(320px, 1fr) var(--side-track);
+}
+
+.stage[data-place="left"] {
+  grid: "work chat side" minmax(0, 1fr) / minmax(0, var(--work-width)) minmax(320px, 1fr) var(--side-track);
+}
+
+.stage[data-place="right"] {
+  grid: "chat work side" minmax(0, 1fr) / minmax(320px, 1fr) minmax(0, var(--work-width)) var(--side-track);
 }
 
 .stage[data-large="work"] {
-  grid: "work side" minmax(0, 1fr) "chat side" auto / minmax(0, 1fr) auto;
+  grid: "work side" minmax(0, 1fr) "chat side" auto / minmax(320px, 1fr) var(--side-track);
 }
 
 .stage[data-large="work"] > .chat > :not(.composer) {
@@ -111,14 +125,23 @@ main {
 
 .zone.work {
   grid-area: work;
+}
+
+.zone[data-place="bottom"] {
   height: min(var(--size), 70vh);
   border-top: 1px solid var(--line);
 }
 
+.zone[data-place="left"] {
+  border-right: 1px solid var(--line);
+}
+
+.zone[data-place="right"] {
+  border-left: 1px solid var(--line);
+}
+
 .zone.side {
   grid-area: side;
-  width: min(var(--size), 50vw);
-  border-left: 1px solid var(--line);
 }
 
 .zone.work > .workbench {
@@ -140,19 +163,25 @@ main {
   /* Above the lines between groups of tabs. */
   z-index: var(--layer-large);
   grid-area: 1 / 1 / -1 / -1;
-  width: auto;
 }
 
 /* Its terminals keep their size, so nothing in them is redrawn. */
-.zone.work[data-open="false"] {
-  height: 0;
+.zone[data-open="false"] {
   border: 0;
   overflow: hidden;
 }
 
-.zone.work[data-open="false"] > .workbench {
+.zone[data-place="bottom"][data-open="false"] {
+  height: 0;
+}
+
+.zone[data-place="bottom"][data-open="false"] > .workbench {
   flex: none;
   height: min(var(--size), 70vh);
+}
+
+.zone:not([data-place="bottom"])[data-open="false"] > .workbench {
+  width: var(--width);
 }
 
 /* Lies over the border, so that it takes no room. */
@@ -171,7 +200,7 @@ main {
   outline: none;
 }
 
-.resizer[data-edge="left"] {
+.resizer:is([data-edge="left"], [data-edge="right"]) {
   position: absolute;
   inset: 0 auto 0 -4px;
   width: 7px;
@@ -180,7 +209,11 @@ main {
   cursor: col-resize;
 }
 
-.resizer[data-edge="left"]:is(:hover, :focus-visible, :active) {
+.resizer[data-edge="right"] {
+  inset: 0 -4px 0 auto;
+}
+
+.resizer:is([data-edge="left"], [data-edge="right"]):is(:hover, :focus-visible, :active) {
   background: linear-gradient(var(--accent) 0 0) center / 2px 100% no-repeat;
 }
 
@@ -205,6 +238,10 @@ main {
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+
+.pane-host {
+  height: 100%;
 }
 
 .workbench .dockview-theme-dark {
@@ -268,11 +305,6 @@ main {
 .tab > .icon {
   flex: none;
   color: var(--muted);
-}
-
-/* Its few tabs are always the same ones, and their names need the room. */
-.zone.side .tab > .icon {
-  display: none;
 }
 
 .zone.side .dv-tabs-container:not(.dv-tabs-container-vertical) > .dv-tab {
@@ -364,6 +396,12 @@ main {
 .menu-item > .icon {
   flex: none;
   color: var(--muted);
+}
+
+/* The mark of the choice that is made. */
+.menu-item[aria-pressed="true"] > .icon:last-child {
+  margin-left: auto;
+  color: var(--accent);
 }
 
 .menu kbd {
