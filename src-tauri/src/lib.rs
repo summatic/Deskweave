@@ -5,6 +5,7 @@ pub mod attention;
 mod awake;
 pub mod background;
 pub mod bots;
+pub mod brain;
 pub mod browser;
 pub mod chain;
 pub mod changes;
@@ -508,6 +509,10 @@ pub fn run() {
             instructions::save_instructions,
             storage::storage_use,
             storage::storage_clear_cache,
+            brain::brain_folder,
+            brain::pick_brain_folder,
+            brain::check_brain_folder,
+            brain::set_brain_folder,
             background::background_work,
             background::background_stop_terminals,
             background::background_stop_engine,
@@ -665,6 +670,7 @@ pub fn run() {
             device::device_key,
             device::device_text,
         ])
+        .plugin(tauri_plugin_dialog::init())
         // Puts each window back where it was, at the size it had. The sizes below are for the first start.
         .plugin(
             tauri_plugin_window_state::Builder::default()

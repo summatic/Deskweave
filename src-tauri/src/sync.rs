@@ -8,7 +8,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use serde::Serialize;
 use tauri::{Manager, WebviewWindow};
@@ -22,6 +22,7 @@ const TOKEN_ENV: &str = "DESKWEAVE_SYNC_TOKEN";
 /// Keeps the token out of the command line, the git settings and the remote address.
 const CREDENTIAL_HELPER: &str = "credential.helper=!f() { [ \"$1\" = get ] && \
     printf 'username=x-access-token\\npassword=%s\\n' \"$DESKWEAVE_SYNC_TOKEN\"; }; f";
+const PUBLIC: &str = "공개 저장소에는 second brain을 올리지 않습니다.";
 const ATTEMPTS: usize = 3;
 
 #[derive(Debug, Default, Serialize)]
@@ -47,7 +48,9 @@ impl Sync {
 
     fn git(&self, token: Option<&str>, args: &[&str]) -> Result<String, String> {
         let run = || -> io::Result<_> {
-            fs::create_dir_all(&self.own.brain)?;
+            if !self.own.has_chosen_brain() {
+                fs::create_dir_all(&self.own.brain)?;
+            }
             let guard = Guard::new(&self.home, &self.own, &self.other)?.for_sync(&self.own)?;
             let mut command = guard.command("git")?;
             command
@@ -71,7 +74,12 @@ impl Sync {
             }
             command
                 .args(args)
-                .current_dir(&self.own.brain)
+                // The address can be asked for while the documents are away.
+                .current_dir(if self.own.brain.is_dir() {
+                    &self.own.brain
+                } else {
+                    &self.own.sync
+                })
                 .env("GIT_DIR", &self.own.sync)
                 .env("GIT_WORK_TREE", &self.own.brain)
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -104,9 +112,56 @@ impl Sync {
 
     pub fn connect(&self, token: Option<&str>, url: &str) -> Result<(), String> {
         self.git(token, &["ls-remote", url])?;
+        self.begin(url)
+    }
+
+    pub(crate) fn begin(&self, url: &str) -> Result<(), String> {
         self.git(None, &["init", "--quiet"])?;
         self.git(None, &["remote", "add", "origin", url])?;
         Ok(())
+    }
+
+    /// Ends the connection for a folder that is about to give way to another one. With the old
+    /// folder's history, a sync would delete from the repository whatever the new one does not have.
+    /// `begin` with the returned address connects the new folder, and deletes nothing.
+    pub(crate) fn forget(&self) -> Result<Option<String>, String> {
+        let url = self.remote();
+        self.disconnect()
+            .map_err(|err| format!("동기화를 새로 준비하지 못했습니다: {err}"))?;
+        Ok(url)
+    }
+
+    /// Connects another repository with `connect`. Until that has worked, the old one is kept.
+    pub fn replace<T>(&self, connect: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        // Closed to the agents of both spaces, because it holds every document.
+        let aside = self.own.settings.join("sync-before");
+        let had_one = self.own.sync.exists();
+        let moved = || -> io::Result<()> {
+            if aside.exists() {
+                fs::remove_dir_all(&aside)?;
+            }
+            if had_one {
+                fs::create_dir_all(&self.own.settings)?;
+                fs::rename(&self.own.sync, &aside)?;
+            }
+            Ok(())
+        };
+        moved().map_err(|err| format!("지금 연결을 옮겨 두지 못했습니다: {err}"))?;
+        let result = connect();
+        let tidied = if result.is_ok() {
+            // It may never have been there.
+            let _ = fs::remove_dir_all(&aside);
+            Ok(())
+        } else {
+            self.disconnect().and_then(|()| {
+                if had_one {
+                    fs::rename(&aside, &self.own.sync)?;
+                }
+                Ok(())
+            })
+        };
+        tidied.map_err(|err| format!("앞의 연결을 되돌리지 못했습니다: {err}"))?;
+        result
     }
 
     /// Forgets the repository. The documents stay in the folder.
@@ -119,7 +174,13 @@ impl Sync {
 
     pub fn run(&self, token: Option<&str>) -> Result<Outcome, String> {
         // The limits do not cover the rest of the home folder, which a planted link could expose.
-        let brain = fs::symlink_metadata(&self.own.brain).map_err(|err| err.to_string())?;
+        let brain = fs::symlink_metadata(&self.own.brain).map_err(|err| {
+            if err.kind() == io::ErrorKind::NotFound {
+                return "second brain 폴더를 찾지 못했습니다. 환경설정에서 다시 골라 주세요."
+                    .into();
+            }
+            err.to_string()
+        })?;
         if !brain.is_dir() {
             return Err("second brain 폴더가 다른 곳을 가리키는 링크입니다.".into());
         }
@@ -198,6 +259,10 @@ impl Sync {
 /// One at a time: two runs would fight over git's lock file.
 static RUNNING: Mutex<()> = Mutex::new(());
 
+pub(crate) fn lock() -> MutexGuard<'static, ()> {
+    RUNNING.lock().unwrap_or_else(|err| err.into_inner())
+}
+
 fn sync_for(window: &WebviewWindow) -> Result<(Space, Sync), String> {
     let space = Space::from_label(window.label()).ok_or("알 수 없는 창입니다.")?;
     let home = window.path().home_dir().map_err(|err| err.to_string())?;
@@ -218,7 +283,7 @@ fn repository_url(repository: &str) -> Option<String> {
 
 fn run_private(sync: &Sync, token: &str, url: &str) -> Result<Outcome, String> {
     if sync.is_public(url) {
-        return Err("공개 저장소에는 second brain을 올리지 않습니다.".into());
+        return Err(PUBLIC.into());
     }
     sync.run(Some(token))
 }
@@ -229,6 +294,7 @@ pub fn sync_status(window: WebviewWindow) -> Result<Option<String>, String> {
     Ok(sync_for(&window)?.1.remote())
 }
 
+/// Takes the place of the repository that was connected before. The same one again gets a new token.
 #[tauri::command(async)]
 pub fn connect_sync(
     window: WebviewWindow,
@@ -237,28 +303,30 @@ pub fn connect_sync(
 ) -> Result<Outcome, String> {
     let (space, sync) = sync_for(&window)?;
     let url = repository_url(repository.trim()).ok_or("저장소를 소유자/이름으로 적어 주세요.")?;
-    let _running = RUNNING.lock().unwrap();
-    if sync.remote().is_some() {
-        return Err("먼저 지금 연결을 끊어 주세요.".into());
-    }
+    let token = token.trim();
+    let _running = lock();
     if sync.is_public(&url) {
-        return Err("공개 저장소에는 second brain을 올리지 않습니다.".into());
+        return Err(PUBLIC.into());
     }
-    secrets::set(space, TOKEN, token.trim())?;
-    let result = sync
-        .connect(Some(token.trim()), &url)
-        .and_then(|()| run_private(&sync, token.trim(), &url));
-    if result.is_err() {
-        let _ = sync.disconnect();
-        let _ = secrets::delete(space, TOKEN);
-    }
-    result
+    let outcome = if sync.remote().as_ref() == Some(&url) {
+        let outcome = sync.run(Some(token))?;
+        secrets::set(space, TOKEN, token)?;
+        outcome
+    } else {
+        sync.replace(|| {
+            sync.connect(Some(token), &url)?;
+            let outcome = run_private(&sync, token, &url)?;
+            secrets::set(space, TOKEN, token)?;
+            Ok(outcome)
+        })?
+    };
+    Ok(outcome)
 }
 
 #[tauri::command(async)]
 pub fn run_sync(window: WebviewWindow) -> Result<Outcome, String> {
     let (space, sync) = sync_for(&window)?;
-    let _running = RUNNING.lock().unwrap();
+    let _running = lock();
     let url = sync.remote().ok_or("연결한 저장소가 없습니다.")?;
     let token = secrets::get(space, TOKEN)?.ok_or("토큰이 없습니다. 다시 연결해 주세요.")?;
     run_private(&sync, &token, &url)
@@ -267,7 +335,7 @@ pub fn run_sync(window: WebviewWindow) -> Result<Outcome, String> {
 #[tauri::command(async)]
 pub fn disconnect_sync(window: WebviewWindow) -> Result<(), String> {
     let (space, sync) = sync_for(&window)?;
-    let _running = RUNNING.lock().unwrap();
+    let _running = lock();
     sync.disconnect().map_err(|err| err.to_string())?;
     secrets::delete(space, TOKEN)
 }

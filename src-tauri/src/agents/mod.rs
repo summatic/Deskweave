@@ -30,6 +30,29 @@ use crate::space::{replace_file, Space, SpaceDirs};
 use claude::Claude;
 use codex::Codex;
 
+static ANSWERING: AtomicU32 = AtomicU32::new(0);
+
+/// Counts an agent that is at work, however its answer ends.
+struct Answering;
+
+impl Answering {
+    fn begin() -> Self {
+        ANSWERING.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        ANSWERING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Whether an agent of either space is at work on an answer.
+pub fn answering() -> bool {
+    ANSWERING.load(Ordering::SeqCst) > 0
+}
+
 const POLL: Duration = Duration::from_millis(50);
 
 pub struct Caller {
@@ -94,6 +117,7 @@ impl Assistant for Caller {
             .map(|dir| dir.join(agent.id()))
             .find(|file| file.is_file())
             .ok_or_else(|| not_found(agent))?;
+        let _answering = Answering::begin();
         let guard = Guard::new(&self.home, &self.own, &self.other).map_err(failed)?;
         let start = program.start(request)?;
         let guard = match &start.reach {
