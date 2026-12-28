@@ -338,6 +338,16 @@ ${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}
   <div class="bubble" data-mine style="justify-self: end">네, 8시에 갈게요</div>
 </div>`,
   },
+  Prose: {
+    group: "담기",
+    height: 230,
+    html: `<div class="prose" style="max-width: 420px">
+  <p>색인을 <strong>저장할 때</strong> 만들면 검색이 빨라집니다.</p>
+  <ul><li>처음 한 번은 <code>npm run index</code>를 실행합니다.</li><li>그다음은 저절로 바뀝니다.</li></ul>
+  <blockquote><p>검색이 너무 느려요.</p></blockquote>
+  <table><thead><tr><th>방법</th><th>걸린 시간</th></tr></thead><tbody><tr><td>지금</td><td>4초</td></tr><tr><td>색인</td><td>0.1초</td></tr></tbody></table>
+</div>`,
+  },
   Code: {
     group: "담기",
     height: 110,
