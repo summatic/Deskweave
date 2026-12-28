@@ -62,7 +62,7 @@
 }
 
 /* The list scrolls by itself, so that the search stays in view. */
-.documents nav ul {
+.documents nav > ul {
   flex: 1;
   min-height: 100px;
   padding: var(--space-8);
@@ -194,10 +194,83 @@
   border: 1px solid var(--line);
 }
 
-.documents-sync {
-  border-top: 1px solid var(--line);
+/* A pane with a chosen document or a list, of which a narrow one shows only what data-shown names. */
+.documents-back {
+  display: none;
 }
 
-.documents-sync button {
-  margin: var(--space-8) 0 var(--space-8) var(--space-16);
+/* Only the list in it scrolls, because its edge can be dragged. */
+.documents-body[data-shown] > nav {
+  position: relative;
+  max-width: 60%;
+  overflow: visible;
+}
+
+@container (max-width: 520px) {
+  .documents-body[data-shown] {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .documents-body[data-shown] > :is(nav, section) {
+    grid-area: 1 / 1;
+    max-width: none;
+    max-height: none;
+    border: 0;
+  }
+
+  /* Hidden and not removed, so that the list stays where it was scrolled to. */
+  .documents-body[data-shown="document"] > nav,
+  .documents-body[data-shown="list"] > section {
+    visibility: hidden;
+  }
+
+  .documents-back {
+    display: block;
+  }
+
+  .documents nav > .resizer {
+    display: none;
+  }
+}
+
+.documents .bar-title small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* The folders and documents of a second brain, one line each. */
+.documents nav ul ul {
+  padding: 0 0 0 var(--space-16);
+}
+
+.documents nav .fold > p {
+  margin: var(--space-4) var(--space-24);
+}
+
+.documents nav .fold .icon,
+.tree-document .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.tree-document {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* As much room as the arrow of a folder takes. */
+.tree-document::before {
+  content: "";
+  flex: none;
+  width: 5px;
+}
+
+.tree-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
