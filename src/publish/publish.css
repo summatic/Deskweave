@@ -1,0 +1,49 @@
+.publish,
+.publish form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.publish :is(p, ul) {
+  margin: 0;
+}
+
+.publish ul {
+  padding-left: var(--space-24);
+}
+
+.publish form {
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
+}
+
+.publish label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.publish div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.publish div > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.publish button:has(.icon) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* Its text begins where the other text does. */
+.publish > div > .quiet:first-child {
+  margin-left: calc(-1 * var(--space-8));
+  padding-inline: var(--space-8);
+}

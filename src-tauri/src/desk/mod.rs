@@ -5,6 +5,7 @@
 mod chat;
 pub mod commands;
 mod pick;
+pub mod publish;
 mod work;
 
 use std::collections::{HashMap, HashSet};
@@ -136,6 +137,8 @@ struct Inner {
     talking: Mutex<()>,
     /// Held while the user's word on a result is carried out.
     deciding: Mutex<()>,
+    /// Held while a commit is made and pushed.
+    publishing: Mutex<()>,
     /// Held while a task is read and written back.
     writing: Mutex<()>,
     /// The tasks that a thread works on, with the switch that stops each one.
@@ -214,6 +217,7 @@ impl Desk {
             changed: Box::new(changed),
             talking: Mutex::default(),
             deciding: Mutex::default(),
+            publishing: Mutex::default(),
             writing: Mutex::default(),
             working: Mutex::default(),
             looked: Mutex::default(),

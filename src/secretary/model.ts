@@ -2,6 +2,7 @@
 
 import { whenText } from "../accounts.ts";
 import { AGENT_NAMES } from "../panes/agents-model.ts";
+import type { Published } from "../publish/model.ts";
 import type { Answer, Send } from "../slack/model.ts";
 import type { State } from "../states.ts";
 import type { Choice } from "../workflows/model.ts";
@@ -103,6 +104,9 @@ export interface TaskResult {
   changes: boolean;
   /** When they went in. */
   applied: number | null;
+  /** Whether the app has made a commit of them, and whether that is on GitHub. */
+  committed: boolean;
+  pushed: boolean;
 }
 
 export interface Task {
@@ -131,6 +135,8 @@ export interface Task {
   /** Every change of the lead in the current pass, oldest first. */
   handovers: Handover[];
   hold: Hold | null;
+  /** The last commit that the app made of its changes. */
+  published: Published | null;
   created: number;
   updated: number;
 }

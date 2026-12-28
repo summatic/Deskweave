@@ -33,12 +33,12 @@ pub enum Applied {
 }
 
 /// What Git knows of a file: its mode and the hash of its content. None if there is no file.
-type File = Option<(String, String)>;
+pub(crate) type File = Option<(String, String)>;
 
-struct Entry {
-    path: String,
+pub(crate) struct Entry {
+    pub(crate) path: String,
     old: File,
-    new: File,
+    pub(crate) new: File,
 }
 
 impl Projects {
@@ -73,9 +73,7 @@ impl Projects {
 
     /// Doing it again after a crash is safe: a file that already is as it should be stays.
     pub fn apply(&self, work: Work, project: &Path) -> Result<Applied, String> {
-        let kept = self.kept_links(work)?;
-        let mut entries = self.entries(work)?;
-        entries.retain(|entry| !kept.contains(&entry.path));
+        let mut entries = self.wanted(work)?;
         let submodule = |file: &File| file.as_ref().is_some_and(|(mode, _)| mode == SUBMODULE);
         if entries
             .iter()
@@ -137,6 +135,14 @@ impl Projects {
         ))
     }
 
+    /// What the work changes in the original.
+    pub(crate) fn wanted(&self, work: Work) -> Result<Vec<Entry>, String> {
+        let kept = self.kept_links(work)?;
+        let mut entries = self.entries(work)?;
+        entries.retain(|entry| !kept.contains(&entry.path));
+        Ok(entries)
+    }
+
     fn entries(&self, work: Work) -> Result<Vec<Entry>, String> {
         let args = [
             "diff-tree",
@@ -187,7 +193,11 @@ impl Projects {
     }
 
     /// The files of `entries` as they are in the project now.
-    fn files(&self, project: &Path, entries: &[Entry]) -> Result<HashMap<String, File>, String> {
+    pub(crate) fn files(
+        &self,
+        project: &Path,
+        entries: &[Entry],
+    ) -> Result<HashMap<String, File>, String> {
         let mut found = HashMap::new();
         let mut regular = Vec::new();
         for Entry { path, .. } in entries {

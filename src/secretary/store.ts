@@ -73,6 +73,10 @@ export const giveFeedback = (task: string, action: FeedbackAction, comment: stri
   act("task_feedback", { task, action, comment });
 export const addNote = (task: string, version: number, note: NewNote) =>
   act("task_note_add", { task, version, note });
+/** Commits the applied changes, and with `pull` also sends them to GitHub. */
+export const publish = (task: string, wanted: { branch: string; title: string; pull: { repo: string; base: string; body: string } | null }) =>
+  act("task_publish", { task, wanted });
+export const fixChecks = (task: string) => act("task_fix_checks", { task });
 export const removeNote = (task: string, version: number, note: string) =>
   act("task_note_remove", { task, version, note });
 

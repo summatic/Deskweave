@@ -8,15 +8,17 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tauri::WebviewWindow;
+use ureq::http::Response;
 use ureq::tls::{RootCerts, TlsConfig};
-use ureq::Agent;
+use ureq::{Agent, Body, RequestBuilder};
 
 use crate::secrets;
 use crate::space::Space;
 
-const API: &str = "https://api.github.com";
+pub(crate) const API: &str = "https://api.github.com";
 const SECRET: &str = "github-token";
 const PAGE_SIZE: u8 = 30;
+const MOST_LOG_BYTES: u64 = 64 * 1024 * 1024;
 
 // GitHub App logins, planned for later, reject a search that mixes pull requests and issues.
 const REVIEW_REQUESTS: &str = "is:open is:pr archived:false review-requested:@me";
@@ -144,6 +146,19 @@ impl From<SearchItem> for Item {
     }
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Refusal {
+    message: String,
+    errors: Vec<RefusalDetail>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct RefusalDetail {
+    message: Option<String>,
+}
+
 pub struct Client {
     agent: Agent,
     api: String,
@@ -172,38 +187,43 @@ impl Client {
         }
     }
 
-    fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T, ApiError> {
-        let mut response = self
-            .agent
-            .get(format!("{}{path}", self.api))
-            .query_pairs(query.iter().copied())
+    pub(crate) fn get<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> Result<T, ApiError> {
+        read(self.fetch(path, query)?)
+    }
+
+    /// For answers that are plain text. It may come from another address, which does not get the token.
+    pub(crate) fn text(&self, path: &str) -> Result<String, ApiError> {
+        let mut response = self.fetch(path, &[])?;
+        let body = response.body_mut().with_config().limit(MOST_LOG_BYTES);
+        body.lossy_utf8(true)
+            .read_to_string()
+            .map_err(|err| ApiError::Other(format!("GitHub 응답을 읽지 못했습니다: {err}")))
+    }
+
+    pub(crate) fn post<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &impl Serialize,
+    ) -> Result<T, ApiError> {
+        let request = self.agent.post(format!("{}{path}", self.api));
+        read(accepted(self.signed(request).send_json(body))?)
+    }
+
+    fn fetch(&self, path: &str, query: &[(&str, &str)]) -> Result<Response<Body>, ApiError> {
+        let request = self.agent.get(format!("{}{path}", self.api));
+        let request = request.query_pairs(query.iter().copied());
+        accepted(self.signed(request).call())
+    }
+
+    fn signed<B>(&self, request: RequestBuilder<B>) -> RequestBuilder<B> {
+        request
             .header("Accept", "application/vnd.github+json")
             .header("Authorization", &self.authorization)
             .header("X-GitHub-Api-Version", "2022-11-28")
-            .call()
-            .map_err(|err| ApiError::Other(format!("GitHub에 연결하지 못했습니다: {err}")))?;
-        let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
-        match response.status().as_u16() {
-            200 => {}
-            401 => return Err(ApiError::Unauthorized),
-            403 | 429
-                if header("x-ratelimit-remaining") == Some("0")
-                    || header("retry-after").is_some() =>
-            {
-                return Err(ApiError::Other(
-                    "GitHub 요청 한도에 닿았습니다. 잠시 뒤 다시 시도해 주세요.".to_string(),
-                ))
-            }
-            status => {
-                return Err(ApiError::Other(format!(
-                    "GitHub가 오류 {status}을(를) 보냈습니다."
-                )))
-            }
-        }
-        response
-            .body_mut()
-            .read_json()
-            .map_err(|err| ApiError::Other(format!("GitHub 응답을 읽지 못했습니다: {err}")))
     }
 
     pub fn login(&self) -> Result<String, ApiError> {
@@ -236,12 +256,43 @@ impl Client {
     }
 }
 
+fn accepted(answer: Result<Response<Body>, ureq::Error>) -> Result<Response<Body>, ApiError> {
+    let mut response =
+        answer.map_err(|err| ApiError::Other(format!("GitHub에 연결하지 못했습니다: {err}")))?;
+    let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
+    match response.status().as_u16() {
+        200 | 201 => Ok(response),
+        401 => Err(ApiError::Unauthorized),
+        403 | 429
+            if header("x-ratelimit-remaining") == Some("0") || header("retry-after").is_some() =>
+        {
+            Err(ApiError::Other(
+                "GitHub 요청 한도에 닿았습니다. 잠시 뒤 다시 시도해 주세요.".to_string(),
+            ))
+        }
+        status => {
+            let said: Refusal = response.body_mut().read_json().unwrap_or_default();
+            let details = said.errors.into_iter().filter_map(|it| it.message);
+            let said: Vec<String> = Some(said.message).into_iter().chain(details).collect();
+            Err(ApiError::Other(format!(
+                "GitHub가 오류 {status}을(를) 보냈습니다. {}",
+                said.join(" ")
+            )))
+        }
+    }
+}
+
+fn read<T: DeserializeOwned>(mut response: Response<Body>) -> Result<T, ApiError> {
+    let answer = response.body_mut().read_json();
+    answer.map_err(|err| ApiError::Other(format!("GitHub 응답을 읽지 못했습니다: {err}")))
+}
+
 /// The space's GitHub token, or `None` when the space is not connected. Never return it to a page.
 pub fn token(space: Space) -> Result<Option<String>, String> {
     secrets::get(space, SECRET)
 }
 
-fn space_of(window: &WebviewWindow) -> Result<Space, String> {
+pub(crate) fn space_of(window: &WebviewWindow) -> Result<Space, String> {
     Space::from_label(window.label()).ok_or_else(|| "알 수 없는 창입니다.".to_string())
 }
 
@@ -257,12 +308,16 @@ pub fn github_inbox(window: WebviewWindow) -> Result<Inbox, String> {
 #[tauri::command(async)]
 pub fn github_connect(window: WebviewWindow, token: String) -> Result<(), String> {
     let space = space_of(&window)?;
+    keep_token(space, SECRET, &token)
+}
+
+pub(crate) fn keep_token(space: Space, secret: &str, token: &str) -> Result<(), String> {
     let token = token.trim();
     if token.is_empty() || !token.chars().all(|c| c.is_ascii_graphic()) {
         return Err("토큰 형식이 아닙니다. GitHub에서 복사한 값을 그대로 붙여 넣어 주세요.".into());
     }
     Client::new(API, token).login()?;
-    secrets::set(space, SECRET, token)
+    secrets::set(space, secret, token)
 }
 
 #[tauri::command(async)]

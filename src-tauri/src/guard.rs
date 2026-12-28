@@ -207,6 +207,14 @@ impl Guard {
         Ok(self)
     }
 
+    /// For the git that holds the token which can push. `folder` is a part of the app's own settings,
+    /// where no agent can plant a hook or a setting for it.
+    pub fn for_push(mut self, folder: &Path) -> io::Result<Self> {
+        self.reopened.push(folder.canonicalize()?);
+        self.profile_path = self.profile_path.with_extension("push.sb");
+        Ok(self)
+    }
+
     /// For the space's Evoroute, which has a folder and a port that its agents must not reach. Also
     /// returns the launcher that it has to start them with.
     pub fn for_engine(mut self, own: &SpaceDirs) -> io::Result<(Self, PathBuf)> {

@@ -15,6 +15,7 @@ import type { SpaceInfo } from "../../src/pane.ts";
 import type { EngineStatus, Mission, MissionDetail, MissionSummary } from "../../src/panes/agents-model.ts";
 import type { Entry, Found, Past } from "../../src/panes/records-model.ts";
 import type { ScheduleRow, WorkflowRow } from "../../src/panes/schedules-model.ts";
+import type { Place, PullState } from "../../src/publish/model.ts";
 import type { Version } from "../../src/results/model.ts";
 import type { Assistants, Chat, Memory, Task, Turn } from "../../src/secretary/model.ts";
 import type { Source } from "../../src/documents/markdown.ts";
@@ -77,6 +78,7 @@ const task = (id: string, title: string, minutes: number, more: Partial<Task>): 
   versions: 0,
   handovers: [],
   hold: null,
+  published: null,
   created: now - minutes * MINUTE,
   updated: now - minutes * MINUTE,
   ...more,
@@ -106,6 +108,35 @@ const tasks: Task[] = [
       limits: ["글이 10만 개를 넘을 때의 속도"],
       changes: true,
       applied: null,
+      committed: false,
+      pushed: false,
+    },
+  }),
+  task("t000004", "즐겨찾기에서 글이 두 번 보이는 문제 고치기", 30, {
+    state: "done",
+    stage: null,
+    versions: 1,
+    result: {
+      version: 1,
+      notes: 0,
+      status: "done",
+      conclusion: "같은 글을 한 번만 보이게 했습니다.",
+      artifact: { title: "즐겨찾기 수정", path: "즐겨찾기 수정 t000004 v1.md" },
+      verification: [{ what: "단위 테스트", criterion: "모두 통과", result: "44개 통과" }],
+      feedback: null,
+      next: "없음",
+      limits: [],
+      changes: true,
+      applied: now - 25 * MINUTE,
+      committed: true,
+      pushed: true,
+    },
+    published: {
+      branch: "deskweave/t000004",
+      commit: "0".repeat(40),
+      at: now - 24 * MINUTE,
+      pushed: true,
+      pull: { repo: "example/recipes", number: 21, url: "https://github.com/example/recipes/pull/21", ended: null },
     },
   }),
   task("t000002", "이번 주 회의록 정리", 6, {
@@ -149,6 +180,8 @@ mkdir -p photos && npm test
 const chat: Chat = {
   secretary: { ready: true, model: "opus", problem: null, hold: null },
   turns: [
+    turn("u0", "user", "즐겨찾기에서 같은 글이 두 번 보여.", 31),
+    turn("s0", "secretary", "원인을 찾아 고치도록 맡겼습니다.", 30, { task: "t000004" }),
     turn("u1", "user", "요리 앱 검색이 너무 느려. 원인을 찾아서 고쳐 줘.", 16),
     turn("s1", "secretary", "리드에게 맡겼습니다. 먼저 원인을 재고, 고친 뒤 테스트까지 돌립니다.", 15, { task: "t000001" }),
     turn("u2", "user", "이번 주 회의록도 한 장으로 정리해 줘.", 7),
@@ -662,6 +695,15 @@ export const answers: Record<string, Answer> = {
   task_changes: is({ files, truncated: false }),
   task_patch: is({ text: PATCH, truncated: false }),
   task_versions: is(versions),
+  task_publish_place: is<Place>({ repo: "example/recipes", branch: "main", shared: true, base: "main", ahead: 0, suggested: "deskweave/t000004", connected: false }),
+  task_pull: is<PullState>({
+    ended: null,
+    checks: [
+      { name: "macOS", state: "failed", url: "https://github.com/example/recipes/actions/runs/1" },
+      { name: "Linux", state: "done", url: null },
+      { name: "배포 미리보기", state: "running", url: null },
+    ],
+  }),
   past_works: is(found),
   past_work: is(past),
   list_documents: ({ source }) => ({
