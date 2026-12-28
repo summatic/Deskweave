@@ -70,8 +70,10 @@ export function ResultView({ task: id, version, base, onChange, onOpen, notify }
 
   return (
     <div className="result">
-      <header>
-        <strong>{shown.title}</strong>
+      <header className="bar">
+        <h2 className="bar-title" title={shown.title}>
+          {shown.title}
+        </h2>
         {versions.length > 1 && (
           <>
             <select

@@ -1,19 +1,18 @@
-.schedules {
-  height: 100%;
-  box-sizing: border-box;
-  padding: var(--space-16);
-  overflow-y: auto;
-  background: var(--pane);
-  color: var(--text);
-}
-
 .schedules-offline {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--space-16);
+  background: var(--pane);
   text-align: center;
   white-space: pre-wrap;
+}
+
+.page-body > .schedules-note {
+  margin-top: var(--space-16);
 }
 
 .schedules-row {
@@ -23,28 +22,15 @@
   gap: var(--space-8) var(--space-12);
 }
 
-.schedules-row > strong {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.schedules-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.schedules-list > li {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-12) 0;
-  border-bottom: 1px solid var(--line);
-}
-
 .schedules-form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-12);
+}
+
+.schedules-form > * {
+  flex: none;
+  width: 100%;
   max-width: 560px;
 }
 
@@ -60,12 +46,8 @@
   border: 0;
 }
 
-.schedules .schedules-check {
+.schedules-form .schedules-check {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-}
-
-.schedules-check > input {
-  margin: 0;
 }

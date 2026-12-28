@@ -186,6 +186,8 @@ function Tab({ api, containerApi, tabLocation }: IDockviewPanelHeaderProps<PaneS
   const inList = tabLocation === "headerOverflow";
 
   useEffect(() => {
+    // The pane may have named itself before this listened.
+    setTitle(api.title);
     const listener = api.onDidTitleChange((event) => setTitle(event.title));
     return () => listener.dispose();
   }, [api]);

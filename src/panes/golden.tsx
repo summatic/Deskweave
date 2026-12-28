@@ -74,37 +74,43 @@ function GoldenPane({ space, visible, params, setParams, setTitle, open }: PaneP
   };
 
   return (
-    <div className="golden" onBlur={() => draft && setParams({ draft })}>
-      <div className="golden-line">
-        <button aria-pressed={view === "set"} onClick={() => setParams({ view: "set" })}>
-          골든셋
-        </button>
-        <button aria-pressed={view === "results"} disabled={runs.length === 0} onClick={() => setParams({ view: "results" })}>
-          평가 결과
-        </button>
-        <span className="golden-grow" />
+    <div className="page" onBlur={() => draft && setParams({ draft })}>
+      <header className="bar">
+        <div className="segments" role="group" aria-label="보기">
+          <button aria-pressed={view === "set"} onClick={() => setParams({ view: "set" })}>
+            골든셋
+            <small>{golden.examples.length}</small>
+          </button>
+          <button aria-pressed={view === "results"} disabled={runs.length === 0} onClick={() => setParams({ view: "results" })}>
+            평가 결과
+            <small>{runs.length}</small>
+          </button>
+        </div>
+        <h2 className="bar-title">{bot.name}</h2>
         <button className="quiet" onClick={() => open("bot", { bot: id })}>
           봇 설정
         </button>
+      </header>
+      <div className="page-body golden">
+        {view === "results" && runs.length > 0 ? (
+          <Results bot={id} runs={runs} visible={visible} run={params.run} base={params.base} onChoose={setParams} onExpect={expect} refresh={refresh} />
+        ) : (
+          <SetForm
+            space={space}
+            bot={bot}
+            golden={golden}
+            changed={draft !== null}
+            busy={busy}
+            onChange={setDraft}
+            onSaved={(next) => {
+              setSaved(next);
+              setDraft(null);
+              setParams({ draft: null });
+            }}
+            onStart={start}
+          />
+        )}
       </div>
-      {view === "results" && runs.length > 0 ? (
-        <Results bot={id} runs={runs} visible={visible} run={params.run} base={params.base} onChoose={setParams} onExpect={expect} refresh={refresh} />
-      ) : (
-        <SetForm
-          space={space}
-          bot={bot}
-          golden={golden}
-          changed={draft !== null}
-          busy={busy}
-          onChange={setDraft}
-          onSaved={(next) => {
-            setSaved(next);
-            setDraft(null);
-            setParams({ draft: null });
-          }}
-          onStart={start}
-        />
-      )}
     </div>
   );
 }

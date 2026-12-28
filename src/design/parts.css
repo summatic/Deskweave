@@ -246,6 +246,154 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
   background: var(--line);
 }
 
+/* A pane that scrolls under its bar. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--pane);
+  color: var(--text);
+}
+
+.page-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-16);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+/* As wide as text can be read and a button is still beside what it is about. */
+.page-body > * {
+  max-width: 860px;
+}
+
+.page-body h2 {
+  margin: var(--space-24) 0 var(--space-4);
+  font-size: var(--font-body);
+}
+
+.page-body > h2:first-child,
+.page-body > section:first-child > h2:first-child {
+  margin-top: 0;
+}
+
+.page-body p {
+  margin: var(--space-4) 0;
+}
+
+/* A box to tick stands at the first line of what it is about. */
+.page-body .settings-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+/* The one row above what a pane shows: its name or where it is, how to look at it, and what to do, from left to right. */
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-16);
+  border-bottom: 1px solid var(--line);
+}
+
+.bar-title {
+  flex: 1 1 80px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar > input[type="search"] {
+  flex: 1 1 60px;
+  min-width: 0;
+}
+
+/* Two or three ways to look at the same thing, of which one is chosen. */
+.segments {
+  display: flex;
+  flex: none;
+}
+
+.segments > button {
+  border-radius: 0;
+  background: none;
+}
+
+.segments > button:not(:first-child) {
+  margin-left: -1px;
+}
+
+.segments > button:first-child {
+  border-radius: var(--radius-small) 0 0 var(--radius-small);
+}
+
+.segments > button:last-child {
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+}
+
+.segments > button:is([aria-pressed="true"], :hover, :focus-visible) {
+  position: relative;
+}
+
+.segments > button[aria-pressed="true"] {
+  background: var(--raised);
+}
+
+.segments small {
+  margin-left: var(--space-4);
+  color: var(--muted);
+}
+
+/* Things of one kind, each with its own buttons at the end. */
+.lines {
+  margin: 0 calc(-1 * var(--space-8));
+  padding: 0;
+  list-style: none;
+}
+
+.lines > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-8);
+}
+
+.lines > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.line-text {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.line-text > small {
+  display: block;
+  color: var(--muted);
+}
+
+/* A word about a thing, beside its name: a label, or that it is a draft. */
+.tag {
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-small);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: var(--font-small);
+  white-space: nowrap;
+}
+
 /* Something to know about the whole list or pane, above it. */
 .note {
   padding: var(--space-8);

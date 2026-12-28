@@ -104,13 +104,15 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
         </nav>
       )}
       <div className="slack">
-        <header className="slack-bar">
-          <h2>
+        <header className="bar">
+          <h2 className="bar-title">
             {channel && <span className="muted">#</span>} {channel?.name ?? settings.team}
           </h2>
-          <button className="quiet" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-            채널과 봇 관리
-          </button>
+          {channel && (
+            <button className="quiet" onClick={() => setChoosing(!choosing)}>
+              {choosing ? "대화로 돌아가기" : "채널과 봇 관리"}
+            </button>
+          )}
         </header>
         {(choosing || !channel) && (
           <section className="slack-manage">
@@ -130,9 +132,12 @@ function SlackPane({ visible, params, setParams, setTitle, notify }: PaneProps<P
             </footer>
           </section>
         )}
-        {channel && <ChannelFeed key={channel.id} channel={channel.id} visible={visible} open={open} />}
+        {channel && !choosing && <ChannelFeed key={channel.id} channel={channel.id} visible={visible} open={open} />}
         {channel && agents.length > 0 && (
-          <AgentComposer key={`to:${channel.id}`} settings={settings} channel={channel} agents={agents} onConnect={() => setChoosing(true)} />
+          // Only hidden, so that what was typed is still there afterwards.
+          <div key={`to:${channel.id}`} hidden={choosing}>
+            <AgentComposer settings={settings} channel={channel} agents={agents} onConnect={() => setChoosing(true)} />
+          </div>
         )}
       </div>
     </div>
@@ -282,7 +287,7 @@ function Messages({ messages, open, to, children }: MessagesProps) {
             {!goesOn && (
               <header>
                 <strong>{message.author}</strong>
-                {message.via && <span className="slack-via">{message.via} 앱</span>}
+                {message.via && <span className="tag">{message.via} 앱</span>}
                 {time}
               </header>
             )}

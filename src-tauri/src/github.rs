@@ -58,6 +58,10 @@ pub struct Item {
     repo: String,
     number: u64,
     draft: bool,
+    /// Empty for an account that no longer exists.
+    author: String,
+    labels: Vec<String>,
+    comments: u64,
     updated_at: String,
 }
 
@@ -96,7 +100,17 @@ struct SearchItem {
     number: u64,
     #[serde(default)]
     draft: bool,
+    user: Option<User>,
+    #[serde(default)]
+    labels: Vec<Label>,
+    #[serde(default)]
+    comments: u64,
     updated_at: String,
+}
+
+#[derive(Deserialize)]
+struct Label {
+    name: String,
 }
 
 impl From<SearchResult> for Section {
@@ -122,6 +136,9 @@ impl From<SearchItem> for Item {
             repo,
             number: item.number,
             draft: item.draft,
+            author: item.user.map(|user| user.login).unwrap_or_default(),
+            labels: item.labels.into_iter().map(|label| label.name).collect(),
+            comments: item.comments,
             updated_at: item.updated_at,
         }
     }

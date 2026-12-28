@@ -11,17 +11,8 @@
   color: var(--text);
 }
 
-.records > header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-16);
-  border-bottom: 1px solid var(--line);
-}
-
-.records > header > input[type="search"] {
-  flex: 1 1 180px;
-  min-width: 0;
+.records > .bar > input[type="search"] {
+  flex-basis: 180px;
 }
 
 .records > header > select {

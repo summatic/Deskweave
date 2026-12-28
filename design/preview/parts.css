@@ -28,7 +28,7 @@
   width: 100%;
 }
 
-.parts h2 {
+.parts section > h2 {
   width: 100%;
   font-size: var(--font-small);
   color: var(--muted);
@@ -94,4 +94,9 @@
   width: var(--room);
   height: 24px;
   background: var(--accent);
+}
+
+/* As wide as in a pane. */
+.parts :is(.bar, .lines) {
+  width: 100%;
 }

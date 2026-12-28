@@ -10,6 +10,7 @@ function Icon({ path }: { path: string }) {
 export const PlusIcon = () => <Icon path="M8 3v10M3 8h10" />;
 export const ExpandIcon = () => <Icon path="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5 7 9" />;
 export const ShrinkIcon = () => <Icon path="M9 3v4h4M9 7l4.5-4.5M7 13V9H3M7 9l-4.5 4.5" />;
+export const UpIcon = () => <Icon path="M4 10l4-4 4 4" />;
 export const CloseIcon = () => <Icon path="M4 4l8 8M12 4l-8 8" />;
 export const ChevronIcon = () => <Icon path="M4 6l4 4 4-4" />;
 /** Puts a part of the window away. A cross would say that it closes. */
@@ -37,6 +38,8 @@ export const CalendarIcon = () => <Icon path="M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2.
 export const BranchIcon = () => (
   <Icon path="M5 5.5v5M5 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM5 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM11 6.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM11 6.5c0 2.5-3 2-6 4" />
 );
+export const IssueIcon = () => <Icon path="M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8 7.5v1" />;
+export const RefreshIcon = () => <Icon path="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3" />;
 export const BrowserIcon = () => <Icon path="M2.5 3.5h11v9h-11zM2.5 6h11M4.5 4.75h1" />;
 export const FolderIcon = () => <Icon path="M2.5 3.5h4L8 5.5h5.5v7h-11z" />;
 export const PhoneIcon = () => <Icon path="M4.5 2.5h7v11h-7zM7 11.5h2" />;
