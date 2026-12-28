@@ -8,6 +8,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -244,10 +245,13 @@ struct Folder(PathBuf);
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        // Chrome's helpers can still write for a moment after it has ended.
-        for _ in 0..50 {
+        // Chrome's crash reporter runs in a group of its own, and makes the folder again if it is still
+        // there. So the folder has to stay away for a while.
+        let mut gone = 0;
+        for _ in 0..100 {
             let _ = fs::remove_dir_all(&self.0);
-            if !self.0.exists() {
+            gone = if self.0.exists() { 0 } else { gone + 1 };
+            if gone == 5 {
                 return;
             }
             thread::sleep(Duration::from_millis(100));
@@ -274,6 +278,8 @@ impl Chrome {
             .args(["--headless=new", "--remote-debugging-pipe"])
             .arg(profile_option(profile))
             .args(options)
+            // So that `drop` finds the helpers that it starts.
+            .process_group(0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -349,15 +355,39 @@ impl Chrome {
     fn close(mut self) {
         let _ = self.ask(None, "Browser.close", json!({}));
         let deadline = Instant::now() + ANSWER_TIME;
-        while Instant::now() < deadline && matches!(self.child.try_wait(), Ok(None)) {
+        while Instant::now() < deadline && !self.has_ended() {
             thread::sleep(Duration::from_millis(20));
         }
     }
 }
 
+impl Chrome {
+    /// Leaves its number taken, which `drop` still needs.
+    fn has_ended(&self) -> bool {
+        // SAFETY: `info` is a plain structure that the call fills in.
+        unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            let how = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+            let done = libc::waitid(libc::P_PID, self.child.id(), &mut info, how);
+            done != 0 || info.si_signo != 0
+        }
+    }
+}
+
+/// Also ends the helpers, which can outlive it for a while and write to the profile.
 impl Drop for Chrome {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        let group = -(self.child.id() as i32);
+        // SAFETY: These only send signals. The number of the group cannot belong to another one yet,
+        // because the child has not been waited for.
+        unsafe { libc::kill(group, libc::SIGKILL) };
         let _ = self.child.wait();
+        for _ in 0..50 {
+            // SAFETY: Signal 0 only asks whether anyone is left.
+            if unsafe { libc::kill(group, 0) } != 0 {
+                return;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
     }
 }

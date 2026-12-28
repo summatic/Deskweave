@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronIcon, UpIcon } from "../icons.tsx";
 import { parsePatch } from "./diff.ts";
 import "../panes/changes.css";
 
@@ -85,18 +86,37 @@ export function ChangedFiles({ files, truncated, current, patchKey, visible, onS
                 title={file.old_path ? `${file.old_path} → ${file.path}` : file.path}
                 onClick={() => onSelect(file.path)}
               >
-                <FileName path={file.path} />
-                <span className="changes-meta">
-                  {STATUS_NAMES[file.status] ?? file.status} {file.lines && <Counts lines={file.lines} />}
-                </span>
+                <span className="changes-name">{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>
+                {file.lines && <Counts lines={file.lines} />}
+                <small>{[STATUS_NAMES[file.status] ?? file.status, file.path.slice(0, Math.max(0, file.path.lastIndexOf("/")))].filter(Boolean).join(" · ")}</small>
               </button>
             </li>
           ))}
         </ul>
         {truncated && <p>바뀐 파일이 너무 많아 일부만 보여 줍니다.</p>}
       </nav>
-      <FileView key={current.path} file={current} patchKey={patchKey} visible={visible} readPatch={readPatch} />
+      <FileView key={current.path} file={current} patchKey={patchKey} visible={visible} readPatch={readPatch}>
+        {files.length > 1 && <Steps files={files} current={current} onSelect={onSelect} />}
+      </FileView>
     </div>
+  );
+}
+
+/** Goes through the files one after the other, as in a review. */
+function Steps({ files, current, onSelect }: Pick<ChangedFilesProps, "files" | "current" | "onSelect">) {
+  const at = files.indexOf(current);
+  return (
+    <>
+      <span className="changes-meta">
+        {at + 1}/{files.length}
+      </span>
+      <button className="quiet" aria-label="이전 파일" title="이전 파일" disabled={at === 0} onClick={() => onSelect(files[at - 1].path)}>
+        <UpIcon />
+      </button>
+      <button className="quiet" aria-label="다음 파일" title="다음 파일" disabled={at === files.length - 1} onClick={() => onSelect(files[at + 1].path)}>
+        <ChevronIcon />
+      </button>
+    </>
   );
 }
 
@@ -120,13 +140,20 @@ export function Counts({ lines }: { lines: { added: number; removed: number } })
 
 type ReadPatch = (file: FileChange) => Promise<PatchText>;
 
-function FileView({ file, patchKey, visible, readPatch }: { file: FileChange; patchKey: string; visible: boolean; readPatch: ReadPatch }) {
+interface FileViewProps extends Pick<ChangedFilesProps, "patchKey" | "visible" | "readPatch"> {
+  file: FileChange;
+  /** Stands at the end of the line with the file's name. */
+  children: ReactNode;
+}
+
+function FileView({ file, patchKey, visible, readPatch, children }: FileViewProps) {
   const { answer: patch, error } = usePolled(visible, JSON.stringify([patchKey, file.old_path]), () => readPatch(file));
   return (
     <section aria-label={file.path}>
       <div className="changes-file">
         <FileName path={file.path} />
         {file.old_path && <span className="changes-meta">이전 이름: {file.old_path}</span>}
+        {children}
       </div>
       <div className="changes-scroll">
         {error && (

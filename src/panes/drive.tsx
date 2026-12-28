@@ -5,7 +5,9 @@ import { renderMarkdown } from "../documents/markdown.ts";
 import { Connect } from "../drive/Connect.tsx";
 import "../drive/drive.css";
 import { type Draft, type DriveFile, type DriveStatus, isMarkdown, kindOf, limitOf } from "../drive/model.ts";
+import { DocumentIcon, FolderIcon } from "../icons.tsx";
 import { definePane, type PaneProps } from "../pane.ts";
+import { MoreMenu } from "../popover.tsx";
 
 interface DriveParams {
   file: string;
@@ -171,12 +173,14 @@ function Browser({ account, params, setParams, onOpen, onLink, onSignedOut, noti
             />
           </form>
           <div className="drive-places">
-            <button className="quiet" aria-pressed={folders.length === 0} onClick={() => go([])}>
-              최근
-            </button>
-            <button className="quiet" aria-pressed={folders.length === 1} onClick={() => go([MY_DRIVE])}>
-              내 드라이브
-            </button>
+            <div className="segments" role="group" aria-label="볼 곳">
+              <button aria-pressed={folders.length === 0} onClick={() => go([])}>
+                최근
+              </button>
+              <button aria-pressed={folders.length > 0} onClick={() => go([MY_DRIVE])}>
+                내 드라이브
+              </button>
+            </div>
             {folders.length > 1 && <button className="quiet" onClick={() => go(folders.slice(0, -1))}>위 폴더로</button>}
           </div>
           <p className="muted">{listing ? place : "불러오는 중…"}</p>
@@ -185,8 +189,9 @@ function Browser({ account, params, setParams, onOpen, onLink, onSignedOut, noti
             {listing?.files.map((file) => (
               <li key={file.id}>
                 <button className="quiet row" aria-current={file.id === params.file} title={file.name} onClick={() => choose(file)}>
+                  {file.folder ? <FolderIcon /> : <DocumentIcon />}
                   <span className="documents-name">
-                    {file.name} <small>{kindOf(file)}</small>
+                    {file.name} {!file.folder && <small>{kindOf(file)}</small>}
                   </span>
                 </button>
               </li>
@@ -252,7 +257,7 @@ function FileView({ file, text, draft, busy, onDraft, onSave, onCopy, onLink }: 
         <span className="documents-name">{file.name}</span>
         {draft ? (
           <>
-            <button disabled={busy} onClick={() => onSave(draft)}>
+            <button className="primary" disabled={busy} onClick={() => onSave(draft)}>
               Drive에 저장
             </button>
             <button disabled={busy} onClick={() => onDraft(undefined)}>
@@ -271,7 +276,9 @@ function FileView({ file, text, draft, busy, onDraft, onSave, onCopy, onLink }: 
             )}
           </>
         )}
-        <button onClick={() => onLink(file.link)}>브라우저에서 열기</button>
+        <MoreMenu title="파일 메뉴">
+          <button onClick={() => onLink(file.link)}>브라우저에서 열기</button>
+        </MoreMenu>
       </header>
       {limit && <p className="muted">{limit}</p>}
       {draft ? (

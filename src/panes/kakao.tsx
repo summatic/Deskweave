@@ -5,6 +5,7 @@ import { clockOf, dayOf, follows } from "../days.ts";
 import { choices, type KakaoView, type Line, talks } from "../kakao/model.ts";
 import { definePane, type PaneProps } from "../pane.ts";
 import { usePolling } from "../polling.ts";
+import { MoreMenu } from "../popover.tsx";
 import { useChat } from "../secretary/store.ts";
 import "../slack/slack.css";
 
@@ -86,24 +87,27 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
         </nav>
       )}
       <div className="slack">
-        <header className="slack-bar">
-          <h2>{room?.name ?? "카카오톡"}</h2>
-          <button className="quiet" aria-expanded={choosingNow} onClick={() => setChoosing(!choosing)}>
-            방 고르기
-          </button>
-          <button
-            className="quiet"
-            disabled={busy}
-            onClick={() => {
-              open("device");
-              void run("kakao_open");
-            }}
-          >
-            가상 기기에서 열기
-          </button>
-          <button className="quiet" disabled={busy} onClick={() => run("kakao_enable", { enabled: false })}>
-            끄기
-          </button>
+        <header className="bar">
+          <h2 className="bar-title">{room?.name ?? "카카오톡"}</h2>
+          {view.rooms.length > 0 && (
+            <button className="quiet" onClick={() => setChoosing(!choosing)}>
+              {choosing ? "대화로 돌아가기" : "방 고르기"}
+            </button>
+          )}
+          <MoreMenu title="카카오톡 메뉴">
+            <button
+              disabled={busy}
+              onClick={() => {
+                open("device");
+                void run("kakao_open");
+              }}
+            >
+              가상 기기에서 열기
+            </button>
+            <button disabled={busy} onClick={() => run("kakao_enable", { enabled: false })}>
+              카카오톡 끄기
+            </button>
+          </MoreMenu>
         </header>
         {view.problem && <p className="error">{view.problem}</p>}
         {view.room_open && !view.problem && (
@@ -158,7 +162,7 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
             </footer>
           </section>
         )}
-        {room && (
+        {room && !choosingNow && (
           // A room of its own, so that another one starts at its newest message.
           <div key={room.name} className="slack-scroll">
             <div>
@@ -167,7 +171,7 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
             </div>
           </div>
         )}
-        {room && (
+        {room && !choosingNow && (
           <footer className="kakao-more">
             <button disabled={busy} onClick={() => run("kakao_read", { room: room.name })}>
               방을 열어 읽기

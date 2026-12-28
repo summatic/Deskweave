@@ -74,7 +74,7 @@ function ChangesPane({ space, visible, params, setParams, setTitle, notify }: Pa
 
   return (
     <div className="changes">
-      <header>
+      <header className="bar">
         <select
           aria-label="프로젝트"
           value={top ?? ""}

@@ -6,6 +6,7 @@ export const SCREENS: [name: string, kind?: string, params?: object][] = [
   ["워크플로우 실행", "workflows", { workflow: "w1", view: "run", run: "r1" }],
   ["난이도별 모델", "workflows", { view: "levels" }],
   ["에이전트 작업", "agents", { selected: "m3" }],
+  ["새 작업 맡기기", "agents"],
   ["결과와 코멘트", "task-result", { task: "t000001" }],
   ["버전 비교", "task-result", { task: "t000001", base: 1 }],
   ["변경 내용", "changes"],

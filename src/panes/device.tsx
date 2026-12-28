@@ -61,7 +61,7 @@ function DevicePane({ space, visible, notify }: PaneProps) {
     case "missing":
       return note("deskweave-kakao라는 이름의 Android 가상 기기가 없습니다. 만드는 방법은 docs/guide.md의 카카오톡 연결에 있습니다.");
     case "off":
-      return note("가상 기기가 꺼져 있습니다. 켜면 메모리를 4~5GB 씁니다.", <button onClick={() => run("device_start")}>켜기</button>);
+      return note("가상 기기가 꺼져 있습니다. 켜면 메모리를 4~5GB 씁니다.", <button className="primary" onClick={() => run("device_start")}>켜기</button>);
     case "starting":
       return note("가상 기기를 켜고 있습니다. 처음에는 1분쯤 걸릴 수 있습니다.");
     case "stopping":
@@ -69,21 +69,22 @@ function DevicePane({ space, visible, notify }: PaneProps) {
     case "elsewhere":
       return note(
         "가상 기기가 별도 창에서 돌고 있습니다. 가져오면 그 창을 닫고 여기에서 다시 켭니다.",
-        <button onClick={() => run("device_start")}>여기로 가져오기</button>,
+        <button className="primary" onClick={() => run("device_start")}>여기로 가져오기</button>,
       );
     case "on":
       return (
         <div className="device">
-          <nav>
+          <header className="bar">
             {BUTTONS.map(([key, label]) => (
               <button key={key} disabled={view.busy} onClick={() => run("device_key", { key })}>
                 {label}
               </button>
             ))}
-            <button disabled={view.busy} onClick={() => run("device_stop")}>
+            <span className="bar-title" />
+            <button className="quiet muted" disabled={view.busy} onClick={() => run("device_stop")}>
               끄기
             </button>
-          </nav>
+          </header>
           <Screen size={view.size} visible={visible} busy={view.busy} notify={notify} />
         </div>
       );

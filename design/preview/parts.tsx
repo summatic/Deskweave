@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import tokens from "../../src/design/tokens.css?raw";
 import { Avatar } from "../../src/avatar.tsx";
 import * as icons from "../../src/icons.tsx";
+import { MoreMenu } from "../../src/popover.tsx";
 import { StateMark, StateName } from "../../src/state.tsx";
 import { STATES } from "../../src/states.ts";
 import { startTheme } from "../../src/theme.ts";
@@ -96,6 +97,34 @@ function Parts() {
           고른 줄
         </button>
         <button className="quiet row">다른 줄</button>
+      </Part>
+      <Part title="막대와 보기 전환 · .bar, .segments, .tag">
+        <div className="bar">
+          <h2 className="bar-title">
+            막대 <span className="tag">초안</span>
+          </h2>
+          <div className="segments">
+            <button aria-pressed>
+              편집 <small>2</small>
+            </button>
+            <button aria-pressed={false}>실행</button>
+          </div>
+          <button className="primary">할 일</button>
+          <MoreMenu title="더 보기">
+            <button>연결 끊기</button>
+          </MoreMenu>
+        </div>
+      </Part>
+      <Part title="버튼이 있는 줄 · .lines">
+        <ul className="lines">
+          <li>
+            <span className="line-text">
+              <strong>아침 정리</strong>
+              <small>평일 09:00</small>
+            </span>
+            <button>수정</button>
+          </li>
+        </ul>
       </Part>
       <Part title="카드와 알림 · .card, .note, .code">
         <div className="card" data-state="feedback">

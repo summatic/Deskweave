@@ -45,25 +45,6 @@
   margin: var(--space-8) 0;
 }
 
-.slack-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-16);
-  border-bottom: 1px solid var(--line);
-}
-
-.slack-bar h2 {
-  flex: 1;
-  min-width: 100px;
-  margin: 0;
-  overflow: hidden;
-  font-size: var(--font-title);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .slack-center {
   align-items: center;
   justify-content: center;
@@ -134,11 +115,16 @@
   min-width: 0;
 }
 
+/* In the place of the conversation, so that neither is squeezed. */
 .slack-manage {
-  max-height: 50%;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: var(--space-8) var(--space-16);
-  background: var(--chrome);
+  padding: var(--space-8) var(--space-16) var(--space-16);
+}
+
+.slack-manage > * {
+  max-width: 860px;
 }
 
 .slack-manage label {
@@ -152,7 +138,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  margin-top: var(--space-8);
+  margin-top: var(--space-16);
   color: var(--muted);
 }
 
@@ -203,14 +189,6 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--space-8);
-}
-
-.slack-via {
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-small);
-  background: var(--raised);
-  color: var(--muted);
-  font-size: var(--font-small);
 }
 
 .slack-time {

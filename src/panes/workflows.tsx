@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useBots } from "../bots/store.ts";
+import { PlusIcon } from "../icons.tsx";
 import { definePane, type PaneProps } from "../pane.ts";
 import { usePolling } from "../polling.ts";
-import { Popover } from "../popover.tsx";
+import { MoreMenu, Popover } from "../popover.tsx";
 import { PANES } from "../registry.ts";
 import { Graph } from "../workflows/Graph.tsx";
 import { JoinedView } from "../workflows/JoinedView.tsx";
@@ -56,6 +57,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
   const [engine, setEngine] = useState("Evoroute에 연결하고 있습니다…");
   const [draft, setDraft] = useState<Workflow | null>(params.draft ?? null);
   const [node, setNode] = useState("");
+  const [removing, setRemoving] = useState(false);
   const bots = useBots().bots ?? [];
   const [asked, setAsked] = useState(0);
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
@@ -167,6 +169,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
     guarded(async () => {
       if (draft && draft.id !== id) await save();
       setNode("");
+      setRemoving(false);
       setParams({ workflow: id, run: "", view: view === "run" ? "run" : "edit" });
     });
   const saveJoined = async (next: Joined) => {
@@ -202,6 +205,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
   const remove = () =>
     guarded(async () => {
       if (!flow) return;
+      setRemoving(false);
       if (saved?.some((other) => other.id === flow.id)) await invoke("workflow_delete", { id: flow.id });
       setDraft(null);
       setParams({ workflow: "", draft: null, run: "" });
@@ -260,10 +264,10 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
             </li>
           ))}
         </ul>
-        <div className="flow-row">
-          <strong>연결</strong>
-          <button onClick={createJoined} title="워크플로우끼리 이어서 차례로 실행합니다">
-            새 연결
+        <div className="flow-group">
+          <span>연결</span>
+          <button className="quiet" aria-label="새 연결" onClick={createJoined} title="새 연결: 워크플로우끼리 이어서 차례로 실행합니다">
+            <PlusIcon />
           </button>
         </div>
         {joins.length > 0 && (
@@ -304,7 +308,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
           </div>
         )}
         {view === "levels" ? (
-          <>
+          <div className="flow-page">
             <Proposals onTaken={load} />
             <LevelsForm
               key={JSON.stringify(levels)}
@@ -317,7 +321,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                 })
               }
             />
-          </>
+          </div>
         ) : showsJoined ? (
           joined ? (
             <JoinedView
@@ -346,7 +350,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
           <p className="flow-empty">왼쪽에서 워크플로우를 고르거나 새로 만들어 주세요.</p>
         ) : (
           <>
-            <div className="flow-row">
+            <header className="bar">
               <input
                 className="flow-name"
                 aria-label="워크플로우 이름"
@@ -355,7 +359,7 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                 onChange={(event) => change({ ...flow, name: event.target.value }, false)}
                 onBlur={() => draft && setParams({ draft })}
               />
-              <div className="flow-tabs" role="group" aria-label="보기">
+              <div className="segments" role="group" aria-label="보기">
                 <button aria-pressed={view === "edit"} onClick={() => setParams({ view: "edit" })}>
                   편집
                 </button>
@@ -363,15 +367,43 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                   실행
                 </button>
               </div>
-              <button disabled={engine !== ""} onClick={schedule} title="정한 시각에 이 워크플로우를 시작합니다">
-                예약 추가
-              </button>
               {scheduled && (
-                <button onClick={() => open("schedules")} title="예약 실행 창 열기">
+                <button className="quiet muted" onClick={() => open("schedules")} title="예약 실행 창 열기">
                   {scheduled}
                 </button>
               )}
-            </div>
+              {view !== "run" && (
+                <>
+                  <button
+                    onClick={() => {
+                      const next = addNode(flow.nodes, picked);
+                      changeNodes([...flow.nodes, next]);
+                      setNode(next.id);
+                    }}
+                  >
+                    노드 추가
+                  </button>
+                  <button className={draft ? "primary" : undefined} disabled={!draft} onClick={() => guarded(save)}>
+                    {draft ? "저장" : "저장됨"}
+                  </button>
+                </>
+              )}
+              <MoreMenu title="워크플로우 메뉴">
+                <button disabled={engine !== ""} onClick={schedule} title="정한 시각에 이 워크플로우를 시작합니다">
+                  예약 추가
+                </button>
+                <button onClick={() => setRemoving(true)}>워크플로우 삭제</button>
+              </MoreMenu>
+            </header>
+            {removing && (
+              <div className="flow-row note flow-engine" role="alertdialog" aria-label="워크플로우 삭제">
+                <span>이 워크플로우를 삭제할까요? 되돌릴 수 없습니다.</span>
+                <button onClick={remove}>워크플로우 삭제</button>
+                <button autoFocus onClick={() => setRemoving(false)}>
+                  취소
+                </button>
+              </div>
+            )}
             {view === "run" ? (
               <RunView
                 key={flow.id}
@@ -395,61 +427,42 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
                 notify={notify}
               />
             ) : (
-              <>
-                <div className="flow-row">
-                  <button
-                    onClick={() => {
-                      const next = addNode(flow.nodes, picked);
-                      changeNodes([...flow.nodes, next]);
-                      setNode(next.id);
-                    }}
-                  >
-                    노드 추가
-                  </button>
-                  <button className={draft ? "primary" : undefined} disabled={!draft} onClick={() => guarded(save)}>
-                    {draft ? "저장" : "저장됨"}
-                  </button>
-                  <button className="quiet muted flow-last" onClick={remove}>
-                    워크플로우 삭제
-                  </button>
-                  <span className="muted flow-hint">노드를 고르면 할 일과 모델을 정하고, 아래쪽 점을 끌어 다음 노드에 이으면 결과가 전달됩니다.</span>
-                </div>
-                <div className="flow-canvas">
-                  <Graph
-                    key={flow.id}
-                    nodes={flow.nodes}
-                    reviewed={(other) => needsReview(other, bots)}
-                    selected={node}
-                    who={who}
-                    onSelect={setNode}
-                    edit={{
-                      move: (moved) => changeNodes(flow.nodes.map((other) => ({ ...other, ...moved.get(other.id) }))),
-                      connect: (from, to) => changeNodes(connect(flow.nodes, from, to)),
-                      disconnect: (cut) => changeNodes(disconnect(flow.nodes, cut)),
-                      remove: (ids) => changeNodes(removeNodes(flow.nodes, ids)),
-                    }}
-                  />
-                  {picked && (
-                    <aside onBlur={() => draft && setParams({ draft })}>
-                      <NodeEditor
-                        key={picked.id}
-                        space={space.id}
-                        node={picked}
-                        nodes={flow.nodes}
-                        levels={levels}
-                        bots={bots}
-                        onChange={(part) =>
-                          changeNodes(flow.nodes.map((other) => (other === picked ? { ...other, ...part } : other)), false)
-                        }
-                        onOpenLevels={() => setParams({ view: "levels" })}
-                        onFillLevels={() => guarded(() => saveLevels(fillLevels(levels)))}
-                        onRemove={() => changeNodes(removeNodes(flow.nodes, [picked.id]))}
-                      />
-                    </aside>
-                  )}
-                </div>
-              </>
+              <div className="flow-canvas">
+                <Graph
+                  key={flow.id}
+                  nodes={flow.nodes}
+                  reviewed={(other) => needsReview(other, bots)}
+                  selected={node}
+                  who={who}
+                  onSelect={setNode}
+                  edit={{
+                    move: (moved) => changeNodes(flow.nodes.map((other) => ({ ...other, ...moved.get(other.id) }))),
+                    connect: (from, to) => changeNodes(connect(flow.nodes, from, to)),
+                    disconnect: (cut) => changeNodes(disconnect(flow.nodes, cut)),
+                    remove: (ids) => changeNodes(removeNodes(flow.nodes, ids)),
+                  }}
+                />
+                {picked && (
+                  <aside onBlur={() => draft && setParams({ draft })}>
+                    <NodeEditor
+                      key={picked.id}
+                      space={space.id}
+                      node={picked}
+                      nodes={flow.nodes}
+                      levels={levels}
+                      bots={bots}
+                      onChange={(part) =>
+                        changeNodes(flow.nodes.map((other) => (other === picked ? { ...other, ...part } : other)), false)
+                      }
+                      onOpenLevels={() => setParams({ view: "levels" })}
+                      onFillLevels={() => guarded(() => saveLevels(fillLevels(levels)))}
+                      onRemove={() => changeNodes(removeNodes(flow.nodes, [picked.id]))}
+                    />
+                  </aside>
+                )}
+              </div>
             )}
+            {view !== "run" && <p className="flow-hint">노드를 누르면 할 일과 모델을 정합니다. 아래쪽 점을 다음 노드로 끌면 결과가 이어집니다.</p>}
           </>
         )}
       </div>
