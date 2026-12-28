@@ -532,6 +532,16 @@ impl Browsers {
             .expect("every space has one"))
     }
 
+    /// Ends the open pages. The next one starts with the limits of that time.
+    pub fn close_readers(&self) {
+        for browser in &self.0 {
+            let open: Vec<_> = lock(&browser.readers).drain().collect();
+            for (_, place) in open {
+                lock(&place).take();
+            }
+        }
+    }
+
     /// Ends what would outlive the app.
     pub fn leave(&self) {
         for browser in &self.0 {

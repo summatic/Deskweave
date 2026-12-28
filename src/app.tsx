@@ -26,7 +26,7 @@ import { PANES } from "./registry.ts";
 import { Resizer } from "./resizer.tsx";
 import { Chat } from "./secretary/Chat.tsx";
 import { startChat, useChat } from "./secretary/store.ts";
-import { Settings, type Tab } from "./settings.tsx";
+import { Settings, SettingsContext, type Tab } from "./settings.tsx";
 import { type Command, commandOf, withKeys } from "./shortcuts.ts";
 import { StatusBar } from "./status-bar.tsx";
 import { useUnreadTerminals } from "./terminal-output.ts";
@@ -256,116 +256,118 @@ export function App() {
   return (
     <AccountContext value={accounts.status}>
       <WorkContext value={{ items, engine: work.engine, refresh: work.refresh }}>
-        <header className="titlebar" data-tauri-drag-region>
-          <Logo personal="var(--personal)" work="var(--work)" />
-          <strong className="space">{space.title}</strong>
-          <span className="root">{space.root}</span>
-          <span className="spacer" data-tauri-drag-region />
-          {tracing && (
-            <button
-              className="quiet"
-              title="입력한 글자를 기록하고 있습니다. 누르면 기록을 복사합니다."
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(inputSettings.trace.text())
-                  .then(() => setNotice("입력 기록을 복사했습니다."), fail)
-              }
-            >
-              기록 복사
+        <SettingsContext value={setSettings}>
+          <header className="titlebar" data-tauri-drag-region>
+            <Logo personal="var(--personal)" work="var(--work)" />
+            <strong className="space">{space.title}</strong>
+            <span className="root">{space.root}</span>
+            <span className="spacer" data-tauri-drag-region />
+            {tracing && (
+              <button
+                className="quiet"
+                title="입력한 글자를 기록하고 있습니다. 누르면 기록을 복사합니다."
+                onClick={() =>
+                  navigator.clipboard
+                    .writeText(inputSettings.trace.text())
+                    .then(() => setNotice("입력 기록을 복사했습니다."), fail)
+                }
+              >
+                기록 복사
+              </button>
+            )}
+            <button className="quiet" aria-pressed={layout.work.open} title={withKeys("작업면 열고 숨기기", "work")} onClick={() => toggle("work")}>
+              작업면
+              {newOutput("work") && unreadMark}
             </button>
+            <button className="quiet" aria-pressed={layout.side.open} title={withKeys("피드백, Artifacts, Second brain", "side")} onClick={() => toggle("side")}>
+              오른쪽 패널 {waiting > 0 && <span className="count">{waiting}</span>}
+              {newOutput("side") && unreadMark}
+            </button>
+            <button className="quiet" aria-label="환경설정" title={withKeys("환경설정", "settings")} onClick={() => setSettings("general")}>
+              <SettingsIcon />
+            </button>
+          </header>
+          {notice && (
+            <div className="notice" role="status">
+              <span>{notice}</span>
+              <button className="quiet" aria-label="알림 닫기" onClick={() => setNotice("")}>
+                <CloseIcon />
+              </button>
+            </div>
           )}
-          <button className="quiet" aria-pressed={layout.work.open} title={withKeys("작업면 열고 숨기기", "work")} onClick={() => toggle("work")}>
-            작업면
-            {newOutput("work") && unreadMark}
-          </button>
-          <button className="quiet" aria-pressed={layout.side.open} title={withKeys("피드백, Artifacts, Second brain", "side")} onClick={() => toggle("side")}>
-            오른쪽 패널 {waiting > 0 && <span className="count">{waiting}</span>}
-            {newOutput("side") && unreadMark}
-          </button>
-          <button className="quiet" aria-label="환경설정" title={withKeys("환경설정", "settings")} onClick={() => setSettings("general")}>
-            <SettingsIcon />
-          </button>
-        </header>
-        {notice && (
-          <div className="notice" role="status">
-            <span>{notice}</span>
-            <button className="quiet" aria-label="알림 닫기" onClick={() => setNotice("")}>
-              <CloseIcon />
-            </button>
-          </div>
-        )}
-        <main>
-          <WorkMenu
-            secretary={chat.secretary}
-            work={work}
-            items={items}
-            current={new Set(inFront.flatMap((pane) => itemOf(pane, items)?.key ?? []))}
-            onOpen={open}
-            onSecretary={() => {
-              setLarge(undefined);
-              focusComposer();
-            }}
-            onRemoved={(item) => {
-              work.refresh();
-              inbox.items.filter((news) => isAbout(news, item)).forEach(markSeen);
-            }}
-            notify={setNotice}
-          />
-          <div
-            className="stage"
-            data-place={layout.work.place}
-            data-large={large && layout[large].open ? large : undefined}
-            style={
-              {
-                "--work-width": layout.work.open ? `calc(${layout.work.width}px + var(--gap))` : "0px",
-                "--side-width": layout.side.open ? `calc(${layout.side.size}px + var(--gap))` : "0px",
-              } as CSSProperties
-            }
-          >
-            <Chat
-              waiting={inFront.some(({ kind }) => kind === "feedback") ? 0 : waiting}
-              failed={failedRuns(inbox.items, inbox.seen, work.missions)}
+          <main>
+            <WorkMenu
+              secretary={chat.secretary}
+              work={work}
+              items={items}
+              current={new Set(inFront.flatMap((pane) => itemOf(pane, items)?.key ?? []))}
               onOpen={open}
-              onFeedback={showFeedback}
+              onSecretary={() => {
+                setLarge(undefined);
+                focusComposer();
+              }}
+              onRemoved={(item) => {
+                work.refresh();
+                inbox.items.filter((news) => isAbout(news, item)).forEach(markSeen);
+              }}
               notify={setNotice}
             />
-            {zoneView("work")}
-            {zoneView("side")}
-          </div>
-          <LivePanes />
-        </main>
-        <StatusBar
-          space={space}
-          secretary={chat.secretary}
-          accounts={accounts}
-          onOpenSettings={() => setSettings("accounts")}
-        />
-        {settings && (
-          <Settings
-            first={settings}
+            <div
+              className="stage"
+              data-place={layout.work.place}
+              data-large={large && layout[large].open ? large : undefined}
+              style={
+                {
+                  "--work-width": layout.work.open ? `calc(${layout.work.width}px + var(--gap))` : "0px",
+                  "--side-width": layout.side.open ? `calc(${layout.side.size}px + var(--gap))` : "0px",
+                } as CSSProperties
+              }
+            >
+              <Chat
+                waiting={inFront.some(({ kind }) => kind === "feedback") ? 0 : waiting}
+                failed={failedRuns(inbox.items, inbox.seen, work.missions)}
+                onOpen={open}
+                onFeedback={showFeedback}
+                notify={setNotice}
+              />
+              {zoneView("work")}
+              {zoneView("side")}
+            </div>
+            <LivePanes />
+          </main>
+          <StatusBar
             space={space}
+            secretary={chat.secretary}
             accounts={accounts}
-            onRename={(title) => setSpace({ ...space, title })}
-            tracing={tracing}
-            onTrace={(on) => {
-              inputSettings.trace.clear();
-              inputSettings.trace.enabled = on;
-              setTracing(on);
-            }}
-            onOpen={open}
-            onClose={() => setSettings(undefined)}
+            onOpenSettings={() => setSettings("accounts")}
           />
-        )}
-        {closing && (
-          <CloseDialog
-            question={closing.question}
-            notify={setNotice}
-            onAnswer={(close) => {
-              setClosing(undefined);
-              closing.answer(close);
-            }}
-          />
-        )}
+          {settings && (
+            <Settings
+              first={settings}
+              space={space}
+              accounts={accounts}
+              onRename={(title) => setSpace({ ...space, title })}
+              tracing={tracing}
+              onTrace={(on) => {
+                inputSettings.trace.clear();
+                inputSettings.trace.enabled = on;
+                setTracing(on);
+              }}
+              onOpen={open}
+              onClose={() => setSettings(undefined)}
+            />
+          )}
+          {closing && (
+            <CloseDialog
+              question={closing.question}
+              notify={setNotice}
+              onAnswer={(close) => {
+                setClosing(undefined);
+                closing.answer(close);
+              }}
+            />
+          )}
+        </SettingsContext>
       </WorkContext>
     </AccountContext>
   );

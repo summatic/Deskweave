@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { AccountSettings } from "./account-settings.tsx";
 import { CloseIcon } from "./icons.tsx";
 import type { SpaceInfo } from "./pane.ts";
 import { AgentSettings } from "./settings/Agents.tsx";
+import { BrainSettings } from "./settings/Brain.tsx";
 import { Connections } from "./settings/Connections.tsx";
 import { DisplaySettings } from "./settings/Display.tsx";
 import { GeneralSettings } from "./settings/General.tsx";
@@ -16,12 +17,16 @@ const TABS = [
   ["general", "일반"],
   ["display", "화면과 입력"],
   ["accounts", "계정과 연결"],
+  ["brain", "Second brain"],
   ["agents", "에이전트"],
   ["notifications", "알림"],
   ["upkeep", "관리"],
 ] as const;
 
 export type Tab = (typeof TABS)[number][0];
+
+/** Opens the settings from anywhere in the window. */
+export const SettingsContext = createContext<(tab: Tab) => void>(() => {});
 
 interface SettingsProps {
   /** The tab to begin with. */
@@ -58,6 +63,7 @@ export function Settings({ first, space, accounts, onRename, tracing, onTrace, o
         <NetworkSettings />
       </>
     ),
+    brain: <BrainSettings space={space} visible={tab === "brain"} />,
     agents: <AgentSettings space={space} />,
     notifications: <NotificationSettings space={space} />,
     upkeep: <UpkeepSettings space={space} visible={tab === "upkeep"} />,

@@ -28,4 +28,5 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 memory-results.jsonl
+.worktree/
 .DS_Store

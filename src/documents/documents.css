@@ -198,19 +198,6 @@
   border-top: 1px solid var(--line);
 }
 
-.documents-sync summary {
-  padding: var(--space-4) var(--space-16);
-  color: var(--muted);
-}
-
-.documents-sync form {
-  padding: 0 var(--space-16);
-}
-
-.documents-sync form > * {
-  margin: var(--space-8) 0 0;
-}
-
 .documents-sync button {
   margin: var(--space-8) 0 var(--space-8) var(--space-16);
 }
