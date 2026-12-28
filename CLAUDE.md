@@ -37,6 +37,7 @@ cd .. && npm run tauri dev             # 앱 실행
 화면과 오류의 글은 한국어로 쓰고, `npm run locale` 뒤에 `locale/`의 빈칸에 영어를 적습니다. 자세한 것은 [docs/development.md](docs/development.md)의 언어에 있습니다.
 
 ## 올리기
+- git 워크트리는 저장소 안의 `.worktree/`에 만들고 거기서 작업합니다. 합친 뒤에는 워크트리와 브랜치를 지웁니다.
 - 작업 브랜치에서 `develop`으로 PR을 올립니다. `main`은 저장소 주인이 요청할 때만 바꿉니다.
 - macOS 검사가 통과한 뒤에 합칩니다.
 - PR에는 실제 Mac에서 확인한 것과 Linux나 자동 검사로만 확인한 것을 나눠 적습니다. 확인하지 않은 것도 적습니다.
