@@ -169,8 +169,30 @@ pub struct Note {
     pub end: usize,
     /// The words that the user picked, as shown and not as written in Markdown.
     pub passage: String,
+    /// Set for a comment on changed code. `passage` holds its lines as in a patch then, and `start`
+    /// and `end` are 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<Place>,
     pub text: String,
     pub at: u64,
+}
+
+/// Lines of a file that a task changed.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Place {
+    pub path: String,
+    pub side: Side,
+    /// From 1 and with the last one.
+    pub from: usize,
+    pub to: usize,
+}
+
+/// Which of the two files of a patch the line numbers belong to.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Old,
+    New,
 }
 
 /// An earlier run of the same task and what the user said about it.
@@ -194,6 +216,8 @@ pub struct Comment {
     pub number: usize,
     /// The words of the result that it is about.
     pub passage: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<Place>,
     pub comment: String,
 }
 
@@ -204,6 +228,7 @@ pub fn comments(notes: &[Note]) -> Vec<Comment> {
         .map(|(index, note)| Comment {
             number: index + 1,
             passage: note.passage.clone(),
+            code: note.code.clone(),
             comment: note.text.clone(),
         })
         .collect()

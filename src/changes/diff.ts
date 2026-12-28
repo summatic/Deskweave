@@ -39,3 +39,26 @@ export function parsePatch(patch: string): Row[] {
   }
   return rows;
 }
+
+/** Lines of one side of a patch, from 1 and with the last one. */
+export interface Lines {
+  side: "old" | "new";
+  from: number;
+  to: number;
+}
+
+const MARKS = { same: " ", added: "+", removed: "-" };
+
+/** What a comment on these rows is about. Null if lines between them are missing. */
+export function linesOf(rows: Row[], first: number, last: number): (Lines & { passage: string }) | null {
+  const picked = rows.slice(first, last + 1).filter(({ kind }) => kind !== "note");
+  if (picked.length === 0 || picked.some(({ kind }) => kind === "gap")) return null;
+  // Lines that are gone have a number only in the old file.
+  const side = picked.every(({ kind }) => kind === "removed") ? "old" : "new";
+  const numbers = picked.flatMap((row) => row[side] ?? []);
+  const passage = picked.map(({ kind, text }) => MARKS[kind as keyof typeof MARKS] + text).join("\n");
+  return { side, from: numbers[0]!, to: numbers.at(-1)!, passage };
+}
+
+/** The row that a comment stands under. -1 if the patch was cut before it. */
+export const lastRowOf = (rows: Row[], { side, to }: Lines) => rows.findIndex((row) => row[side] === to);

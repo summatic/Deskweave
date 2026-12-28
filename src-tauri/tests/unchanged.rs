@@ -361,6 +361,7 @@ fn agents_get_the_same_words_and_limits() {
         comments: vec![Comment {
             number: 1,
             passage: "본문".into(),
+            code: None,
             comment: "짧게".into(),
         }],
         lost_changes: Some("diff".into()),

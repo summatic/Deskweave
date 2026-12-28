@@ -89,7 +89,7 @@ const tasks: Task[] = [
     versions: 2,
     result: {
       version: 2,
-      notes: 1,
+      notes: 2,
       status: "needs_feedback",
       conclusion: "검색이 1.8초에서 0.2초로 줄었습니다. 색인을 만드는 시점을 정해 주세요.",
       artifact: { title: "검색 속도 개선", path: "검색 속도 개선 t000001 v2.md" },
@@ -362,7 +362,10 @@ const versions: Version[] = [
     remark: { action: "revise", comment: "0.5초 안으로 줄여 주세요.", at: now - 38 * MINUTE },
   }),
   version(2, {
-    notes: [{ id: "c2", start: 6, end: 7, passage: "글을 저장할 때 색인을 함께 고칩니다.", text: "저장이 느려지지 않나요?", at: now - 5 * MINUTE }],
+    notes: [
+      { id: "c2", start: 6, end: 7, passage: "글을 저장할 때 색인을 함께 고칩니다.", text: "저장이 느려지지 않나요?", at: now - 5 * MINUTE },
+      { id: "c3", start: 0, end: 0, passage: "+  const found = index.find(query);", code: { path: "src/search.ts", side: "new", from: 12, to: 12 }, text: "빈 검색어면 바로 돌아가게 해 주세요.", at: now - 3 * MINUTE },
+    ],
     addressed: [{ number: 1, done: true, how: "0.2초로 줄였습니다." }],
     open: true,
   }),

@@ -69,7 +69,7 @@ export function TaskDecision({ task, onOpen }: TaskDecisionProps) {
           ["확인하지 못한 것", limits],
         ]}
       />
-      {notes > 0 && <p className="feedback-meta">결과에 단 코멘트 {notes}개는 수정 지시나 답과 함께 전달됩니다.</p>}
+      {notes > 0 && <p className="feedback-meta">결과와 코드에 단 코멘트 {notes}개는 수정 지시나 답과 함께 전달됩니다.</p>}
       <textarea
         className="feedback-text"
         aria-label="피드백"

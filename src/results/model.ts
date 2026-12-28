@@ -1,5 +1,6 @@
 /** What src-tauri/src/review.rs answers. Times are Unix milliseconds. */
 
+import type { Lines } from "../changes/diff.ts";
 import type { FeedbackAction, Task, TaskResult } from "../secretary/model.ts";
 
 export interface Note {
@@ -8,9 +9,21 @@ export interface Note {
   start: number;
   end: number;
   passage: string;
+  /** Set for a comment on changed code. `passage` holds its lines as in a patch then. */
+  code?: Place;
   text: string;
   at: number;
 }
+
+/** What the user writes. The core adds the rest. */
+export type NewNote = Pick<Note, "text" | "passage"> & (Pick<Note, "start" | "end"> | { code: Place });
+
+export interface Place extends Lines {
+  path: string;
+}
+
+/** Where in the code a comment is, as in "src/a.ts 3–5줄". */
+export const placeText = ({ path, from, to }: Place) => `${path} ${from === to ? from : `${from}–${to}`}줄`;
 
 export interface Version {
   number: number;
