@@ -1,10 +1,9 @@
-import { type ComponentType, useState } from "react";
-import { ChangesIcon, DocumentIcon, WorkflowIcon } from "../icons.tsx";
+import type { ComponentType } from "react";
 import { elapsed, type Item } from "../inbox/items.ts";
-import type { FeedbackAction, Task } from "../secretary/model.ts";
-import { giveFeedback } from "../secretary/store.ts";
+import type { Task } from "../secretary/model.ts";
 import type { Send } from "../slack/model.ts";
 import { SendReview } from "./SendReview.tsx";
+import { TaskDecision } from "./TaskDecision.tsx";
 import "./feedback.css";
 
 /**
@@ -61,104 +60,10 @@ function Question({ item, onOpen }: { item: Item; onOpen(): void }) {
 }
 
 function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["onOpen"] }) {
-  const [comment, setComment] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  const { status, conclusion, artifact, version, notes, verification, feedback, limits, changes } = task.result!;
-  const empty = comment.trim() === "";
-
-  const decide = async (action: FeedbackAction, text = comment) => {
-    setSending(true);
-    setError("");
-    try {
-      await giveFeedback(task.id, action, text.trim());
-      setComment("");
-    } catch (cause) {
-      setError(`전달하지 못했습니다. ${cause}`);
-    } finally {
-      setSending(false);
-    }
-  };
   return (
     <article className="card" data-state="feedback">
       <h3>{task.title}</h3>
-      <p>{conclusion}</p>
-      {feedback && (
-        <>
-          <p className="feedback-question">{feedback.question}</p>
-          {feedback.options.map(({ label, consequence }) => (
-            <button key={label} className="feedback-option" disabled={sending} onClick={() => decide("answer", label)}>
-              {label}
-              <small>{consequence}</small>
-            </button>
-          ))}
-        </>
-      )}
-      <div className="feedback-row">
-        <button className="quiet" onClick={() => onOpen("task-result", { task: task.id })}>
-          <DocumentIcon /> {artifact.title}
-          {version > 1 && ` v${version}`}
-        </button>
-        {changes && (
-          <button className="quiet" onClick={() => onOpen("task-changes", { task: task.id, title: task.title })}>
-            <ChangesIcon /> 바뀐 코드
-          </button>
-        )}
-        {task.workflow && (
-          <button className="quiet" onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}>
-            <WorkflowIcon /> 워크플로우
-          </button>
-        )}
-      </div>
-      <Facts title="확인한 것" lines={verification.map(({ what, result }) => `${what}: ${result}`)} />
-      <Facts title="확인하지 못한 것" lines={limits} />
-      {notes > 0 && <p className="feedback-meta">결과에 단 코멘트 {notes}개는 수정 지시나 답과 함께 전달됩니다.</p>}
-      <textarea
-        aria-label="피드백"
-        placeholder={feedback ? "직접 답하거나 고칠 점을 적어 주세요" : "고칠 점이나 덧붙일 말"}
-        rows={2}
-        value={comment}
-        onChange={(event) => setComment(event.target.value)}
-      />
-      <div className="feedback-row">
-        {feedback && (
-          <button className="primary" disabled={sending || empty} onClick={() => decide("answer")}>
-            답 보내기
-          </button>
-        )}
-        {status !== "failed" && (
-          <button className={feedback ? undefined : "primary"} disabled={sending} onClick={() => decide("approve")}>
-            {changes ? "승인하고 원본에 적용" : "승인"}
-          </button>
-        )}
-        <button disabled={sending || (empty && notes === 0)} title="적은 내용과 코멘트대로 다시 합니다" onClick={() => decide("revise")}>
-          수정 지시
-        </button>
-        <button disabled={sending} title="여기서 멈춥니다. 다시 실행은 따로 누릅니다" onClick={() => decide("reject")}>
-          반려
-        </button>
-      </div>
-      {(error || task.error) && (
-        <p className="error" role="alert">
-          {error || task.error}
-        </p>
-      )}
+      <TaskDecision task={task} onOpen={onOpen} />
     </article>
-  );
-}
-
-function Facts({ title, lines }: { title: string; lines: string[] }) {
-  if (lines.length === 0) return null;
-  return (
-    <details>
-      <summary>
-        {title} {lines.length}
-      </summary>
-      <ul>
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-    </details>
   );
 }
