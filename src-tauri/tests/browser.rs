@@ -280,10 +280,12 @@ fn agents_read_pages_with_the_users_login_but_never_get_the_login() {
             assert!(!reads(&home.0, space, &file), "{}", file.display());
         }
     }
-    let leftover = fs::read_dir(&dirs.browser).unwrap().flatten();
-    assert!(!leftover
-        .map(|it| it.file_name())
-        .any(|it| it.to_string_lossy().starts_with("picture")));
+    let left = Command::new("find")
+        .arg(&dirs.browser)
+        .args(["-path", "*/picture-*"])
+        .output();
+    let left = String::from_utf8_lossy(&left.unwrap().stdout).into_owned();
+    assert_eq!(left, "", "a picture leaves nothing behind");
 
     // Signed out again, also in the profile.
     browser.forget("127.0.0.1").unwrap();
