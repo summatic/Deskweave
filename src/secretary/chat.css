@@ -129,10 +129,18 @@
   font-variant-numeric: tabular-nums;
 }
 
-.turn > p {
+.turn h3 {
+  margin: 0;
+  font-size: var(--font-body);
+}
+
+.turn > .prose {
   font-size: var(--reading-size);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+.turn > .card {
+  margin-top: var(--space-8);
+  background: var(--task);
 }
 
 .turn[data-from="user"] {
@@ -142,7 +150,7 @@
   gap: var(--space-4);
 }
 
-.turn[data-from="user"] > p:not(.turn-state) {
+.turn[data-from="user"] > .prose {
   max-width: 85%;
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-card);
@@ -151,11 +159,6 @@
 
 .turn > .turn-state {
   font-size: var(--font-body);
-}
-
-.task-card {
-  margin-top: var(--space-8);
-  background: var(--task);
 }
 
 .task-card > div {
@@ -235,11 +238,6 @@
 .send-answer {
   padding-top: var(--space-8);
   border-top: 1px solid var(--line);
-}
-
-.send-answer p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .chat-bar {

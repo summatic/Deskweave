@@ -1,11 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { TaskProgress } from "../activity/TaskProgress.tsx";
+import { SendReview } from "../feedback/SendReview.tsx";
+import { TaskDecision } from "../feedback/TaskDecision.tsx";
 import { AgentIcon, CloseIcon, PlusIcon, SendIcon } from "../icons.tsx";
-import type { Item } from "../inbox/items.ts";
-import { markSeen } from "../inbox/store.ts";
+import WorkflowAnswer from "../inbox/answers/workflows.tsx";
+import { type Item, questionsOf } from "../inbox/items.ts";
+import { markSeen, useInbox } from "../inbox/store.ts";
+import { Prose } from "../prose.tsx";
 import { StateMark, StateName } from "../state.tsx";
-import { SEND_NAMES, SEND_STATES, type Answer, type Send, sendsOfTurn } from "../slack/model.ts";
+import { SEND_NAMES, SEND_STATES, type Answer, type Send, sendsOfTurn, sendsToReview } from "../slack/model.ts";
 import { plainText } from "../slack/text.ts";
 import { sendsNow, useUiSettings } from "../ui-settings.ts";
 import { MemoryPanel, turnElement, useMemory } from "./Memory.tsx";
@@ -36,6 +40,7 @@ export function Chat(props: ChatProps) {
   /** A side chat's ID, or null for the main conversation. */
   const [place, setPlace] = useState<string | null>(null);
   const [remembering, setRemembering] = useState(false);
+  const questions = questionsOf(useInbox().items);
   const memory = useMemory(place === NEW_SIDE ? null : place, remembering);
   const turns = turnsOf(chat.turns, place);
   const side = sides.find(({ id }) => id === place);
@@ -129,6 +134,7 @@ export function Chat(props: ChatProps) {
               <TurnView
                 turn={turn}
                 task={tasks.find(({ id }) => id === turn.task)}
+                questions={questions}
                 sends={sendsOfTurn(sends, turn.id)}
                 answers={answers}
                 adopted={sides.find(({ id }) => id === turn.adopted)}
@@ -269,6 +275,8 @@ function LookNow({ waiting, failed, onOpen, onFeedback }: ChatProps) {
 interface TurnViewProps extends ChatProps {
   turn: Turn;
   task?: Task;
+  /** What agents asked, of which those of the task are shown. */
+  questions: Item[];
   /** What it wrote to agents outside. */
   sends: Send[];
   answers: Answer[];
@@ -279,8 +287,15 @@ interface TurnViewProps extends ChatProps {
   onPlace(side: string): void;
 }
 
-function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
+function TurnView({ turn, task, questions, sends, answers, adopted, hold, onPlace, onOpen, onFeedback, notify }: TurnViewProps) {
   const run = (action: Promise<void>) => void action.catch((error) => notify(String(error)));
+  const decides = task?.state === "feedback" && task.result !== null;
+  const asked = questions.filter(({ open }) => task?.state === "feedback" && !decides && open.kind === "workflows" && open.params.run === task.run);
+  const reviewed = sendsToReview(sends);
+  const answersTo = (send: Send) =>
+    answers
+      .filter((answer) => answer.send === send.id)
+      .map((answer) => <AnswerView key={answer.id} answer={answer} from={send.agent_name} run={run} />);
   return (
     <article className="turn" data-from={turn.from}>
       <header>
@@ -292,7 +307,7 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
           사이드 대화에서 가져온 결론 <button onClick={() => onPlace(adopted.id)}>{adopted.title}</button>
         </p>
       )}
-      <p>{turn.text}</p>
+      <Prose text={turn.text} asTyped={turn.from === "user" && !turn.adopted} />
       {turn.from === "user" && turn.state === "waiting" && !hold && <p className="turn-state muted">답을 쓰고 있습니다…</p>}
       {turn.from === "user" && turn.state === "waiting" && hold && (
         <p className="turn-state muted" role="status">
@@ -333,18 +348,19 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
               {text}
             </p>
           ))}
-          {task.result && <p>{task.result.conclusion}</p>}
+          {decides && <TaskDecision task={task} onOpen={onOpen} />}
+          {!decides && task.result && <Prose text={task.result.conclusion} />}
           {task.result?.applied && <p>원본 폴더에 적용했습니다. 커밋은 직접 해 주세요.</p>}
-          {task.error && <p className="error">{task.error}</p>}
+          {!decides && task.error && <p className="error">{task.error}</p>}
           <div>
             {/* What to do next has a frame, and what can be looked at has none. */}
-            {task.state === "feedback" && <button onClick={onFeedback}>피드백 주기</button>}
+            {task.state === "feedback" && !decides && asked.length === 0 && <button onClick={onFeedback}>피드백 주기</button>}
             {task.state === "failed" && <button onClick={() => run(retryTask(task.id))}>다시 실행</button>}
             {task.hold && <button onClick={() => run(lookAgain())}>지금 확인</button>}
             {canCancel(task) && (
               <button onClick={() => run(cancelTask(task.id))}>멈추기</button>
             )}
-            {task.versions > 0 && (
+            {!decides && task.versions > 0 && (
               <button className="quiet" onClick={() => onOpen("task-result", { task: task.id })}>
                 {task.result ? "결과 보기" : "이전 결과 보기"}
               </button>
@@ -352,7 +368,7 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
             {task.result?.applied && task.folder && (
               <button className="quiet" onClick={() => onOpen("changes", { folder: task.folder })}>적용한 변경 보기</button>
             )}
-            {task.workflow && (
+            {!decides && task.workflow && (
               <button
                 className="quiet"
                 onClick={() => onOpen("workflows", { workflow: task.workflow, ...(task.run && { view: "run", run: task.run }) })}
@@ -363,7 +379,15 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
           </div>
         </div>
       )}
-      {sends.map((send) => (
+      {asked.map((item) => (
+        <WorkflowAnswer key={item.id} item={item} />
+      ))}
+      {sends.map((send) => reviewed.includes(send) ? (
+        <Fragment key={send.id}>
+          <SendReview send={send} onOpen={onOpen} />
+          {answersTo(send)}
+        </Fragment>
+      ) : (
         <div key={send.id} className="card task-card" data-state={SEND_STATES[send.state]}>
           <div>
             <StateMark state={SEND_STATES[send.state]} />
@@ -376,14 +400,9 @@ function TurnView({ turn, task, sends, answers, adopted, hold, onPlace, onOpen, 
           <p className="send-text">{send.text}</p>
           {send.reason && send.state !== "dropped" && <p>{send.reason}</p>}
           <div>
-            {["feedback", "failed", "unknown"].includes(send.state) && <button onClick={onFeedback}>확인하기</button>}
             {send.link && <button onClick={() => run(invoke("open_link", { url: send.link }))}>Slack에서 보기</button>}
           </div>
-          {answers
-            .filter((answer) => answer.send === send.id)
-            .map((answer) => (
-              <AnswerView key={answer.id} answer={answer} from={send.agent_name} run={run} />
-            ))}
+          {answersTo(send)}
         </div>
       ))}
     </article>
@@ -401,10 +420,10 @@ function AnswerView({ answer, from, run }: { answer: Answer; from: string; run(a
           비서가 읽지 못했습니다. {answer.error} <button onClick={() => run(hearAgain(answer.id))}>다시 읽기</button>
         </p>
       )}
-      {answer.report && <p>{answer.report}</p>}
+      {answer.report && <Prose text={answer.report} />}
       <details open={answer.state === "failed"}>
         <summary>원문</summary>
-        <p>{plainText(answer.text)}</p>
+        <Prose text={plainText(answer.text)} asTyped />
       </details>
     </div>
   );

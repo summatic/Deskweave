@@ -128,6 +128,24 @@ const turn = (id: string, from: Turn["from"], text: string, minutes: number, mor
   ...more,
 });
 
+const ANSWER = `**"사진 폴더"**가 테스트 기계에 없어서 실패했습니다. 오류는 이렇습니다.
+
+> ENOENT: no such file or directory, open 'photos/1.jpg'
+
+| 방법 | 걸리는 시간 |
+|---|---|
+| 시험용 사진을 넣기 | 5분 |
+| 폴더가 없으면 건너뛰기 | 1분 |
+
+1. 시험용 사진을 넣는 쪽을 권합니다.
+2. 고친 뒤에는 \`npm test\`로 확인합니다.
+
+\`\`\`sh
+mkdir -p photos && npm test
+\`\`\`
+
+자세한 것은 [바꿀 내용](https://github.com/example/recipes/pull/3)과 https://github.com/example/recipes/issues/12에 있습니다. 도우미에게 보낼 글도 썼습니다.`;
+
 const chat: Chat = {
   secretary: { ready: true, model: "opus", problem: null, hold: null },
   turns: [
@@ -137,13 +155,15 @@ const chat: Chat = {
     turn("s2", "secretary", "회의록 세 개를 읽고 결정과 할 일로 나누겠습니다.", 6, { task: "t000002" }),
     turn("u3", "user", "사진 백업은 왜 안 됐어?", 2),
     turn("s3", "secretary", "확인 명령이 실패했습니다. 테스트를 고친 뒤 다시 할까요?", 1, { task: "t000003" }),
+    turn("u4", "user", "> 확인 명령이 실패했습니다.\n이건 왜 그런 거야? https://github.com/example/recipes/pull/3을 봐 줘. 끝나면 도우미에게 내일 날씨도 물어봐.", 1),
+    turn("s4", "secretary", ANSWER, 1),
   ],
   tasks,
   sends: [
     {
       id: "m1",
       author: "secretary",
-      turn: null,
+      turn: "s4",
       replaces: null,
       channel: "C1",
       channel_name: "agents",

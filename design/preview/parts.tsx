@@ -5,6 +5,7 @@ import tokens from "../../src/design/tokens.css?raw";
 import { Avatar } from "../../src/avatar.tsx";
 import * as icons from "../../src/icons.tsx";
 import { MoreMenu } from "../../src/popover.tsx";
+import { Prose } from "../../src/prose.tsx";
 import { StateMark, StateName } from "../../src/state.tsx";
 import { STATES } from "../../src/states.ts";
 import { startTheme } from "../../src/theme.ts";
@@ -163,6 +164,9 @@ function Parts() {
           내가 쓴 글
         </div>
         <div className="day">12월 25일 금요일</div>
+      </Part>
+      <Part title="대화의 글 · Prose">
+        <Prose text={"**굵게**, `코드`, [링크](https://example.com)\n\n> 인용\n\n- 목록"} />
       </Part>
       <Part title="메뉴 · .menu">
         <div className="menu">
