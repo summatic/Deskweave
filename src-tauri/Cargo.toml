@@ -34,6 +34,7 @@ tonic = { version = "0.14", default-features = false, features = ["router", "ser
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGWindow"] }
 objc2-foundation = "0.3"
 objc2-user-notifications = "0.3"
 security-framework = "3"

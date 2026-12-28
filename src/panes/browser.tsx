@@ -157,7 +157,7 @@ function SignInWindow({ view, onFinish }: { view: Exclude<BrowserView["window"],
   return (
     <div className="note browser-line" role="status">
       <span>
-        {view.host ? `Chrome에서 ${view.host}에 로그인한 뒤 눌러 주세요. Chrome 창만 닫으면 로그인이 넘어가지 않습니다.` : "Chrome에서 확장 프로그램을 설치한 뒤 눌러 주세요."}
+        {view.host ? `Chrome에서 ${view.host}에 로그인한 뒤 창을 닫고 돌아오면 넘어갑니다.` : "Chrome에서 확장 프로그램을 설치한 뒤 창을 닫고 돌아오세요."}
       </span>
       <button className="primary" onClick={onFinish}>
         마쳤습니다

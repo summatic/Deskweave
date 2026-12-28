@@ -728,6 +728,11 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let (WindowEvent::Focused(true), Some(space)) =
+                (event, Space::from_label(window.label()))
+            {
+                window.state::<Browsers>().returned(space);
+            }
             if let (WindowEvent::Destroyed, Some(space)) =
                 (event, Space::from_label(window.label()))
             {

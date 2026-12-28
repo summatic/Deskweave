@@ -41,6 +41,8 @@ const PASSWORDS: &str =
 const MOST_READERS: usize = 4;
 const LOOK_AGAIN: Duration = Duration::from_millis(300);
 const IDLE_TIME: Duration = Duration::from_secs(10 * 60);
+/// Until then Chrome may not have a window yet.
+const START_TIME: Duration = Duration::from_secs(5);
 /// A bot that reads a bad page could ask for anything, so it cannot fill the list.
 const MOST_ASKED: usize = 10;
 
@@ -90,6 +92,8 @@ pub enum Window {
         host: Option<String>,
         #[serde(skip)]
         process: i32,
+        #[serde(skip)]
+        since: Instant,
     },
     /// It was closed, and the app takes over the login.
     Reading,
@@ -355,6 +359,7 @@ impl Browser {
         *window = Window::Open {
             host: host.clone(),
             process: child.id() as i32,
+            since: Instant::now(),
         };
         let browser = self.clone();
         thread::spawn(move || browser.wait_for_window(child, host));
@@ -378,6 +383,19 @@ impl Browser {
         *lock(&self.window) = Window::Closed;
     }
 
+    /// The user came back to the app. If they closed the window of Chrome before that, they are done.
+    fn returned(&self) {
+        let done = match *lock(&self.window) {
+            Window::Open { process, since, .. } => {
+                since.elapsed() > START_TIME && !chrome::is_visible(process)
+            }
+            _ => false,
+        };
+        if done {
+            self.finish();
+        }
+    }
+
     /// Closes the window, as the user could.
     pub fn finish(&self) {
         if let Window::Open { process, .. } = *lock(&self.window) {
@@ -392,7 +410,7 @@ impl Browser {
         let found = chrome::cookies(&self.chrome()?, &self.profile(), |_| false)?;
         if !found.iter().any(|cookie| belongs(cookie, host)) {
             return Err(format!(
-                "{host}에서 가져올 로그인 상태가 없습니다. 다시 열어 로그인을 마친 뒤 ‘마쳤습니다’를 눌러 주세요."
+                "{host}에서 가져올 로그인 상태가 없습니다. 다시 열어 로그인을 마친 뒤 창을 닫아 주세요."
             ));
         }
         let mut sites = lock(&self.kept).sites.clone();
@@ -530,6 +548,13 @@ impl Browsers {
         Ok(all
             .find(|it| it.dirs.space == space)
             .expect("every space has one"))
+    }
+
+    /// To be called when a window of the app comes to the front.
+    pub fn returned(&self, space: Space) {
+        if let Some(browser) = self.0.iter().find(|it| it.dirs.space == space) {
+            browser.returned();
+        }
     }
 
     /// Ends what would outlive the app.
