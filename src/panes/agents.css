@@ -140,10 +140,6 @@
   overflow-y: auto;
 }
 
-.agents-text > .agents-answer {
-  font-size: var(--reading-size);
-}
-
 .agents-text h3 > span {
   flex: 1;
 }

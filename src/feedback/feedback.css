@@ -20,7 +20,8 @@
 
 .feedback-meta,
 .feedback small,
-.feedback summary {
+.feedback-option small,
+.feedback-facts summary {
   color: var(--muted);
   font-size: var(--font-small);
 }
@@ -29,7 +30,8 @@
   margin-top: calc(-1 * var(--space-4));
 }
 
-.feedback ul {
+.feedback-facts ul {
+  margin: 0;
   padding-left: var(--space-24);
   list-style: disc;
 }
@@ -56,12 +58,13 @@
   padding: var(--space-4) var(--space-8);
 }
 
-.feedback textarea {
+.feedback textarea,
+.feedback-text {
   max-height: 200px;
   field-sizing: content;
 }
 
-.feedback details > section {
+.feedback-facts > section {
   margin-top: var(--space-8);
 }
 

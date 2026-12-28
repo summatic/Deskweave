@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import type { AttemptDetail } from "../../panes/agents-model.ts";
+import { Prose } from "../../prose.tsx";
 import type { Question, RunDetail } from "../../workflows/model.ts";
 import { QuestionForm } from "../../workflows/QuestionForm.tsx";
 import { ReviewForm } from "../../workflows/ReviewForm.tsx";
@@ -45,7 +46,9 @@ export default function WorkflowAnswer({ item }: { item: Item }) {
   }
   return (
     <>
-      <pre className="flow-evidence">{asked.result}</pre>
+      <div className="flow-evidence">
+        <Prose text={asked.result} />
+      </div>
       <ReviewForm
         run={String(item.open.params.run)}
         attempt={asked.attempt}

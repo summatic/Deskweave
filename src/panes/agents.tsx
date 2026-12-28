@@ -6,6 +6,7 @@ import { ActivityLog } from "../activity/ActivityLog.tsx";
 import { TokensUsed } from "../activity/TokensUsed.tsx";
 import { useTokens } from "../activity/use-tokens.ts";
 import { usePolling } from "../polling.ts";
+import { Prose } from "../prose.tsx";
 import {
   type Agent,
   AGENT_NAMES,
@@ -311,7 +312,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
               <span>결과</span>
               <button className="quiet" onClick={() => copy(result.final_output?.text ?? "")}>복사</button>
             </h3>
-            <p className="agents-prompt agents-answer">{result.final_output.text}</p>
+            <Prose text={result.final_output.text} />
             {result.final_output.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
           </>
         )}

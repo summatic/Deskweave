@@ -170,6 +170,80 @@ button:is([aria-pressed="true"], [aria-expanded="true"], [aria-current]:not([ari
   background: var(--mine);
 }
 
+/* What somebody said, with its Markdown shown. data-typed is for the user's own words. */
+.prose {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.prose[data-typed] p {
+  white-space: pre-wrap;
+}
+
+:root .prose * {
+  margin-block: 0;
+}
+
+:root .prose :is(p, ul, ol, pre, blockquote, table, hr, h1, h2, h3, h4, h5, h6):not(:first-child) {
+  margin-top: var(--space-8);
+}
+
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1em;
+}
+
+.prose :is(h1, h2) {
+  font-size: 1.2em;
+}
+
+.prose :is(ul, ol) {
+  padding-left: var(--space-24);
+}
+
+.prose ul {
+  list-style: disc;
+}
+
+.prose a {
+  color: var(--accent);
+}
+
+.prose blockquote {
+  margin-inline: 0;
+  padding: var(--space-4) var(--space-12);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-small);
+  background: var(--raised);
+}
+
+.prose pre {
+  padding: var(--space-8) var(--space-12);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--chrome);
+  font: var(--font-body) / var(--leading) var(--mono);
+  white-space: pre;
+}
+
+/* A wide table scrolls by itself, not the conversation. */
+.prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.prose :is(th, td) {
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--line);
+  text-align: left;
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
 /* Between the messages of two days. */
 .day {
   display: flex;

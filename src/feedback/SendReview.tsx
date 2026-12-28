@@ -3,6 +3,7 @@ import { ChannelIcon } from "../icons.tsx";
 import { KAKAO } from "../kakao/model.ts";
 import { decideSend } from "../secretary/store.ts";
 import type { Send } from "../slack/model.ts";
+import "./feedback.css";
 
 const TITLES = { feedback: "보낼 글", failed: "보내지 못한 글", unknown: "보냈는지 모르는 글" };
 
