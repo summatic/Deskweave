@@ -76,6 +76,7 @@ function GoldenPane({ space, visible, params, setParams, setTitle, open }: PaneP
   return (
     <div className="page" onBlur={() => draft && setParams({ draft })}>
       <header className="bar">
+        <h2 className="bar-title">{bot.name}</h2>
         <div className="segments" role="group" aria-label="보기">
           <button aria-pressed={view === "set"} onClick={() => setParams({ view: "set" })}>
             골든셋
@@ -86,7 +87,6 @@ function GoldenPane({ space, visible, params, setParams, setTitle, open }: PaneP
             <small>{runs.length}</small>
           </button>
         </div>
-        <h2 className="bar-title">{bot.name}</h2>
         <button className="quiet" onClick={() => open("bot", { bot: id })}>
           봇 설정
         </button>

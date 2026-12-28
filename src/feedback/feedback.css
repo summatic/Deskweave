@@ -46,6 +46,29 @@
   gap: var(--space-8);
 }
 
+/* Their text begins where the other text does. */
+.feedback-links {
+  gap: 0 var(--space-4);
+  margin: 0 calc(-1 * var(--space-8));
+}
+
+.feedback-links > button {
+  padding: var(--space-4) var(--space-8);
+}
+
+.feedback textarea {
+  max-height: 200px;
+  field-sizing: content;
+}
+
+.feedback details > section {
+  margin-top: var(--space-8);
+}
+
+.feedback .card > button:not(.feedback-option) {
+  align-self: flex-start;
+}
+
 .feedback-row:empty {
   display: none;
 }

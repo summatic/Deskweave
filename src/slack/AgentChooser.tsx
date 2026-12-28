@@ -35,35 +35,39 @@ export function AgentChooser({ settings, channel, change, open }: AgentChooserPr
       <h3>#{channel.name}의 봇</h3>
       <p>추가한 봇은 왼쪽 봇 목록에 늘 나옵니다.</p>
       {error && <p className="error">{error}</p>}
-      {added.map((agent) => (
-        <div key={agent.id} className="slack-bot">
-          <strong>{agent.name}</strong>
-          <label title="비서가 쓴 글이 확인 없이 바로 나갑니다. 언제든 끌 수 있습니다.">
-            <input
-              type="checkbox"
-              checked={agent.automatic}
-              disabled={!settings.sender && !agent.automatic}
-              onChange={() => set({ ...agent, automatic: !agent.automatic })}
-            />
-            비서의 글을 승인 없이 보내기
-          </label>
-          <input
-            aria-label={`${agent.name}에게 맡길 일`}
-            title="적어 두면 비서가 이런 일에 이 봇을 제안합니다. 제안한 글은 늘 승인해야 나갑니다."
-            placeholder="맡길 일 (예: 식당 예약)"
-            maxLength={200}
-            defaultValue={agent.good_at}
-            onBlur={({ target }) => target.value.trim() !== agent.good_at && set({ ...agent, good_at: target.value.trim() })}
-          />
-          <button onClick={() => change("slack_remove_agent", { channel: channel.id, id: agent.id })}>빼기</button>
-        </div>
-      ))}
-      {others.map((poster) => (
-        <div key={poster.id} className="slack-bot">
-          <span>{poster.name}</span>
-          <button onClick={() => set({ ...poster, channel: channel.id, automatic: false, good_at: "" })}>추가</button>
-        </div>
-      ))}
+      <ul className="lines">
+        {added.map((agent) => (
+          <li key={agent.id}>
+            <strong className="line-text">{agent.name}</strong>
+            <button className="quiet muted" onClick={() => change("slack_remove_agent", { channel: channel.id, id: agent.id })}>빼기</button>
+            <label className="slack-task">
+              맡길 일
+              <input
+                title="적어 두면 비서가 이런 일에 이 봇을 제안합니다. 제안한 글은 늘 승인해야 나갑니다."
+                placeholder="예: 식당 예약"
+                maxLength={200}
+                defaultValue={agent.good_at}
+                onBlur={({ target }) => target.value.trim() !== agent.good_at && set({ ...agent, good_at: target.value.trim() })}
+              />
+            </label>
+            <label title="비서가 쓴 글이 확인 없이 바로 나갑니다. 언제든 끌 수 있습니다.">
+              <input
+                type="checkbox"
+                checked={agent.automatic}
+                disabled={!settings.sender && !agent.automatic}
+                onChange={() => set({ ...agent, automatic: !agent.automatic })}
+              />
+              비서의 글을 승인 없이 보내기
+            </label>
+          </li>
+        ))}
+        {others.map((poster) => (
+          <li key={poster.id}>
+            <span className="line-text">{poster.name}</span>
+            <button onClick={() => set({ ...poster, channel: channel.id, automatic: false, good_at: "" })}>추가</button>
+          </li>
+        ))}
+      </ul>
       {posters && added.length + others.length === 0 && <p>이 채널에서 찾은 봇이 없습니다. 봇이 글을 올리면 나옵니다.</p>}
       <SenderSettings sender={settings.sender} change={change} open={open} />
     </>

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, type ReactNode, useState } from "react";
 import type { Bot } from "../bots/model.ts";
 import type { SpaceInfo } from "../pane.ts";
+import { AGENT_NAMES } from "../panes/agents-model.ts";
 import { ChoicePicker } from "../workflows/ChoicePicker.tsx";
 import { type Level, newId } from "../workflows/model.ts";
 import { describeExample, type Example, type Golden, judgedCount, judgesFor, newExample, tidyGolden } from "./model.ts";
@@ -63,36 +64,6 @@ export function SetForm({ space, bot, golden, changed, busy, onChange, onSaved, 
 
   return (
     <form onSubmit={save}>
-      <label>
-        작업 폴더
-        <input value={golden.folder} spellCheck={false} required onChange={(event) => onChange({ ...golden, folder: event.target.value })} />
-        <small className="muted">
-          {bot.mode === "change" ? "예제마다 이 Git 저장소의 새 복제본에서 고칩니다. 원본은 바뀌지 않습니다." : "봇이 이 폴더를 읽으며 답합니다."}
-        </small>
-      </label>
-      {!own && (
-        <label>
-          난이도
-          <select value={golden.level} onChange={(event) => onChange({ ...golden, level: event.target.value as Level })}>
-            {LEVELS.map(([level, name]) => (
-              <option key={level} value={level}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <small className="muted">이 봇은 난이도에 따라 모델이 달라집니다. 어느 난이도의 모델로 평가할지 고릅니다.</small>
-        </label>
-      )}
-      <div>
-        심사 모델
-        <ChoicePicker label="심사" space={space.id} mode="change" only={judgesFor(space.id)} choice={judge} onChange={(next) => onChange({ ...golden, judge: next })} />
-        <small className="muted">
-          기대 답과 심사 기준은 이 AI가 판정하고 이유를 적습니다.
-          {alike && " 지금은 봇과 같은 모델입니다. 자기 답에 후할 수 있으니 다른 모델을 권합니다."}
-        </small>
-      </div>
-
-      <h3>예제</h3>
       {examples.length === 0 && <p className="muted">아직 예제가 없습니다. 이 봇에게 자주 시키는 일부터 다섯 개쯤 적어 보세요.</p>}
       <div className="golden-list">
         {examples.map((example, index) => (
@@ -116,6 +87,42 @@ export function SetForm({ space, bot, golden, changed, busy, onChange, onSaved, 
           예제 추가
         </button>
       </div>
+
+      <details className="fold" open={golden.folder === "" || undefined}>
+        <summary>
+          평가 설정 <small>{[!own && `난이도 ${LEVELS.find(([level]) => level === golden.level)?.[1]}`, `심사 ${AGENT_NAMES[judge.agent]}`, golden.folder.split("/").at(-1)].filter(Boolean).join(" · ")}</small>
+        </summary>
+        <section>
+          <label>
+            작업 폴더
+            <input value={golden.folder} spellCheck={false} required onInvalid={({ currentTarget }) => (currentTarget.closest("details")!.open = true)} onChange={(event) => onChange({ ...golden, folder: event.target.value })} />
+            <small className="muted">
+              {bot.mode === "change" ? "예제마다 이 Git 저장소의 새 복제본에서 고칩니다. 원본은 바뀌지 않습니다." : "봇이 이 폴더를 읽으며 답합니다."}
+            </small>
+          </label>
+          {!own && (
+            <label>
+              난이도
+              <select value={golden.level} onChange={(event) => onChange({ ...golden, level: event.target.value as Level })}>
+                {LEVELS.map(([level, name]) => (
+                  <option key={level} value={level}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <small className="muted">이 봇은 난이도에 따라 모델이 달라집니다. 어느 난이도의 모델로 평가할지 고릅니다.</small>
+            </label>
+          )}
+          <div>
+            심사 모델
+            <ChoicePicker label="심사" space={space.id} mode="change" only={judgesFor(space.id)} choice={judge} onChange={(next) => onChange({ ...golden, judge: next })} />
+            <small className="muted">
+              기대 답과 심사 기준은 이 AI가 판정하고 이유를 적습니다.
+              {alike && " 지금은 봇과 같은 모델입니다. 자기 답에 후할 수 있으니 다른 모델을 권합니다."}
+            </small>
+          </div>
+        </section>
+      </details>
 
       <footer>
         {error && (

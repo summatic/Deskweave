@@ -434,15 +434,22 @@ main {
   background: none;
 }
 
+/* At the bottom, so that what the program wrote last can still be read. */
 .terminal-ended {
   position: absolute;
-  inset: 0;
+  inset: auto 0 0;
   z-index: 7;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: var(--space-8);
-  background: var(--veil);
+  padding: var(--space-8) var(--space-16);
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+.terminal-ended > span {
+  flex: 1 1 200px;
 }
 
 .hangul-preview {

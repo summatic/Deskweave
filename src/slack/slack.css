@@ -24,12 +24,24 @@
     flex-basis: 132px;
   }
 
-  .kakao-room > time {
+  /* Only the pictures, with the names as titles, so that the open room has the room. */
+  .slack-window > nav:has(.kakao-room) {
+    flex-basis: auto;
+  }
+
+  .kakao-room {
+    position: relative;
+    display: block;
+  }
+
+  .kakao-room > :not(.avatar, .count) {
     display: none;
   }
 
-  .kakao-room > :not(.avatar, .count, small) {
-    grid-column: 2 / -1;
+  .kakao-room > .count {
+    position: absolute;
+    top: 0;
+    right: 0;
   }
 }
 
@@ -352,20 +364,13 @@
   font-size: var(--font-body);
 }
 
-.slack-bot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-4) 0;
+.slack-manage .slack-task {
+  flex: 1 1 100%;
 }
 
-.slack-bot > :first-child {
-  min-width: 96px;
-}
-
-.slack-bot > button {
-  margin-left: auto;
+.slack-task > input {
+  flex: 1;
+  max-width: 420px;
 }
 
 .slack-manage ol {

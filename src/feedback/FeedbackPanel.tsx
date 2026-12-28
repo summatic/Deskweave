@@ -94,7 +94,7 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
           ))}
         </>
       )}
-      <div className="feedback-row">
+      <div className="feedback-row feedback-links">
         <button className="quiet" onClick={() => onOpen("task-result", { task: task.id })}>
           <DocumentIcon /> {artifact.title}
           {version > 1 && ` v${version}`}
@@ -110,19 +110,23 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
           </button>
         )}
       </div>
-      <Facts title="확인한 것" lines={verification.map(({ what, result }) => `${what}: ${result}`)} />
-      <Facts title="확인하지 못한 것" lines={limits} />
+      <Facts
+        groups={[
+          ["확인한 것", verification.map(({ what, result }) => `${what}: ${result}`)],
+          ["확인하지 못한 것", limits],
+        ]}
+      />
       {notes > 0 && <p className="feedback-meta">결과에 단 코멘트 {notes}개는 수정 지시나 답과 함께 전달됩니다.</p>}
       <textarea
         aria-label="피드백"
-        placeholder={feedback ? "직접 답하거나 고칠 점을 적어 주세요" : "고칠 점이나 덧붙일 말"}
-        rows={2}
+        placeholder={feedback ? "직접 답하거나 고칠 점을 적어 주세요" : "고칠 점을 적으면 다시 시킬 수 있습니다"}
+        rows={1}
         value={comment}
         onChange={(event) => setComment(event.target.value)}
       />
       <div className="feedback-row">
-        {feedback && (
-          <button className="primary" disabled={sending || empty} onClick={() => decide("answer")}>
+        {feedback && !empty && (
+          <button className="primary" disabled={sending} onClick={() => decide("answer")}>
             답 보내기
           </button>
         )}
@@ -131,10 +135,12 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
             {changes ? "승인하고 원본에 적용" : "승인"}
           </button>
         )}
-        <button disabled={sending || (empty && notes === 0)} title="적은 내용과 코멘트대로 다시 합니다" onClick={() => decide("revise")}>
-          수정 지시
-        </button>
-        <button disabled={sending} title="여기서 멈춥니다. 다시 실행은 따로 누릅니다" onClick={() => decide("reject")}>
+        {(!empty || notes > 0) && (
+          <button disabled={sending} title="적은 내용과 코멘트대로 다시 합니다" onClick={() => decide("revise")}>
+            수정 지시
+          </button>
+        )}
+        <button className="quiet muted" disabled={sending} title="여기서 멈춥니다. 다시 실행은 따로 누릅니다" onClick={() => decide("reject")}>
           반려
         </button>
       </div>
@@ -147,18 +153,23 @@ function TaskReview({ task, onOpen }: { task: Task; onOpen: FeedbackListProps["o
   );
 }
 
-function Facts({ title, lines }: { title: string; lines: string[] }) {
-  if (lines.length === 0) return null;
+/** One line until it is asked for, which says how much was checked and how much was not. */
+function Facts({ groups }: { groups: [title: string, lines: string[]][] }) {
+  const some = groups.filter(([, lines]) => lines.length > 0);
+  if (some.length === 0) return null;
   return (
     <details>
-      <summary>
-        {title} {lines.length}
-      </summary>
-      <ul>
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+      <summary>{some.map(([title, lines]) => `${title} ${lines.length}`).join(" · ")}</summary>
+      {some.map(([title, lines]) => (
+        <section key={title}>
+          <strong>{title}</strong>
+          <ul>
+            {lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </details>
   );
 }

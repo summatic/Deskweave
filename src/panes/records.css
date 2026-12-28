@@ -34,7 +34,12 @@
 
 @container (max-width: 560px) {
   .records-body {
-    grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr);
+    grid-template: fit-content(40%) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .records-body > .records-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
   }
 }
 
