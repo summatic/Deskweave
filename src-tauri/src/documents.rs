@@ -61,14 +61,20 @@ pub struct Entry {
 
 #[derive(Debug, Serialize)]
 pub struct Listing {
+    /// The folder that is listed.
+    pub root: PathBuf,
+    /// Every folder below it, also those without documents, written like the path of an entry.
+    pub folders: Vec<String>,
     pub entries: Vec<Entry>,
-    /// The folder holds more files than the pane lists.
+    /// The folder holds more files or folders than the pane lists.
     pub truncated: bool,
 }
 
 pub fn list(dirs: &SpaceDirs, source: Source) -> io::Result<Listing> {
     let root = source.root(dirs);
     let mut listing = Listing {
+        root: root.to_path_buf(),
+        folders: Vec::new(),
         entries: Vec::new(),
         truncated: false,
     };
@@ -106,6 +112,11 @@ pub fn list(dirs: &SpaceDirs, source: Source) -> io::Result<Listing> {
                 continue;
             }
             if kind.is_dir() {
+                if listing.folders.len() == MAX_ENTRIES {
+                    listing.truncated = true;
+                } else {
+                    listing.folders.push(relative.to_string());
+                }
                 folders.push(path);
             } else if kind.is_file() && source.lists(&path) {
                 if listing.entries.len() == MAX_ENTRIES {

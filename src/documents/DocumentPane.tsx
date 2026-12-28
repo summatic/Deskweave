@@ -1,15 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { BackIcon } from "../icons.tsx";
 import type { PaneProps } from "../pane.ts";
+import { Resizer } from "../resizer.tsx";
 import "./documents.css";
 import { documentUrl, renderMarkdown, resolveLink, type Source } from "./markdown.ts";
+import { Tree, TreeName } from "./Tree.tsx";
+import { type Entry, foldersOf, nameOf, treeOf } from "./tree.ts";
 
-interface Entry {
-  path: string;
-  modified_ms: number;
-}
-
+/** Mirrors `Listing` in src-tauri/src/documents.rs. */
 interface Listing {
+  root: string;
+  folders: string[];
   entries: Entry[];
   truncated: boolean;
 }
@@ -17,6 +19,10 @@ interface Listing {
 export interface DocumentParams {
   path: string;
   raw: boolean;
+  /** The folders that are unfolded in the list. */
+  unfolded: string[];
+  /** How wide the list is beside the document. */
+  listWidth: number;
 }
 
 interface Props extends PaneProps<DocumentParams> {
@@ -30,11 +36,15 @@ interface Props extends PaneProps<DocumentParams> {
   titleOf?: (path: string) => string | undefined;
   /** Shown beside the name of the open file. */
   actions?: (path: string) => ReactNode;
-  /** Shown under the list. */
-  footer?: ReactNode;
+  /** Lists the files in their folders, which fold, and not as one list. */
+  inFolders?: boolean;
+  /** Shown above the list. `root` is the folder that is listed. */
+  top?: (root: string | undefined) => ReactNode;
 }
 
 const REFRESH_MS = 3000;
+const LIST_WIDTH = 240;
+const LEAST_LIST_WIDTH = 160;
 const time = new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeStyle: "short" });
 
 export const byPath = (a: Entry, b: Entry) => a.path.localeCompare(b.path, "ko-KR");
@@ -71,8 +81,11 @@ function useListing(source: Source, visible: boolean) {
   return { listing, error };
 }
 
-/** Lists one folder of the window's space and shows the chosen file, rendered or as written. */
-export function DocumentPane({ source, order, empty, only, titleOf, actions, footer, visible, params, setParams, notify }: Props) {
+/**
+ * Lists one folder of the window's space and shows the chosen file, rendered or as written.
+ * A narrow pane shows one of the two at a time: the list until a file is chosen.
+ */
+export function DocumentPane({ source, order, empty, only, titleOf, actions, inFolders, top, visible, params, setParams, notify }: Props) {
   const { listing, error } = useListing(source, visible);
   const [filter, setFilter] = useState("");
   const entries = useMemo(() => [...(listing?.entries ?? [])].sort(order), [listing, order]);
@@ -81,6 +94,28 @@ export function DocumentPane({ source, order, empty, only, titleOf, actions, foo
     `${path} ${titleOf?.(path) ?? ""}`.normalize("NFC").toLowerCase().includes(wanted),
   );
   const current = entries.find(({ path }) => path === params.path);
+  const tree = useMemo(() => inFolders && listing && treeOf(listing.folders, listing.entries), [inFolders, listing]);
+  const unfolded = params.unfolded ?? [];
+
+  // Wherever a document was opened from, the list shows where it is.
+  useEffect(() => {
+    if (!inFolders || !params.path) return;
+    const folded = foldersOf(params.path).filter((folder) => !unfolded.includes(folder));
+    if (folded.length > 0) setParams({ unfolded: [...unfolded, ...folded] });
+  }, [inFolders, params.path]);
+  const fold = (path: string) =>
+    setParams({ unfolded: unfolded.includes(path) ? unfolded.filter((other) => other !== path) : [...unfolded, path] });
+
+  const rowOf = (entry: Entry, name: ReactNode) => (
+    <button
+      className="quiet row"
+      aria-current={entry === current}
+      title={`${entry.path.normalize("NFC")}\n${time.format(entry.modified_ms)}`}
+      onClick={() => setParams({ path: entry.path })}
+    >
+      {name}
+    </button>
+  );
 
   const openLink = (event: MouseEvent) => {
     const link = (event.target as Element).closest("a");
@@ -99,8 +134,9 @@ export function DocumentPane({ source, order, empty, only, titleOf, actions, foo
 
   return (
     <div className="documents">
-      <div className="documents-body">
-        <nav>
+      <div className="documents-body" data-shown={params.path ? "document" : "list"}>
+        <nav style={{ flexBasis: params.listWidth ?? LIST_WIDTH }}>
+          {top?.(listing?.root)}
           <input
             type="search"
             aria-label="문서 찾기"
@@ -108,46 +144,59 @@ export function DocumentPane({ source, order, empty, only, titleOf, actions, foo
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />
-          {listing?.truncated && <p>문서가 많아 {entries.length}개만 보여 줍니다.</p>}
+          {listing?.truncated && <p>문서나 폴더가 많아 일부만 보여 줍니다.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           {listing && entries.length === 0 && !error && <p>{empty}</p>}
-          <ul>
-            {shown.map((entry) => (
-              <li key={entry.path}>
-                <button
-                  className="quiet row"
-                  aria-current={entry === current}
-                  title={`${entry.path}\n${time.format(entry.modified_ms)}`}
-                  onClick={() => setParams({ path: entry.path })}
-                >
-                  <Name path={entry.path} title={titleOf?.(entry.path)} />
-                </button>
-              </li>
-            ))}
-          </ul>
-          {footer}
+          {wanted && listing && shown.length === 0 && <p>찾는 문서가 없습니다.</p>}
+          {tree && !wanted ? (
+            <Tree folder={tree} unfolded={unfolded} onFold={fold} row={(entry) => rowOf(entry, <TreeName path={entry.path} />)} />
+          ) : (
+            <ul>
+              {shown.map((entry) => (
+                <li key={entry.path}>{rowOf(entry, <Name path={entry.path} title={titleOf?.(entry.path)} />)}</li>
+              ))}
+            </ul>
+          )}
+          <Resizer
+            edge="right"
+            label="목록 너비"
+            size={params.listWidth ?? LIST_WIDTH}
+            onResize={(width) => setParams({ listWidth: Math.round(Math.max(LEAST_LIST_WIDTH, width)) })}
+            onReset={() => setParams({ listWidth: undefined })}
+          />
         </nav>
         <section>
+          {params.path && (
+            <div className="bar">
+              <button className="quiet documents-back" aria-label="목록으로" title="목록으로" onClick={() => setParams({ path: undefined })}>
+                <BackIcon />
+              </button>
+              <h2 className="bar-title" title={params.path.normalize("NFC")}>
+                {titleOf?.(params.path) ?? (
+                  <>
+                    {nameOf(params.path)} <small>{foldersOf(params.path).at(-1)?.normalize("NFC")}</small>
+                  </>
+                )}
+              </h2>
+              {current && actions?.(current.path)}
+              {current && (
+                <div className="segments" role="group" aria-label="보는 방식">
+                  <button aria-pressed={!params.raw} onClick={() => setParams({ raw: false })}>
+                    보기
+                  </button>
+                  <button aria-pressed={!!params.raw} onClick={() => setParams({ raw: true })}>
+                    원문
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {current ? (
-            <>
-              <header>
-                <Name path={current.path} title={titleOf?.(current.path)} />
-                {actions?.(current.path)}
-                <button className="quiet" aria-pressed={!params.raw} onClick={() => setParams({ raw: false })}>
-                  보기
-                </button>
-                <button className="quiet" aria-pressed={!!params.raw} onClick={() => setParams({ raw: true })}>
-                  원문
-                </button>
-              </header>
-              <div className="documents-content" onClick={openLink} onAuxClick={openLink}>
-                <Content source={source} entry={current} raw={!!params.raw} />
-              </div>
-            </>
+            <div className="documents-content" onClick={openLink} onAuxClick={openLink}>
+              <Content source={source} entry={current} raw={!!params.raw} />
+            </div>
           ) : (
-            listing && entries.length > 0 && (
-              <p>{params.path ? `파일이 없어졌습니다: ${params.path}` : "문서를 고르세요."}</p>
-            )
+            listing && entries.length > 0 && <p>{params.path ? `파일이 없어졌습니다: ${params.path}` : "문서를 고르세요."}</p>
           )}
         </section>
       </div>

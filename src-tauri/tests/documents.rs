@@ -68,6 +68,22 @@ fn lists_and_reads_only_this_spaces_documents() {
 }
 
 #[test]
+fn names_every_folder_but_hidden_ones_and_links() {
+    let space = Fixture::new();
+    let brain = &space.own.brain;
+    fs::create_dir_all(brain.join("요리/찌개")).unwrap();
+    fs::create_dir_all(brain.join(".obsidian/plugins")).unwrap();
+    fs::create_dir_all(brain.join("node_modules/x")).unwrap();
+    symlink(&space.other.brain, brain.join("link")).unwrap();
+
+    let listing = list(&space.own, Source::Brain).unwrap();
+    let mut folders = listing.folders;
+    folders.sort();
+    assert_eq!(folders, ["요리", "요리/찌개"]);
+    assert_eq!(&listing.root, brain);
+}
+
+#[test]
 fn a_missing_folder_is_empty() {
     let space = Fixture::new();
     fs::remove_dir_all(&space.own.artifacts).unwrap();
