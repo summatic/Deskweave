@@ -15,7 +15,12 @@ export const CloseIcon = () => <Icon path="M4 4l8 8M12 4l-8 8" />;
 export const ChevronIcon = () => <Icon path="M4 6l4 4 4-4" />;
 /** Puts a part of the window away. A cross would say that it closes. */
 export const HideBelowIcon = () => <Icon path="M4 3.5l4 4 4-4M4 8.5l4 4 4-4" />;
+export const HideLeftIcon = () => <Icon path="M12.5 4l-4 4 4 4M7.5 4l-4 4 4 4" />;
 export const HideRightIcon = () => <Icon path="M3.5 4l4 4-4 4M8.5 4l4 4-4 4" />;
+/** Where a part of the window lies in it. */
+export const PlaceBelowIcon = () => <Icon path="M2.5 3h11v10h-11zM2.5 9h11" />;
+export const PlaceLeftIcon = () => <Icon path="M2.5 3h11v10h-11zM6.5 3v10" />;
+export const PlaceRightIcon = () => <Icon path="M2.5 3h11v10h-11zM9.5 3v10" />;
 export const SearchIcon = () => <Icon path="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.2 10.2l3.3 3.3" />;
 export const SendIcon = () => <Icon path="M8 13V3.5M4 7l4-3.5L12 7" />;
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultLayout, frontPanes, opened, panesOf, readLayout, toggled } from "../src/layout.ts";
+import { defaultLayout, frontPanes, opened, panesOf, queued, readLayout, toggled, zoneFor } from "../src/layout.ts";
 
 const pane = (kind: string, params: object = {}) => ({ kind, params });
 const terminal = (id: string) => pane("terminal", { terminal: id });
@@ -32,8 +32,10 @@ test("the terminal zone of version 2 joins the work zone, and documents are at t
 });
 
 test("a saved layout comes back as it is, and anything unknown does not", () => {
-  const layout = { ...defaultLayout(), side: { open: false, size: 500, panes: null, queue: [] } };
-  assert.equal(readLayout(layout), layout);
+  const { work } = defaultLayout();
+  const side = { open: false, size: 500, panes: null, queue: [] };
+  const layout = { version: 3, work: { ...work, place: "left", width: 600 }, side };
+  assert.deepEqual(readLayout(layout), layout);
   assert.deepEqual([null, "x", {}].map(readLayout), [null, null, null]);
 });
 
@@ -41,6 +43,34 @@ test("a pane opens in its own zone, terminals with the rest of the work", () => 
   const layout = opened(opened(opened(defaultLayout(), "github"), "terminal"), "artifacts", { path: "x.md" });
   assert.deepEqual(panesOf(layout.work), [pane("github"), pane("terminal")]);
   assert.deepEqual(panesOf(layout.side).at(-1), pane("artifacts", { path: "x.md" }));
+});
+
+test("a layout from before the work zone could be moved keeps its tabs and sizes, and the zone lies below", () => {
+  const work = { open: true, size: 300, panes: saved(terminal("p1")), queue: [] };
+  const side = { open: true, size: 500, panes: null, queue: [pane("brain")] };
+  const layout = readLayout({ version: 3, work, side })!;
+  assert.deepEqual(layout, { version: 3, work: { ...work, place: "bottom", width: defaultLayout().work.width }, side });
+});
+
+test("a tab that was moved is found where it is, and a new one opens in the usual zone", () => {
+  const { work, side } = defaultLayout();
+  const moved = {
+    version: 3 as const,
+    work: { ...work, queue: [pane("artifacts", { path: "x.md" })] },
+    side: { ...side, queue: [pane("feedback"), terminal("p1")] },
+  };
+  assert.equal(zoneFor(moved, terminal("p1"), "terminal"), "side");
+  assert.deepEqual([terminal("p2"), pane("terminal")].map((wanted) => zoneFor(moved, wanted, "terminal")), ["work", "work"]);
+  assert.equal(zoneFor(moved, pane("artifacts")), "work");
+  assert.equal(zoneFor(moved, pane("brain")), "side");
+  const both = queued(moved, "side", pane("artifacts"));
+  assert.equal(zoneFor(both, pane("artifacts")), "side");
+});
+
+test("the side zone opens with a document that is not in the work zone already", () => {
+  const { work, side } = defaultLayout();
+  const layout = { version: 3 as const, work: { ...work, queue: [pane("feedback")] }, side: { ...side, open: false, queue: [] } };
+  assert.deepEqual(toggled(layout, "side").side.queue, [pane("artifacts")]);
 });
 
 test("a zone without tabs is not shown empty", () => {
