@@ -41,6 +41,8 @@ export interface PaneDefinition<Params extends object = object> {
   key?: keyof Params & string;
   /** False if the pane shows nothing without params, so that only other parts of the app open it. */
   listed?: boolean;
+  /** The pane can be moved and not closed, because the window is of no use without it. */
+  stays?: true;
   component: ComponentType<PaneProps<Params>>;
   /** Called before the user's click closes the pane. What it returns is asked first. */
   beforeClose?(params: Partial<Params>): Promise<CloseQuestion | void>;
