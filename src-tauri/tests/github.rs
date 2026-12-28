@@ -51,6 +51,10 @@ fn github(path: &str) -> (&'static str, &'static str, String) {
             "repository_url": "https://api.github.com/repos/acme/app",
             "number": number,
             "draft": number == 2,
+            // The account of the third one is gone.
+            "user": (number != 3).then(|| json!({"login": "hubot"})),
+            "labels": [{"name": "bug", "color": "d73a4a"}],
+            "comments": 4,
             "updated_at": "2026-12-23T01:00:00Z",
         })
     };
@@ -82,6 +86,9 @@ fn inbox_groups_what_needs_the_user() {
             "repo": "acme/app",
             "number": number,
             "draft": draft,
+            "author": if number == 3 { "" } else { "hubot" },
+            "labels": ["bug"],
+            "comments": 4,
             "updatedAt": "2026-12-23T01:00:00Z",
         })
     };

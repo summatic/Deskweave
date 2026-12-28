@@ -249,6 +249,33 @@ ${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}
   <button class="quiet row">장보기.md</button>
 </div>`,
   },
+  Bar: {
+    group: "담기",
+    height: 90,
+    html: `<div class="bar">
+  <h2 class="bar-title">검색 속도 개선</h2>
+  <div class="segments"><button aria-pressed="true">편집</button><button aria-pressed="false">실행</button></div>
+  <button class="primary">저장</button>
+</div>`,
+  },
+  Segments: {
+    group: "담기",
+    height: 80,
+    html: `<div class="segments"><button aria-pressed="true">리뷰할 PR<small>3</small></button><button aria-pressed="false">내 PR<small>1</small></button></div>`,
+  },
+  Lines: {
+    group: "담기",
+    height: 150,
+    html: `<ul class="lines" style="margin: 0">
+  <li><span class="line-text"><strong>아침 정리</strong><small>평일 09:00</small></span><button>수정</button><button class="quiet muted">삭제</button></li>
+  <li><span class="line-text"><strong>주간 보고</strong><small>금요일 17:00</small></span><button>수정</button><button class="quiet muted">삭제</button></li>
+</ul>`,
+  },
+  Tag: {
+    group: "알리기",
+    height: 70,
+    html: `<span>레시피 인쇄 화면 <span class="tag">초안</span> <span class="tag">bug</span></span>`,
+  },
   Card: {
     group: "담기",
     height: 210,

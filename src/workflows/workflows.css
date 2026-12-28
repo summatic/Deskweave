@@ -20,8 +20,14 @@
   border-right: 1px solid var(--line);
 }
 
-.flow-side strong {
+/* The name of a part of the list, with what adds to it. */
+.flow-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding-left: var(--space-8);
+  color: var(--muted);
+  font-size: var(--font-small);
 }
 
 .flow-side ul {
@@ -56,13 +62,27 @@
 .flow-run {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
   min-width: 0;
   min-height: 0;
 }
 
-.flow-main {
+/* The graph gets all the room under the bar. What stands above it is one line high each. */
+.flow-main :is(.flow-row, .flow-start):not(.flow-canvas *, .flow-page *, .flow-start *, .flow-engine) {
+  padding: var(--space-8) var(--space-16) 0;
+}
+
+.flow-main > .note,
+:is(.flow-main, .flow-run) > .error {
+  margin: var(--space-8) var(--space-16) 0;
+}
+
+.flow-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-height: 0;
   padding: var(--space-16);
+  overflow-y: auto;
 }
 
 .flow-run {
@@ -81,22 +101,30 @@
   min-width: 120px;
 }
 
-/* Away from what is used while drawing. */
-.flow-last {
-  margin-left: auto;
+.flow .flow-hint {
+  flex: none;
+  padding: var(--space-4) var(--space-16);
+  border-top: 1px solid var(--line);
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--font-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.flow-hint {
-  flex-basis: 100%;
-}
-
-.flow-name {
+/* A name that can be changed in its place. */
+.bar > .flow-name {
+  flex: 1 1 60px;
+  min-width: 0;
+  margin-left: calc(-1 * var(--space-8));
+  border-color: transparent;
+  background: none;
   font-weight: 600;
+  text-overflow: ellipsis;
 }
 
-.flow-tabs {
-  display: flex;
-  gap: var(--space-4);
+.bar > .flow-name:is(:hover, :focus) {
+  border-color: var(--line);
 }
 
 .flow-row > select {
@@ -141,8 +169,6 @@
   flex: 1;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 34%);
   min-height: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
 }
 
 .flow-canvas:not(:has(> aside)) {
@@ -170,6 +196,7 @@
 
   .flow-side > :not(ul) {
     flex: none;
+    width: auto;
   }
 
   .flow-side ul {

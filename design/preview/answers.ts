@@ -535,20 +535,19 @@ const documents: Record<string, string> = {
   "요리/된장찌개.md": "# 된장찌개\n\n재료를 먼저 손질합니다.\n\n1. 육수를 냅니다.\n2. `된장`을 풉니다.\n",
   "검색 속도 개선 t000001 v2.md": RESULT,
 };
-const pullRequests = {
-  total: 1,
-  incomplete: false,
-  items: [
-    {
-      title: "검색 색인 추가",
-      url: "https://github.com/example/recipes/pull/7",
-      repo: "example/recipes",
-      number: 7,
-      draft: false,
-      updatedAt: new Date(now - 3 * HOUR).toISOString(),
-    },
-  ],
-};
+const onGitHub = (number: number, title: string, hours: number, more: object = {}) => ({
+  title,
+  url: `https://github.com/example/recipes/pull/${number}`,
+  repo: "example/recipes",
+  number,
+  draft: false,
+  author: "gana",
+  labels: [] as string[],
+  comments: 0,
+  updatedAt: new Date(now - hours * HOUR).toISOString(),
+  ...more,
+});
+const listed = (items: ReturnType<typeof onGitHub>[], total = items.length) => ({ total, incomplete: false, items });
 
 type Answer = (args: Record<string, unknown>) => unknown;
 /** Lets the compiler compare an answer with the app's own type. */
@@ -642,9 +641,13 @@ export const answers: Record<string, Answer> = {
   github_inbox: is({
     state: "ready",
     login: "me",
-    reviewRequests: pullRequests,
-    myPulls: pullRequests,
-    assignedIssues: { total: 0, incomplete: false, items: [] },
+    reviewRequests: listed([
+      onGitHub(7, "검색 색인 추가", 3, { labels: ["search", "performance"], comments: 4 }),
+      onGitHub(12, "사진을 올릴 때 크기 줄이기", 26, { author: "lama", repo: "example/photo-uploader" }),
+      onGitHub(5, "즐겨찾기 화면에서 글이 두 번 보이는 문제 고치기", 24 * 9, { labels: ["bug"], comments: 11 }),
+    ]),
+    myPulls: listed([onGitHub(9, "레시피 인쇄 화면", 1, { author: "me", draft: true })]),
+    assignedIssues: listed([]),
   }),
   slack_settings: is(slack),
   slack_invited_channels: is(slack.channels),

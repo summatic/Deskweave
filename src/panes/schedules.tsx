@@ -103,7 +103,7 @@ function SchedulesPane({ space, visible, params, setParams, open, notify }: Pane
 
   if (!running || error || !answer) {
     return (
-      <div className="schedules schedules-offline">
+      <div className="schedules-offline">
         <p className={error ? "error" : undefined} role="status">{error || engineMessage(engine) || "불러오는 중입니다…"}</p>
         {(error || (engine && !running)) && <button onClick={connect}>다시 연결</button>}
       </div>
@@ -111,7 +111,7 @@ function SchedulesPane({ space, visible, params, setParams, open, notify }: Pane
   }
   if (draft) {
     return (
-      <div className="schedules">
+      <div className="page">
         <ScheduleForm
           space={space}
           workflows={answer.workflows}
@@ -127,27 +127,33 @@ function SchedulesPane({ space, visible, params, setParams, open, notify }: Pane
       </div>
     );
   }
+  const { schedules, workflows } = answer;
   return (
-    <div className="schedules">
-      <div className="schedules-row">
-        <button onClick={() => setDraft(newDraft(space.root, new Date()))}>예약 추가</button>
+    <div className="page">
+      <header className="bar">
+        <h2 className="bar-title">예약 {schedules.length > 0 && <span className="muted">{schedules.length}</span>}</h2>
+        <button className="primary" onClick={() => setDraft(newDraft(space.root, new Date()))}>
+          예약 추가
+        </button>
+      </header>
+      <div className="page-body">
+        {schedules.length === 0 && <p className="muted">정한 시각에 워크플로우를 시작합니다. 아직 예약이 없습니다.</p>}
+        <ul className="lines" aria-label="예약">
+          {inOrder(schedules).map((row) => (
+            <ScheduleItem
+              key={row.id}
+              row={row}
+              workflows={workflows}
+              onEdit={setDraft}
+              onChange={async (request) => notify(await change(request))}
+              onShow={(selected) => open("agents", { selected })}
+            />
+          ))}
+        </ul>
+        <p className="muted schedules-note">
+          앱을 닫아도 실행됩니다. Mac이 꺼져 있거나 잠자는 동안 지난 예약은 Mac을 깨우거나 앱을 다시 열었을 때 한 번 실행합니다.
+        </p>
       </div>
-      {answer.schedules.length === 0 && <p className="muted">정한 시각에 워크플로우를 시작합니다. 아직 예약이 없습니다.</p>}
-      <ul className="schedules-list" aria-label="예약">
-        {inOrder(answer.schedules).map((row) => (
-          <ScheduleItem
-            key={row.id}
-            row={row}
-            workflows={answer.workflows}
-            onEdit={setDraft}
-            onChange={async (request) => notify(await change(request))}
-            onShow={(selected) => open("agents", { selected })}
-          />
-        ))}
-      </ul>
-      <p className="muted">
-        앱을 닫아도 실행됩니다. Mac이 꺼져 있거나 잠자는 동안 지난 예약은 Mac을 깨우거나 앱을 다시 열었을 때 한 번 실행합니다.
-      </p>
     </div>
   );
 }
@@ -175,49 +181,51 @@ function ScheduleItem({ row, workflows, onEdit, onChange, onShow }: ItemProps) {
 
   return (
     <li>
-      <div className="schedules-row">
-        <strong>{row.name}</strong>
-        {draft && !done && (
-          <label className="schedules-check">
-            <input
-              type="checkbox"
-              checked={row.enabled}
-              disabled={busy}
-              onChange={() => request(() => save({ ...draft, enabled: !row.enabled }, workflows))}
-            />
-            켜짐
-          </label>
-        )}
-      </div>
-      <div>
-        {describeTiming(row)}, {describeNext(row)}
-      </div>
-      {row.definition && <div className="muted">{workflowName(row.definition.workflow, workflows)}</div>}
-      {last && (
-        <div className="schedules-row muted">
-          <span className={last.error ? "error" : undefined}>
-            지난 실행 {describeTime(last.started_at)}{" "}
-            {last.error ? `시작하지 못함: ${last.error}` : last.mission_status && statusName(last.mission_status)}
-          </span>
-          {last.mission_id && <button onClick={() => onShow(last.mission_id!)}>결과 보기</button>}
-        </div>
+      {draft && !done && (
+        <input
+          type="checkbox"
+          aria-label={`${row.name} 켜기`}
+          title={row.enabled ? "켜짐" : "꺼짐"}
+          checked={row.enabled}
+          disabled={busy}
+          onChange={() => request(() => save({ ...draft, enabled: !row.enabled }, workflows))}
+        />
       )}
-      {row.definition ? (
-        <div className="schedules-row">
-          {draft && <button onClick={() => onEdit(draft)}>수정</button>}
-          {confirming ? (
-            <>
-              <button disabled={busy} onClick={() => request(() => invoke<Answer>("delete_schedule", { id: row.id }))}>
-                예약 지우기
-              </button>
-              <button onClick={() => setConfirming(false)}>취소</button>
-            </>
-          ) : (
-            <button onClick={() => setConfirming(true)}>삭제</button>
-          )}
+      <div className="line-text">
+        <strong>{row.name}</strong>
+        <div>
+          {describeTiming(row)} <span className="muted">· {describeNext(row)}</span>
         </div>
+        <small>
+          {row.definition ? workflowName(row.definition.workflow, workflows) : "Evoroute 설정 파일에 있는 예약이라 여기서 바꿀 수 없습니다."}
+          {last && (
+            <span className={last.error ? "error" : undefined}>
+              {" · "}지난 실행 {describeTime(last.started_at)}{" "}
+              {last.error ? `시작하지 못함: ${last.error}` : last.mission_status && statusName(last.mission_status)}
+            </span>
+          )}
+        </small>
+      </div>
+      {confirming ? (
+        <>
+          <span>이 예약을 지울까요?</span>
+          <button disabled={busy} onClick={() => request(() => invoke<Answer>("delete_schedule", { id: row.id }))}>
+            예약 지우기
+          </button>
+          <button autoFocus onClick={() => setConfirming(false)}>
+            취소
+          </button>
+        </>
       ) : (
-        <div className="muted">Evoroute 설정 파일에 있는 예약이라 여기서 바꿀 수 없습니다.</div>
+        <>
+          {last?.mission_id && <button onClick={() => onShow(last.mission_id!)}>결과 보기</button>}
+          {draft && <button onClick={() => onEdit(draft)}>수정</button>}
+          {row.definition && (
+            <button className="quiet muted" onClick={() => setConfirming(true)}>
+              삭제
+            </button>
+          )}
+        </>
       )}
     </li>
   );
@@ -249,82 +257,85 @@ function ScheduleForm({ space, workflows, draft, setDraft, onCancel, onSave }: F
   };
 
   return (
-    <form className="schedules-form" onSubmit={submit}>
-      <label>
-        워크플로우
-        <select value={draft.workflow} onChange={(event) => set({ workflow: event.target.value, agent: "auto" })}>
-          {workflows.map(({ id }) => (
-            <option key={id} value={id}>
-              {workflowName(id, workflows)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        맡길 일
-        <textarea rows={4} value={draft.prompt} required={isBuiltIn(draft.workflow)} onChange={(event) => set({ prompt: event.target.value })} />
-      </label>
-      <label>
-        작업할 폴더
-        <input value={draft.folder} spellCheck={false} required onChange={(event) => set({ folder: event.target.value })} />
-      </label>
-      {isBuiltIn(draft.workflow) && (
-        <label>
-          에이전트
-          <select value={draft.agent} onChange={(event) => set({ agent: event.target.value as Agent })}>
-            <option value="auto">자동 선택</option>
-            <option value="claude">Claude Code</option>
-            {codexAllowed && <option value="codex">Codex</option>}
-            {personal && <option value="agy">Antigravity</option>}
-          </select>
-        </label>
-      )}
-      <div className="schedules-row">
-        <label>
-          반복
-          <select value={draft.repeat} onChange={(event) => set({ repeat: event.target.value as Repeat })}>
-            <option value="daily">매일</option>
-            <option value="weekdays">평일</option>
-            <option value="weekly">요일 고르기</option>
-            <option value="once">한 번만</option>
-          </select>
-        </label>
-        {draft.repeat === "once" && (
-          <label>
-            날짜
-            <input type="date" value={draft.date} required onChange={(event) => set({ date: event.target.value })} />
-          </label>
-        )}
-        <label>
-          시각
-          <input type="time" value={draft.time} required onChange={(event) => set({ time: event.target.value })} />
-        </label>
-      </div>
-      {draft.repeat === "weekly" && (
-        <fieldset className="schedules-row">
-          <legend>요일</legend>
-          {DAYS.map(({ day, name }) => (
-            <label key={day} className="schedules-check">
-              <input
-                type="checkbox"
-                checked={draft.days.includes(day)}
-                onChange={({ target }) => set({ days: target.checked ? [...draft.days, day] : draft.days.filter((other) => other !== day) })}
-              />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <label>
-        이름
-        <input value={draft.name} maxLength={80} placeholder="비워 두면 맡길 일의 첫 줄을 씁니다" onChange={(event) => set({ name: event.target.value })} />
-      </label>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="schedules-row">
-        <button disabled={saving}>저장</button>
+    <form className="page" onSubmit={submit}>
+      <header className="bar">
+        <h2 className="bar-title">{draft.id ? "예약 수정" : "새 예약"}</h2>
         <button type="button" onClick={onCancel}>
           취소
         </button>
+        <button disabled={saving}>저장</button>
+      </header>
+      <div className="page-body schedules-form">
+        {error && <p className="error" role="alert">{error}</p>}
+        <label>
+          워크플로우
+          <select value={draft.workflow} onChange={(event) => set({ workflow: event.target.value, agent: "auto" })}>
+            {workflows.map(({ id }) => (
+              <option key={id} value={id}>
+                {workflowName(id, workflows)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          맡길 일
+          <textarea rows={4} value={draft.prompt} required={isBuiltIn(draft.workflow)} onChange={(event) => set({ prompt: event.target.value })} />
+        </label>
+        <label>
+          작업할 폴더
+          <input value={draft.folder} spellCheck={false} required onChange={(event) => set({ folder: event.target.value })} />
+        </label>
+        {isBuiltIn(draft.workflow) && (
+          <label>
+            에이전트
+            <select value={draft.agent} onChange={(event) => set({ agent: event.target.value as Agent })}>
+              <option value="auto">자동 선택</option>
+              <option value="claude">Claude Code</option>
+              {codexAllowed && <option value="codex">Codex</option>}
+              {personal && <option value="agy">Antigravity</option>}
+            </select>
+          </label>
+        )}
+        <div className="schedules-row">
+          <label>
+            반복
+            <select value={draft.repeat} onChange={(event) => set({ repeat: event.target.value as Repeat })}>
+              <option value="daily">매일</option>
+              <option value="weekdays">평일</option>
+              <option value="weekly">요일 고르기</option>
+              <option value="once">한 번만</option>
+            </select>
+          </label>
+          {draft.repeat === "once" && (
+            <label>
+              날짜
+              <input type="date" value={draft.date} required onChange={(event) => set({ date: event.target.value })} />
+            </label>
+          )}
+          <label>
+            시각
+            <input type="time" value={draft.time} required onChange={(event) => set({ time: event.target.value })} />
+          </label>
+        </div>
+        {draft.repeat === "weekly" && (
+          <fieldset className="schedules-row">
+            <legend>요일</legend>
+            {DAYS.map(({ day, name }) => (
+              <label key={day} className="schedules-check">
+                <input
+                  type="checkbox"
+                  checked={draft.days.includes(day)}
+                  onChange={({ target }) => set({ days: target.checked ? [...draft.days, day] : draft.days.filter((other) => other !== day) })}
+                />
+                {name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <label>
+          이름
+          <input value={draft.name} maxLength={80} placeholder="비워 두면 맡길 일의 첫 줄을 씁니다" onChange={(event) => set({ name: event.target.value })} />
+        </label>
       </div>
     </form>
   );

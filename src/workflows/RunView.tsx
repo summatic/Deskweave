@@ -95,7 +95,7 @@ export function RunView(props: RunViewProps) {
   return (
     <div className="flow-run">
       {runs.length > 0 && (
-        <div className="flow-row">
+        <div className="flow-row flow-runs">
           <select aria-label="지난 실행" value={run} onChange={(event) => onChange({ run: event.target.value })}>
             {!runs.some((other) => other.id === run) && <option value={run}>방금 시작한 실행</option>}
             {runs.map((other) => (
@@ -235,12 +235,6 @@ function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChang
         {finished && mission.workspace && <button onClick={copyCommand}>변경 가져오는 명령 복사</button>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      <RunTimes
-        nodes={graph.nodes.map(({ id, name }) => ({ id, name, attempts: steps.find((step) => step.step_id === id)?.attempts ?? [] }))}
-        selected={selected?.id}
-        visible={visible}
-        onSelect={setPicked}
-      />
       <div className="flow-canvas">
         <Graph nodes={graph.nodes} selected={selected?.id ?? ""} who={who} phase={phase} onSelect={(node) => setPicked(node || null)} />
         <aside>
@@ -272,6 +266,12 @@ function Run({ id, visible, questions, who, onAnswered, onBeforeRun, onShowChang
               onShowChanges={onShowChanges}
             />
           )}
+          <RunTimes
+            nodes={graph.nodes.map(({ id, name }) => ({ id, name, attempts: steps.find((step) => step.step_id === id)?.attempts ?? [] }))}
+            selected={selected?.id}
+            visible={visible}
+            onSelect={setPicked}
+          />
         </aside>
       </div>
     </>

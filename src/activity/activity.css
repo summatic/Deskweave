@@ -104,3 +104,11 @@
 .times > p {
   padding: 0 var(--space-8);
 }
+
+.activity > summary {
+  white-space: nowrap;
+}
+
+.activity > summary > small {
+  white-space: normal;
+}
