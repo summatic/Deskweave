@@ -58,7 +58,6 @@
   padding: var(--space-4) var(--space-8);
 }
 
-.feedback textarea,
 .feedback-text {
   max-height: 200px;
   field-sizing: content;
