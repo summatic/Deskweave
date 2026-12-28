@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useMemo, useSyncExternalStore } from "react";
 import { KAKAO } from "../kakao/model.ts";
-import type { Note } from "../results/model.ts";
+import type { NewNote } from "../results/model.ts";
 import type { Send } from "../slack/model.ts";
 import { useListing } from "../work/listing.ts";
 import type { Chat, FeedbackAction, Memory, Turn } from "./model.ts";
@@ -71,8 +71,12 @@ export const retryTask = (task: string) => act("task_retry", { task });
 export const cancelTask = (task: string) => act("task_cancel", { task });
 export const giveFeedback = (task: string, action: FeedbackAction, comment: string) =>
   act("task_feedback", { task, action, comment });
-export const addNote = (task: string, version: number, note: Pick<Note, "start" | "end" | "passage" | "text">) =>
+export const addNote = (task: string, version: number, note: NewNote) =>
   act("task_note_add", { task, version, note });
+/** Commits the applied changes, and with `pull` also sends them to GitHub. */
+export const publish = (task: string, wanted: { branch: string; title: string; pull: { repo: string; base: string; body: string } | null }) =>
+  act("task_publish", { task, wanted });
+export const fixChecks = (task: string) => act("task_fix_checks", { task });
 export const removeNote = (task: string, version: number, note: string) =>
   act("task_note_remove", { task, version, note });
 

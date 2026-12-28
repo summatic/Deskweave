@@ -108,9 +108,9 @@ impl Changed {
 }
 
 pub struct Projects {
-    home: PathBuf,
-    own: SpaceDirs,
-    other: SpaceDirs,
+    pub(crate) home: PathBuf,
+    pub(crate) own: SpaceDirs,
+    pub(crate) other: SpaceDirs,
 }
 
 /// A project with a copy of its index that also names the untracked files, so that one diff covers
@@ -281,7 +281,7 @@ impl Projects {
 
     /// Finds the project around a folder. The search ends at the space's own folder, because the
     /// user may keep the whole home folder in Git.
-    fn top_of(&self, folder: &Path) -> Result<PathBuf, String> {
+    pub(crate) fn top_of(&self, folder: &Path) -> Result<PathBuf, String> {
         let real = |path: &Path| path.canonicalize().map_err(|_| "이 Mac에 없는 폴더입니다.");
         // Without delegated work there is no folder for copies yet.
         let roots = [real(&self.own.root), real(&self.own.copies)];

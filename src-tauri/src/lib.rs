@@ -40,6 +40,8 @@ pub mod network;
 mod notify;
 mod own_checks;
 pub mod preferences;
+pub mod publish;
+pub mod pulls;
 pub mod reader;
 pub mod records;
 pub mod review;
@@ -636,6 +638,12 @@ pub fn run() {
             sync::run_sync,
             sync::disconnect_sync,
             links::open_link,
+            desk::publish::task_publish_place,
+            desk::publish::task_publish,
+            desk::publish::task_pull,
+            desk::publish::task_fix_checks,
+            pulls::publish_connect,
+            pulls::publish_disconnect,
             github::github_inbox,
             github::github_connect,
             github::github_disconnect,

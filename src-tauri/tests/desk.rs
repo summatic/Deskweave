@@ -18,7 +18,7 @@ use deskweave_lib::evoroute::{Evoroute, Mode};
 use deskweave_lib::history::{Query, Recorder};
 use deskweave_lib::lead::Status;
 use deskweave_lib::records::{SendState, Span, Step, Store};
-use deskweave_lib::review::NewNote;
+use deskweave_lib::review::{NewNote, Place, Side};
 use deskweave_lib::slack::{ChannelAgent, Settings};
 use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use deskweave_lib::workflows::Workflows;
@@ -77,10 +77,11 @@ if (role.includes("계획을 만듭니다")) {
   if (!prompt.includes("# 돌려받은 답")) answer({ nodes: [node("edit", "change", "x", ["edit"])] });
   answer({ nodes: [{ ...node("edit", "change", "$ echo after > a.txt"), check: "mkdir left && touch left/over && grep -q after a.txt" }, node("read", "ask", "$ cat a.txt", ["edit"])] });
 }
+const { comments: commented = [] } = JSON.parse(prompt.split(/# 앞선 \d+회차\n/).at(-1).match(/^\{.*/)?.[0] ?? "{}");
 const report = (status, feedback) => ({
   status, feedback, conclusion: "바꿨습니다", artifact: { title: "결과/../보고", body: prompt },
   verification: [{ what: "a.txt", criterion: "after", result: fs.existsSync("a.txt") ? fs.readFileSync("a.txt", "utf8") : "" }], next: "없음", limits: ["Mac"],
-  ...(args[args.indexOf("--json-schema") + 1].includes('"addressed"') && { addressed: [{ number: 1, done: true, how: "고쳤습니다" }] }),
+  ...(args[args.indexOf("--json-schema") + 1].includes('"addressed"') && { addressed: commented.map(({ number }) => ({ number, done: true, how: "고쳤습니다" })) }),
 });
 if (again) answer(report("done", null));
 answer(report("needs_feedback", { question: "어느 쪽?", options: [{ label: "A", consequence: "a" }], blocks: "마무리" }));
@@ -270,6 +271,7 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
         end,
         passage: "결과/../보고".into(),
         text: text.into(),
+        code: None,
     };
     let updated = last_task().updated;
     let shown = desk.versions(&id).unwrap().pop().unwrap();
@@ -279,6 +281,21 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     for wrong in [note(0, 1, " "), note(1, 1, "a"), note(0, 9999, "a")] {
         assert!(desk.add_note(&id, 1, wrong).is_err());
     }
+    // Also on lines of the changed code, but only of files that the task changed.
+    let on_code = |path: &str, from| NewNote {
+        passage: "-before\n+after".into(),
+        text: "더 짧게".into(),
+        code: Some(Place {
+            path: path.into(),
+            side: Side::New,
+            from,
+            to: 1,
+        }),
+        ..NewNote::default()
+    };
+    desk.add_note(&id, 1, on_code("a.txt", 1)).unwrap();
+    assert!(desk.add_note(&id, 1, on_code("b.txt", 1)).is_err());
+    assert!(desk.add_note(&id, 1, on_code("a.txt", 2)).is_err());
     let first = desk.versions(&id).unwrap()[0].notes[0].id.clone();
     desk.remove_note(&id, 1, &first).unwrap();
     assert_eq!(last_task().updated, updated);
@@ -303,6 +320,10 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
 
     // It knows the comment as well and says what became of it. The first version stays as it was.
     assert!(calls.contains(r#"\"comment\":\"제목을 짧게\""#), "{calls}");
+    assert!(
+        calls.contains(r#"\"code\":{\"from\":1,\"path\":\"a.txt\",\"side\":\"new\",\"to\":1}"#),
+        "{calls}"
+    );
     assert!(!calls.contains("지울 말"), "{calls}");
     let versions = desk.versions(&id).unwrap();
     assert_eq!(versions.len(), 2);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parsePatch } from "../src/changes/diff.ts";
+import { lastRowOf, linesOf, parsePatch } from "../src/changes/diff.ts";
 
 const HEADER = "diff --git a/a b/a\nindex 1..2 100644\n--- a/a\n+++ b/a\n";
 
@@ -30,4 +30,13 @@ test("changed lines that look like a patch's own markers stay lines", () => {
 test("a patch without text has no rows", () => {
   assert.deepEqual(parsePatch("diff --git a/x b/x\nBinary files a/x and b/x differ\n"), []);
   assert.deepEqual(parsePatch("diff --git a/x b/x\nold mode 100644\nnew mode 100755\n"), []);
+});
+
+test("a comment names lines of one file, and stands under the last of them", () => {
+  const rows = parsePatch(`${HEADER}@@ -1,3 +1,3 @@\n one\n-two\n+2\n three\n@@ -9 +9,2 @@\n nine\n+ten\n`);
+  assert.deepEqual(linesOf(rows, 1, 1), { side: "old", from: 2, to: 2, passage: "-two" });
+  assert.deepEqual(linesOf(rows, 0, 3), { side: "new", from: 1, to: 3, passage: " one\n-two\n+2\n three" });
+  assert.equal(linesOf(rows, 3, 5), null);
+  assert.equal(lastRowOf(rows, { side: "old", from: 2, to: 2 }), 1);
+  assert.equal(lastRowOf(rows, { side: "new", from: 1, to: 3 }), 3);
 });

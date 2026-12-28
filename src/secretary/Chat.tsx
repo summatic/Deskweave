@@ -8,6 +8,7 @@ import WorkflowAnswer from "../inbox/answers/workflows.tsx";
 import { type Item, questionsOf } from "../inbox/items.ts";
 import { markSeen, useInbox } from "../inbox/store.ts";
 import { Prose } from "../prose.tsx";
+import { Publish } from "../publish/Publish.tsx";
 import { StateMark, StateName } from "../state.tsx";
 import { SEND_NAMES, SEND_STATES, type Answer, type Send, sendsOfTurn, sendsToReview } from "../slack/model.ts";
 import { plainText } from "../slack/text.ts";
@@ -350,7 +351,7 @@ function TurnView({ turn, task, questions, sends, answers, adopted, hold, onPlac
           ))}
           {decides && <TaskDecision task={task} onOpen={onOpen} />}
           {!decides && task.result && <Prose text={task.result.conclusion} />}
-          {task.result?.applied && <p>원본 폴더에 적용했습니다. 커밋은 직접 해 주세요.</p>}
+          <Publish task={task} />
           {!decides && task.error && <p className="error">{task.error}</p>}
           <div>
             {/* What to do next has a frame, and what can be looked at has none. */}

@@ -5,7 +5,7 @@ import { CloseIcon } from "../icons.tsx";
 import type { Task } from "../secretary/model.ts";
 import { addNote, giveFeedback, removeNote, useChat } from "../secretary/store.ts";
 import { compare, type Part } from "./compare.ts";
-import { ACTION_NAMES, type Version } from "./model.ts";
+import { ACTION_NAMES, placeText, type Version } from "./model.ts";
 import { blocksAt, type Passage, selectedPassage } from "./passage.ts";
 import "../documents/documents.css";
 import "./results.css";
@@ -26,7 +26,7 @@ interface ResultViewProps extends ResultParams {
 
 const time = new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeStyle: "short" });
 
-function useVersions(task: string) {
+export function useVersions(task: string) {
   // The chat is read anew after every change of the records, so its tasks tell when to look again.
   const { tasks } = useChat();
   const [versions, setVersions] = useState<Version[]>();
@@ -109,6 +109,7 @@ export function ResultView({ task: id, version, base, onChange, onOpen, notify }
       <Body
         key={shown.number}
         task={id}
+        name={task?.title}
         state={task?.state}
         version={shown}
         before={earlier.at(-1)}
@@ -122,6 +123,7 @@ export function ResultView({ task: id, version, base, onChange, onOpen, notify }
 
 interface BodyProps {
   task: string;
+  name?: string;
   state?: Task["state"];
   version: Version;
   /** The version whose comments this one answers. */
@@ -131,7 +133,7 @@ interface BodyProps {
   notify: ResultViewProps["notify"];
 }
 
-function Body({ task, state, version, before, compared, onOpen, notify }: BodyProps) {
+function Body({ task, name, state, version, before, compared, onOpen, notify }: BodyProps) {
   const article = useRef<HTMLElement>(null);
   const [picked, setPicked] = useState<Passage | null>(null);
   const [text, setText] = useState("");
@@ -228,11 +230,15 @@ function Body({ task, state, version, before, compared, onOpen, notify }: BodyPr
               <li key={note.id} className="card">
                 <button
                   className="quiet result-passage"
-                  title="글에서 보기"
-                  disabled={!!compared}
-                  onClick={() => blocksAt(article.current!, note)[0]?.scrollIntoView({ block: "center" })}
+                  title={note.code ? "코드에서 보기" : "글에서 보기"}
+                  // The code is there as it is now, without the earlier versions.
+                  disabled={note.code ? !open : !!compared}
+                  onClick={() => {
+                    if (note.code) onOpen("task-changes", { task, title: name, file: note.code.path });
+                    else blocksAt(article.current!, note)[0]?.scrollIntoView({ block: "center" });
+                  }}
                 >
-                  <span className="result-number">{index + 1}</span> {note.passage}
+                  <span className="result-number">{index + 1}</span> {note.code ? placeText(note.code) : note.passage}
                 </button>
                 <p>{note.text}</p>
                 {open && (

@@ -128,23 +128,24 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  container-type: inline-size;
 }
 
 .changes-rows {
   min-width: 100%;
   border-collapse: collapse;
-  font: var(--font-body) / var(--leading) var(--mono);
 }
 
-.changes-rows td {
+.changes-rows [data-kind] td {
   padding: 0 var(--space-8);
+  font: var(--font-body) / var(--leading) var(--mono);
   white-space: pre;
   tab-size: 4;
   user-select: text;
 }
 
 /* Copied lines come without the numbers and signs. */
-.changes-rows td:nth-child(-n + 3) {
+.changes-rows [data-kind] td:nth-child(-n + 3) {
   width: 1px;
   color: var(--muted);
   text-align: right;
@@ -174,4 +175,68 @@
 
 .changes-rows :is([data-kind="gap"], [data-kind="note"]) td {
   color: var(--muted);
+}
+
+.changes-count {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.changes-rows [data-kind] button {
+  min-width: var(--space-16);
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.changes-rows [data-kind]:hover button {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.changes-rows tr[data-picked] {
+  background: var(--picked);
+}
+
+/* The lines above it can be wider than the pane, and the comment stays in view. */
+.changes-notes td {
+  padding: 0;
+}
+
+.changes-notes td > div {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  max-width: min(100cqw, 640px);
+  padding: var(--space-8) var(--space-16);
+}
+
+.changes-notes .card {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.changes-notes .card p {
+  flex: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.changes-notes form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.changes-notes form > div {
+  display: flex;
+  gap: var(--space-8);
 }

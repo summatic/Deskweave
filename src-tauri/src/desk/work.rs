@@ -20,7 +20,7 @@ use crate::balance::{self, Handover, Hold};
 use crate::changes::{Changed, Patch};
 use crate::core::ports::{Answer, Ended, RunState};
 use crate::core::task::STOPPED;
-use crate::core::task::{Action, Pass, Remark, Stage, Task, TaskState};
+use crate::core::task::{Action, Pass, Published, Remark, Stage, Task, TaskState};
 use crate::lead::{self, Lead, Outcome, Report, Round, Status};
 use crate::review;
 use crate::space::SpaceDirs;
@@ -62,6 +62,8 @@ pub struct TaskView {
     /// Of the current pass.
     pub handovers: Vec<Handover>,
     pub hold: Option<Hold>,
+    /// The last commit that the app made of the task's changes, in whichever pass.
+    pub published: Option<Published>,
     pub created: u64,
     pub updated: u64,
 }
@@ -82,6 +84,9 @@ pub struct ResultView {
     /// Whether there are changes that approving puts into the original project. See `task_changes`.
     pub changes: bool,
     pub applied: Option<u64>,
+    /// Whether the app has made a commit of them, and whether that is on GitHub.
+    pub committed: bool,
+    pub pushed: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -132,10 +137,13 @@ impl Task {
                 limits: report.limits,
                 changes: self.work(self.passes.len()).is_some(),
                 applied: pass.applied,
+                committed: pass.published.is_some(),
+                pushed: pass.published.as_ref().is_some_and(|it| it.pushed),
             }),
             versions: self.passes.iter().filter(|it| it.report.is_some()).count(),
             handovers: pass.handovers.clone(),
             hold: pass.hold.clone(),
+            published: self.published().cloned(),
             created: self.created,
             updated: self.updated,
         }
@@ -152,7 +160,7 @@ impl Task {
     }
 
     /// All changes made by the passes before `end`, if there are any.
-    fn work(&self, end: usize) -> Option<Work<'_>> {
+    pub(super) fn work(&self, end: usize) -> Option<Work<'_>> {
         let chain = self.chain(end);
         let last = chain.iter().rev().find(|pass| pass.commit.is_some())?;
         Some(Work {
@@ -482,7 +490,9 @@ impl Desk {
 
     fn rounds(&self, task: &Task) -> Vec<Round> {
         let mut rounds = task.history();
-        if let (true, Some(last)) = (task.pass().fresh, rounds.last_mut()) {
+        let before = task.passes.iter().rev().nth(1);
+        let lost = task.pass().fresh && before.is_some_and(|pass| pass.applied.is_none());
+        if let (true, Some(last)) = (lost, rounds.last_mut()) {
             last.lost_changes = task
                 .work(task.passes.len() - 1)
                 .and_then(|work| self.projects().work_text(work).ok());

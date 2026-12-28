@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::{State, WebviewWindow};
 
-pub use crate::core::task::{comments, Note};
+pub use crate::core::task::{comments, Note, Place, Side};
 use crate::desk::{new_id, now, Desk, Desks, Pass, Remark, Task, TaskState};
 use crate::lead::{Addressed, Report, Status};
 
@@ -13,12 +13,14 @@ const MOST_COMMENTS: usize = 50;
 const MOST_PASSAGE_CHARS: usize = 2_000;
 const MOST_COMMENT_CHARS: usize = 10_000;
 
-/// What the page sends to add a comment.
-#[derive(Clone, Debug, Deserialize)]
+/// What the page sends to add a comment. Either lines of the result or a place in the changed code.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
 pub struct NewNote {
     pub start: usize,
     pub end: usize,
     pub passage: String,
+    pub code: Option<Place>,
     pub text: String,
 }
 
@@ -90,8 +92,13 @@ impl Desk {
     }
 
     pub fn add_note(&self, task: &str, version: usize, new: NewNote) -> Result<(), String> {
-        let (passage, text) = (new.passage.trim(), new.text.trim());
-        if passage.is_empty() || text.is_empty() {
+        // A line of code may be empty, and its beginning tells what happened to it.
+        let passage = match new.code {
+            Some(_) => new.passage.trim_end(),
+            None => new.passage.trim(),
+        };
+        let text = new.text.trim();
+        if (passage.is_empty() && new.code.is_none()) || text.is_empty() {
             return Err("글에서 부분을 고르고 코멘트를 적어 주세요.".into());
         }
         if text.chars().count() > MOST_COMMENT_CHARS {
@@ -99,11 +106,21 @@ impl Desk {
                 "코멘트는 {MOST_COMMENT_CHARS}자까지 적을 수 있습니다."
             ));
         }
+        if let Some(place) = &new.code {
+            let changed = self.changes(task)?.files;
+            if !changed.iter().any(|file| file.path == place.path) {
+                return Err("이 작업이 바꾸지 않은 파일입니다.".into());
+            }
+            if place.from == 0 || place.from > place.to {
+                return Err("코드에 없는 줄입니다.".into());
+            }
+        }
         let note = Note {
             id: new_id('n')?,
             start: new.start,
             end: new.end,
             passage: crate::core::talk::shortened(passage, MOST_PASSAGE_CHARS),
+            code: new.code,
             text: text.to_string(),
             at: now(),
         };
@@ -113,7 +130,7 @@ impl Desk {
                 .report
                 .as_ref()
                 .map_or(0, |it| document(it).lines().count());
-            if note.start >= note.end || note.end > lines {
+            if note.code.is_none() && (note.start >= note.end || note.end > lines) {
                 return Err("결과에 없는 부분입니다.".into());
             }
             if pass.notes.len() == MOST_COMMENTS {

@@ -18,9 +18,9 @@ use crate::secrets;
 use crate::space::{Space, SpaceDirs};
 
 const TOKEN: &str = "second-brain-sync";
-const TOKEN_ENV: &str = "DESKWEAVE_SYNC_TOKEN";
+pub(crate) const TOKEN_ENV: &str = "DESKWEAVE_SYNC_TOKEN";
 /// Keeps the token out of the command line, the git settings and the remote address.
-const CREDENTIAL_HELPER: &str = "credential.helper=!f() { [ \"$1\" = get ] && \
+pub(crate) const CREDENTIAL_HELPER: &str = "credential.helper=!f() { [ \"$1\" = get ] && \
     printf 'username=x-access-token\\npassword=%s\\n' \"$DESKWEAVE_SYNC_TOKEN\"; }; f";
 const PUBLIC: &str = "공개 저장소에는 second brain을 올리지 않습니다.";
 const ATTEMPTS: usize = 3;
@@ -278,7 +278,7 @@ fn sync_for(window: &WebviewWindow) -> Result<(Space, Sync), String> {
     Ok((space, Sync::new(&home, space)))
 }
 
-fn repository_url(repository: &str) -> Option<String> {
+pub(crate) fn repository_url(repository: &str) -> Option<String> {
     let (owner, name) = repository.split_once('/')?;
     let valid = |part: &str| {
         !part.is_empty()
