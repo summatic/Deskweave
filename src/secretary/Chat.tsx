@@ -29,7 +29,7 @@ const day = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", we
 /** The tab of a side chat that has no words yet. */
 const NEW_SIDE = "new";
 
-/** The conversation with the secretary. It stays mounted, whatever else is open. */
+/** The conversation with the secretary. */
 export function Chat(props: ChatProps) {
   const chat = useChat();
   const { secretary, tasks, sends, answers, sides, topics } = chat;

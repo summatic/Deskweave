@@ -85,8 +85,9 @@ main {
 }
 
 /*
- * The conversation, with the work zone under it or beside it. The side zone stays in full view beside what it is
- * about. When there is no room for all, the zones give way before the conversation does.
+ * The centre, with the work zone under it or beside it. The side zone stays in full view beside what it is about.
+ * When there is no room for all, the zones give way before the centre does. A centre without tabs is not there,
+ * and the first zone that is open takes its room.
  */
 .stage {
   position: relative;
@@ -96,23 +97,49 @@ main {
   /* Between the parts. */
   --gap: 0px;
   --side-track: minmax(0, min(var(--side-width), 50vw));
-  grid: "chat side" minmax(0, 1fr) "work side" auto / minmax(320px, 1fr) var(--side-track);
+  grid: "main side" minmax(0, 1fr) "work side" auto / minmax(320px, 1fr) var(--side-track);
 }
 
 .stage[data-place="left"] {
-  grid: "work chat side" minmax(0, 1fr) / minmax(0, var(--work-width)) minmax(320px, 1fr) var(--side-track);
+  grid: "work main side" minmax(0, 1fr) / minmax(0, var(--work-width)) minmax(320px, 1fr) var(--side-track);
 }
 
 .stage[data-place="right"] {
-  grid: "chat work side" minmax(0, 1fr) / minmax(320px, 1fr) minmax(0, var(--work-width)) var(--side-track);
+  grid: "main work side" minmax(0, 1fr) / minmax(320px, 1fr) minmax(0, var(--work-width)) var(--side-track);
 }
 
 .stage[data-large="work"] {
-  grid: "work side" minmax(0, 1fr) "chat side" auto / minmax(320px, 1fr) var(--side-track);
+  grid: "work side" minmax(0, 1fr) "main side" auto / minmax(320px, 1fr) var(--side-track);
 }
 
-.stage[data-large="work"] > .chat > :not(.composer) {
+.stage[data-large="work"] > .zone.main {
+  height: 0;
+  overflow: hidden;
+}
+
+.stage[data-large="work"][data-composer="true"] > .zone.main {
+  height: 76px;
+}
+
+.stage[data-composer="true"] > .zone.main :is(.dv-tabs-and-actions-container, .chat > :not(.composer)) {
   display: none;
+}
+
+.stage[data-filling="work"] {
+  grid: "work side" minmax(0, 1fr) / minmax(320px, 1fr) var(--side-track);
+}
+
+/* The hidden work zone keeps a place without room. */
+.stage[data-filling="side"] {
+  grid: "work side" minmax(0, 1fr) / 0 minmax(0, 1fr);
+}
+
+.stage > .empty {
+  place-self: center;
+}
+
+.zone.main {
+  grid-area: main;
 }
 
 .zone {
@@ -144,7 +171,7 @@ main {
   grid-area: side;
 }
 
-.zone.work > .workbench {
+.zone:is(.main, .work) > .workbench {
   background: var(--sheet);
 }
 
@@ -325,6 +352,10 @@ main {
   display: grid;
   place-items: center;
   min-width: 24px;
+}
+
+.tab-end:empty {
+  min-width: 0;
 }
 
 .tab-end > * {
