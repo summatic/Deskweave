@@ -123,6 +123,14 @@ impl Guard {
         closed_ports.extend(device.ports);
         let copies = own.copies.canonicalize()?;
         let mut writable = vec![own.root.canonicalize()?, own_session.canonicalize()?];
+        // A chosen folder is kept with its real path. Agents could put a link in its place, which must
+        // not open what it leads to. One that is missing now can come back while the program runs.
+        if own.has_chosen_brain() && own.brain.canonicalize().is_ok_and(|it| it == own.brain) {
+            writable.push(own.brain.clone());
+        }
+        if other.has_chosen_brain() {
+            denied.push(other.brain.clone());
+        }
         writable.extend(WRITABLE_IN_HOME.iter().map(|path| home.join(path)));
         Ok(Self {
             writable,
@@ -263,7 +271,7 @@ impl Guard {
         for path in &self.denied {
             if path.is_dir() {
                 add("--tmpfs", &[path]);
-            } else {
+            } else if path.exists() {
                 add("--ro-bind", &[Path::new("/dev/null"), path]);
             }
         }

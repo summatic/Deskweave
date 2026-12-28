@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -101,6 +102,9 @@ function agy {
 }
 "#;
 
+/// Holds the path of the folder that the user chose as the second brain, and nothing else.
+const BRAIN_FILE: &str = "brain-folder.txt";
+
 const NAME_FILE: &str = "name.txt";
 /// The name has to fit in the status bar and in a notification.
 const NAME_LENGTH: usize = 20;
@@ -113,6 +117,14 @@ fn tidy_name(name: &str) -> Option<String> {
     (!short.is_empty()).then(|| short.to_string())
 }
 
+const FIRST_BRAIN: &str = "second-brain";
+
+fn chosen_brain(settings: &Path) -> Option<PathBuf> {
+    let path = fs::read(settings.join(BRAIN_FILE)).ok()?;
+    let path = PathBuf::from(std::ffi::OsString::from_vec(path));
+    path.is_absolute().then_some(path)
+}
+
 /// Every folder of one space. `home` is the user's home, a parameter so tests can use a temp folder.
 #[derive(Clone, Debug)]
 pub struct SpaceDirs {
@@ -121,6 +133,7 @@ pub struct SpaceDirs {
     pub root: PathBuf,
     pub claude: PathBuf,
     pub codex: PathBuf,
+    /// In `root`, or any folder that the user chose. See `brain.rs`.
     pub brain: PathBuf,
     /// Sockets of the tmux servers that the user starts. Inside the space, so that the other space
     /// cannot reach them.
@@ -154,18 +167,20 @@ impl SpaceDirs {
         let root = base.join(space.id());
         let engine = base.join("engine").join(space.id());
         let evoroute = engine.join("evoroute");
+        let settings = base.join("settings").join(space.id());
+        let brain = chosen_brain(&settings).unwrap_or_else(|| root.join(FIRST_BRAIN));
         Self {
             space,
             home: home.to_path_buf(),
             claude: root.join("accounts").join("claude"),
             codex: root.join("accounts").join("codex"),
-            brain: root.join("second-brain"),
+            brain,
             run: root.join("run"),
             artifacts: root.join("artifacts"),
             sync: base.join("sync").join(space.id()),
             workflows: base.join("workflows").join(space.id()),
             records: base.join("records").join(space.id()),
-            settings: base.join("settings").join(space.id()),
+            settings,
             copies: evoroute.join("work"),
             engine_run: engine.join("run"),
             browser: base.join("browser").join(space.id()),
@@ -194,13 +209,36 @@ impl SpaceDirs {
         replace_file(&self.settings.join(NAME_FILE), name.as_bytes())
     }
 
+    /// The second brain that the app makes, used until the user chooses another folder.
+    pub fn first_brain(&self) -> PathBuf {
+        self.root.join(FIRST_BRAIN)
+    }
+
+    /// The app never makes a chosen folder: an empty one in the place of a folder that was moved away
+    /// would look as if the user had deleted every document.
+    pub fn has_chosen_brain(&self) -> bool {
+        self.brain != self.first_brain()
+    }
+
+    /// Counts for the `SpaceDirs` made after it. Only `brain::change` knows what else has to happen.
+    pub(crate) fn choose_brain(&self, folder: &Path) -> io::Result<()> {
+        let file = self.settings.join(BRAIN_FILE);
+        if folder != self.first_brain() {
+            fs::create_dir_all(&self.settings)?;
+            return replace_file(&file, folder.as_os_str().as_bytes());
+        }
+        match fs::remove_file(file) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+            _ => Ok(()),
+        }
+    }
+
     /// Creates the folders and the per-agent settings. Existing user settings are kept.
     pub fn prepare(&self, other: &SpaceDirs) -> io::Result<()> {
-        let first_time = !self.brain.exists();
+        let first_time = !self.has_chosen_brain() && !self.brain.exists();
         for dir in [
             &self.claude,
             &self.codex,
-            &self.brain,
             &self.run,
             &self.artifacts,
             &other.root,
@@ -210,6 +248,7 @@ impl SpaceDirs {
         restrict_to_owner(&self.root)?;
         // Only once: a README deleted later, here or in the synced repository, stays deleted.
         if first_time {
+            fs::create_dir_all(&self.brain)?;
             write_if_missing(
                 &self.brain.join("README.md"),
                 &format!("# {} second brain\n", self.space.title()),

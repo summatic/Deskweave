@@ -73,7 +73,14 @@ pub fn list(dirs: &SpaceDirs, source: Source) -> io::Result<Listing> {
         truncated: false,
     };
     match fs::symlink_metadata(root) {
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(listing),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            if matches!(source, Source::Brain) && dirs.has_chosen_brain() {
+                return Err(io::Error::other(
+                    "고른 폴더가 없어졌거나 옮겨졌습니다. 환경설정의 Second brain에서 다시 골라 주세요.",
+                ));
+            }
+            return Ok(listing);
+        }
         Err(err) => return Err(err),
         Ok(metadata) if !metadata.is_dir() => {
             return Err(io::Error::other(

@@ -178,6 +178,10 @@
   margin-top: var(--space-8);
 }
 
+.settings-result {
+  white-space: pre-line;
+}
+
 .window-name {
   display: flex;
   gap: var(--space-8);
