@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{failed, problem, Passing, Program, Reach, Request, Start};
+use super::{failed, problem, role, Passing, Program, Reach, Request, Start};
 use crate::accounts;
 use crate::core::balance::{Account, Limit};
 use crate::evoroute::Agent;
@@ -42,12 +42,12 @@ impl Program for Codex<'_> {
     /// Three things keep Codex from changing anything: it gets no tool that runs commands, its own
     /// read-only mode refuses patches, and the guard closes everything but its own folder. It reads
     /// through `reader`, because its only other way to read is a command.
-    fn start(&self, request: &Request) -> Result<Start, String> {
+    fn start(&self, request: &Request, notes: Option<&Path>) -> Result<Start, String> {
         let file = |name, content: &str| {
             Passing::new(self.home, self.own.space, name, content)
                 .map_err(|err| failed(Agent::Codex, err))
         };
-        let role = file("role.md", request.role)?;
+        let role = file("role.md", &role(request, notes))?;
         let schema = file("schema.json", &request.schema.to_string())?;
         let reader = match self.reader {
             Some(reader) => reader.to_path_buf(),
@@ -55,6 +55,10 @@ impl Program for Codex<'_> {
         };
         let folder = request.folder.display().to_string();
         let closed = self.own.root.join("accounts").display().to_string();
+        let mut reads = vec![reader::FLAG.to_string(), folder, closed];
+        if let Some(notes) = notes {
+            reads.extend([reader::ALSO.to_string(), notes.display().to_string()]);
+        }
         let mut settings = vec![
             ("model_instructions_file", json!(role.0)),
             ("approval_policy", json!("never")),
@@ -68,10 +72,7 @@ impl Program for Codex<'_> {
             ("include_environment_context", json!(false)),
             ("include_permissions_instructions", json!(false)),
             ("mcp_servers.files.command", json!(reader)),
-            (
-                "mcp_servers.files.args",
-                json!([reader::FLAG, folder, closed]),
-            ),
+            ("mcp_servers.files.args", json!(reads)),
             ("mcp_servers.files.required", json!(true)),
             (
                 "mcp_servers.files.default_tools_approval_mode",

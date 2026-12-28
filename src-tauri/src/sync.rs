@@ -29,6 +29,8 @@ const ATTEMPTS: usize = 3;
 pub struct Outcome {
     /// Files where a local change gave way to the repository's version.
     pub replaced: Vec<String>,
+    /// Folders with a Git repository of their own, whose files Git leaves out.
+    pub left_out: Vec<String>,
 }
 
 pub struct Sync {
@@ -209,6 +211,13 @@ impl Sync {
                 Err(err) => return Err(err),
             }
         }
+        // "<mode> <hash> <stage>\t<path>"
+        let files = self.git(None, &["ls-files", "--stage", "-z"])?;
+        outcome.left_out = files
+            .split_terminator('\0')
+            .filter(|line| line.starts_with("160000 "))
+            .filter_map(|line| Some(line.split_once('\t')?.1.to_string()))
+            .collect();
         Ok(outcome)
     }
 

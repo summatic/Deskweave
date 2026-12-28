@@ -45,7 +45,7 @@ const ALWAYS: [&str; 3] = [
 
 pub fn find(home: &Path) -> Option<PathBuf> {
     if let Some(chosen) = std::env::var_os(CHROME) {
-        return Some(chosen.into());
+        return Some(PathBuf::from(chosen)).filter(|path| path.is_file());
     }
     if cfg!(target_os = "macos") {
         let app = "Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

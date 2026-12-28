@@ -187,7 +187,7 @@ impl Browser {
     pub fn switch(self: &Arc<Self>, on: bool) -> Result<(), String> {
         if on {
             self.lightpanda()?;
-            self.serve()?;
+            self.serve().inspect_err(|_| self.stop())?;
         } else {
             self.stop();
             mcp::set(&self.dirs, SERVER, None)?;
@@ -199,15 +199,14 @@ impl Browser {
     }
 
     fn serve(self: &Arc<Self>) -> Result<(), String> {
-        let mut server = lock(&self.server);
-        if server.is_some() {
-            return Ok(());
-        }
         let token = self.token()?;
         let port = self.dirs.space.browser_port();
-        let started = Server::start(self.clone(), port, &token)
-            .map_err(|err| format!("포트 {port}을(를) 열지 못했습니다: {err}"))?;
-        *server = Some(started);
+        let mut server = lock(&self.server);
+        if server.is_none() {
+            let started = Server::start(self.clone(), port, &token)
+                .map_err(|err| format!("포트 {port}을(를) 열지 못했습니다: {err}"))?;
+            *server = Some(started);
+        }
         drop(server);
         mcp::set(
             &self.dirs,
@@ -293,11 +292,10 @@ impl Browser {
         let other = SpaceDirs::new(&self.dirs.home, self.dirs.space.other());
         let guard =
             Guard::new(&self.dirs.home, &self.dirs, &other).map_err(|err| err.to_string())?;
-        let cookies = fs::read(self.cookie_file()).unwrap_or_default();
         let shot = chrome::Shot {
             url: url.as_str(),
             whole,
-            cookies: serde_json::from_slice(&cookies).unwrap_or_default(),
+            cookies: self.saved_cookies(),
             closed_ports: guard.closed_ports(),
         };
         let _camera = lock(&self.camera);
@@ -434,11 +432,20 @@ impl Browser {
         let mut sites = lock(&self.kept).sites.clone();
         sites.retain(|site| site.host != host);
         let stays = |cookie: &Value| sites.iter().any(|site| belongs(cookie, &site.host));
-        let found = chrome::cookies(&self.chrome()?, &self.profile(), |cookie| {
-            belongs(cookie, host) && !stays(cookie)
-        })?;
+        let found = match self.chrome() {
+            Ok(program) => chrome::cookies(&program, &self.profile(), |cookie| {
+                belongs(cookie, host) && !stays(cookie)
+            })?,
+            // Its profile can no longer be changed, but agents only get what is in the file.
+            Err(_) => self.saved_cookies(),
+        };
         self.save_cookies(found, &sites)?;
         self.change(|kept| kept.sites = sites)
+    }
+
+    fn saved_cookies(&self) -> Vec<Value> {
+        let text = fs::read(self.cookie_file()).unwrap_or_default();
+        serde_json::from_slice(&text).unwrap_or_default()
     }
 
     fn save_cookies(&self, mut cookies: Vec<Value>, sites: &[Site]) -> Result<(), String> {

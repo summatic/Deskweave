@@ -157,7 +157,14 @@ pub fn read(dirs: &SpaceDirs, source: Source, path: &str) -> io::Result<Vec<u8>>
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let file = open_without_links(&dirs.root, &source.root(dirs).join(relative))?;
+    let root = source.root(dirs);
+    // Agents can put a link anywhere in the space. A folder that the user chose lies outside it.
+    let base = if root.starts_with(&dirs.root) {
+        &dirs.root
+    } else {
+        root
+    };
+    let file = open_without_links(base, &root.join(relative))?;
     let metadata = file.metadata()?;
     if !metadata.is_file() {
         return Err(io::ErrorKind::InvalidInput.into());
