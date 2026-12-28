@@ -371,6 +371,7 @@
   "다음 실행 {0}": "Next run {0}",
   "다음 예약 {0}": "Next scheduled run {0}",
   "다음 파일": "Next file",
+  "다음 폴더는 따로 Git 저장소라서 안의 문서를 동기화하지 않았습니다.": "These folders are Git repositories of their own, so the documents in them were not synced.",
   "다음 행동": "Next step",
   "다음에 필요할 때 다시 내려받습니다. 지금 설치나 빌드가 돌고 있으면 실패할 수 있습니다. Cargo 로그인과 설정은 남깁니다.": "They are downloaded again when needed. An install or build running now may fail. Cargo's login and settings are kept.",
   "단축키": "Shortcuts",

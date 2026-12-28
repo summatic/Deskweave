@@ -2,16 +2,21 @@
 //! in its file, because it changes the environment.
 
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
+use deskweave_lib::agents::{Caller, Request};
 use deskweave_lib::brain::{brain, change, check};
-use deskweave_lib::documents::{list, Source};
+use deskweave_lib::core::agent::{Agent, Choice};
+use deskweave_lib::documents::{list, read, Source};
 use deskweave_lib::guard::Guard;
 use deskweave_lib::herdr::Herdr;
 use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
 use deskweave_lib::sync::Sync;
+use serde_json::{json, Value};
 use unicode_normalization::UnicodeNormalization;
 
 const CANARY: &str = "canary-5c1e";
@@ -33,6 +38,24 @@ impl Home {
         let folder = self.0.join(path);
         fs::create_dir_all(&folder).unwrap();
         folder
+    }
+
+    /// Puts a stand-in for Claude Code in the PATH, which answers with its arguments and that note.
+    fn agent(&self, note: &Path) {
+        let bin = self.folder("bin");
+        let script = format!(
+            "#!/usr/bin/env node\nconst fs = require('fs');\nlet note = '';\n\
+             try {{ note = fs.readFileSync({:?}, 'utf8'); }} catch {{}}\n\
+             const answer = {{ note, args: process.argv.slice(2).join(' ') }};\n\
+             console.log(JSON.stringify({{ type: 'result', is_error: false, structured_output: answer }}));\n",
+            note.to_str().unwrap()
+        );
+        fs::write(bin.join("claude"), script).unwrap();
+        fs::set_permissions(bin.join("claude"), fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::var("PATH").unwrap();
+        let profile = format!("export PATH='{}:{path}'\n", bin.display());
+        fs::write(self.0.join(".bash_profile"), profile).unwrap();
+        std::env::set_var("SHELL", "/bin/bash");
     }
 
     /// What a program of the space gets to see.
@@ -68,6 +91,19 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+fn ask(caller: &Caller, folder: &Path) -> Value {
+    let request = Request {
+        choice: &Choice::default_of(Agent::Claude),
+        role: "역할",
+        prompt: "물음".into(),
+        schema: json!({}),
+        folder,
+        timeout: Duration::from_secs(60),
+        stopped: &AtomicBool::new(false),
+    };
+    caller.ask(&request, |_: &Value| Ok(())).unwrap()
+}
+
 #[test]
 fn a_chosen_folder_is_open_to_its_own_space_only() {
     let home = Home::new();
@@ -88,6 +124,9 @@ fn a_chosen_folder_is_open_to_its_own_space_only() {
         notes.clone()
     };
     let secret = format!("cat '{}/secret.md'", notes.display());
+
+    let callers = Space::ALL.map(|space| (space, Caller::new(&home.0, space)));
+    home.agent(&notes.join("secret.md"));
 
     // A terminal of the other space from before the change could still read the folder.
     let herdr = Herdr::new(&home.0, Space::Work).unwrap();
@@ -112,6 +151,30 @@ fn a_chosen_folder_is_open_to_its_own_space_only() {
     assert!(!notes.join("README.md").exists());
     let shown = list(&dirs(Space::Personal), Source::Brain).unwrap();
     assert_eq!(shown.entries[0].path, "secret.md");
+    let own = dirs(Space::Personal);
+    assert_eq!(
+        read(&own, Source::Brain, "secret.md").unwrap(),
+        CANARY.as_bytes()
+    );
+    symlink(home.0.join("bin"), notes.join("link")).unwrap();
+    assert!(read(&own, Source::Brain, "link/claude").is_err());
+    fs::remove_file(notes.join("link")).unwrap();
+
+    // The desks of both spaces were opened before the change.
+    for caller in &callers {
+        let (space, caller) = caller;
+        let seen = ask(caller, &dirs(*space).root);
+        let is_own = *space == Space::Personal;
+        assert_eq!(seen["note"], if is_own { CANARY } else { "" });
+        let told = seen["args"].as_str().unwrap();
+        let notes = notes.to_str().unwrap();
+        assert_eq!(told.contains(&format!("--add-dir {notes}")), is_own);
+        assert_eq!(told.contains("# second brain"), is_own);
+    }
+    let elsewhere = ask(&callers[0].1, &home.0.join("bin"));
+    assert!(!elsewhere["args"].as_str().unwrap().contains("--add-dir"));
+
+    what_is_hidden_in_it_can_only_be_read(&home, &notes);
 
     // The two spaces cannot share a folder, nor one inside the other.
     let inner = home.folder("문서/내 노트/회의");
@@ -147,6 +210,31 @@ fn a_chosen_folder_is_open_to_its_own_space_only() {
     assert!(away.join("secret.md").exists());
     let secret = format!("cat '{}/secret.md'", away.display());
     assert_eq!(home.run(Space::Work, &secret), CANARY);
+}
+
+/// Obsidian and Git would run it later without the limits.
+fn what_is_hidden_in_it_can_only_be_read(home: &Home, notes: &Path) {
+    let run = |script: &str| {
+        let script = format!("cd '{}' && {script}", notes.display());
+        home.run(Space::Personal, &script)
+    };
+    let plugin = notes.join(".obsidian/plugins/a.js");
+    fs::create_dir_all(plugin.parent().unwrap()).unwrap();
+    fs::write(&plugin, "mine").unwrap();
+    assert_eq!(run("cat .obsidian/plugins/a.js"), "mine");
+    run(
+        "echo x > .obsidian/plugins/a.js; echo x > .obsidian/b.js; rm -r .obsidian; mv .obsidian c",
+    );
+    assert_eq!(fs::read_to_string(&plugin).unwrap(), "mine");
+    assert!(!notes.join(".obsidian/b.js").exists() && !notes.join("c").exists());
+    if cfg!(target_os = "macos") {
+        run("mkdir .git; mkdir -p d/hooks; mv d .git");
+        assert!(!notes.join(".git").exists());
+    }
+    run("rm -rf d; mkdir -p e.f && echo x > e.f/g.h.md");
+    assert!(notes.join("e.f/g.h.md").exists());
+    fs::remove_dir_all(notes.join("e.f")).unwrap();
+    fs::remove_dir_all(notes.join(".obsidian")).unwrap();
 }
 
 fn refuses_folders_that_are_not_for_documents(home: &Home) {

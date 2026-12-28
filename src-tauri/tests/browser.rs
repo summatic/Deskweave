@@ -173,6 +173,10 @@ fn agents_read_pages_with_the_users_login_but_never_get_the_login() {
     let dirs = SpaceDirs::new(&home.0, Space::Personal);
     let browser = Arc::new(Browser::new(dirs.clone()));
     fs::create_dir_all(&dirs.claude).unwrap();
+    // A failure leaves it off, and it can be tried again.
+    fs::write(dirs.claude.join(".claude.json"), "{").unwrap();
+    assert!(browser.switch(true).is_err());
+    assert_eq!(seen(&browser)["on"], false);
     fs::write(
         dirs.claude.join(".claude.json"),
         r#"{"mcpServers":{"mine":{}},"a":1}"#,
@@ -294,6 +298,13 @@ fn agents_read_pages_with_the_users_login_but_never_get_the_login() {
         fs::read_to_string(dirs.browser.join("cookies/cookies.json")).unwrap(),
         "[]"
     );
+
+    // A login can also go when Chrome is no longer installed.
+    let cookies = dirs.browser.join("cookies/cookies.json");
+    fs::write(&cookies, r#"[{"name":"a","domain":"127.0.0.1"}]"#).unwrap();
+    std::env::set_var(chrome::CHROME, "/nowhere");
+    browser.forget("127.0.0.1").unwrap();
+    assert_eq!(fs::read_to_string(&cookies).unwrap(), "[]");
 
     browser.switch(false).unwrap();
     assert!(agent.post("ping", json!({})).is_err());

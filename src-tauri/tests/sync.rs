@@ -212,3 +212,18 @@ fn another_repository_takes_over_only_if_it_works() {
     assert_eq!(setup.read("메모.md"), "still synced\n");
     assert!(!setup.own.settings.join("sync-before").exists());
 }
+
+#[test]
+fn a_repository_inside_is_named_because_git_leaves_out_its_files() {
+    let setup = Setup::new("nested");
+    setup.connect();
+    let inner = setup.own.brain.join("안쪽");
+    fs::create_dir(&inner).unwrap();
+    fs::write(inner.join("a.md"), "a").unwrap();
+    git(&inner, &["init", "-q"]);
+    git(&inner, &["add", "-A"]);
+    git(&inner, &["commit", "-qm", "inner"]);
+    let outcome = setup.sync.run(None).unwrap();
+    assert_eq!(outcome.left_out, ["안쪽"]);
+    assert_eq!(setup.remote_file("안쪽/a.md"), None);
+}

@@ -45,6 +45,10 @@ const WRITABLE_IN_HOME: &[&str] = &[
 pub struct Guard {
     home: PathBuf,
     writable: Vec<PathBuf>,
+    /// A second brain that the user chose, if it can be written. Notes apps keep plugins in hidden
+    /// folders there, and Git its hooks, which later run without these limits. So what is hidden in it
+    /// can only be read.
+    notes: Option<PathBuf>,
     /// Folders and files.
     denied: Vec<PathBuf>,
     /// Inside a denied folder, but open.
@@ -125,15 +129,17 @@ impl Guard {
         let mut writable = vec![own.root.canonicalize()?, own_session.canonicalize()?];
         // A chosen folder is kept with its real path. Agents could put a link in its place, which must
         // not open what it leads to. One that is missing now can come back while the program runs.
-        if own.has_chosen_brain() && own.brain.canonicalize().is_ok_and(|it| it == own.brain) {
-            writable.push(own.brain.clone());
-        }
+        let notes = (own.has_chosen_brain()
+            && own.brain.canonicalize().is_ok_and(|it| it == own.brain))
+        .then(|| own.brain.clone());
+        writable.extend(notes.clone());
         if other.has_chosen_brain() {
             denied.push(other.brain.clone());
         }
         writable.extend(WRITABLE_IN_HOME.iter().map(|path| home.join(path)));
         Ok(Self {
             writable,
+            notes,
             denied,
             reopened: vec![copies],
             herdr_dir: herdr_dir.canonicalize()?,
@@ -166,6 +172,7 @@ impl Guard {
     /// `state`, where it keeps its login.
     pub fn for_reading(mut self, state: &Path) -> io::Result<Self> {
         self.writable = vec![state.canonicalize()?];
+        self.notes = None;
         self.profile_path = self.profile_path.with_extension("reading.sb");
         self.ends_with_app = true;
         self.only_reads = true;
@@ -177,6 +184,7 @@ impl Guard {
     /// itself when the app no longer writes to it.
     pub fn for_browser(mut self, cookies: &Path) -> io::Result<Self> {
         self.writable.clear();
+        self.notes = None;
         self.reopened = vec![cookies.canonicalize()?];
         self.profile_path = self.profile_path.with_extension("browser.sb");
         self.only_reads = true;
@@ -188,11 +196,13 @@ impl Guard {
         &self.closed_ports
     }
 
-    /// Also lets the program write the space's git directory, which its terminals cannot. The profile
+    /// Also lets the program write the space's git directory, which its terminals cannot, and the hidden
+    /// files of the second brain, which are synced too. The profile
     /// gets a file of its own, so that a terminal starting right now does not pick it up.
     pub fn for_sync(mut self, own: &SpaceDirs) -> io::Result<Self> {
         fs::create_dir_all(&own.sync)?;
         self.writable.push(own.sync.canonicalize()?);
+        self.notes = None;
         self.profile_path = self.profile_path.with_extension("sync.sb");
         Ok(self)
     }
@@ -268,6 +278,12 @@ impl Guard {
         for path in &self.writable {
             add("--bind-try", &[path, path]);
         }
+        // It knows no patterns, so new hidden folders are refused on macOS only.
+        for entry in self.notes.iter().flat_map(fs::read_dir).flatten().flatten() {
+            if entry.file_name().as_encoded_bytes().starts_with(b".") {
+                add("--ro-bind-try", &[&entry.path(), &entry.path()]);
+            }
+        }
         for path in &self.denied {
             if path.is_dir() {
                 add("--tmpfs", &[path]);
@@ -314,6 +330,13 @@ impl Guard {
         }
         for path in &self.writable {
             profile += &format!("(allow file-write* (subpath {}))\n", quote(path));
+        }
+        if let Some(notes) = &self.notes {
+            // `brain::check` refuses hidden folders, so the way to this one has none.
+            profile += &format!(
+                "(deny file-write* (require-all (subpath {}) (regex #\"/\\.\")))\n",
+                quote(notes)
+            );
         }
         if !self.only_reads {
             profile += &format!(
@@ -420,6 +443,7 @@ mod tests {
         Guard {
             home: "/U/a.b".into(),
             writable: vec!["/U/a.b/p".into()],
+            notes: Some("/U/a.b/n".into()),
             denied: vec!["/U/a \"b\"/work".into(), "/U/engine/p".into()],
             reopened: vec!["/U/engine/p/evoroute/work".into()],
             herdr_dir: "/U/.config/herdr".into(),
@@ -442,6 +466,7 @@ mod tests {
             "(version 1)\n(allow default)\n\
              (deny file-write* (subpath \"/U/a.b\"))\n\
              (allow file-write* (subpath \"/U/a.b/p\"))\n\
+             (deny file-write* (require-all (subpath \"/U/a.b/n\") (regex #\"/\\.\")))\n\
              (allow file-write* (regex #\"^/U/a\\.b/\\.(zsh_history|zsh_sessions|zcompdump|bash_history)\"))\n\
              (deny file-read* file-write* (subpath \"/U/a \\\"b\\\"/work\"))\n\
              (deny file-read* file-write* (subpath \"/U/engine/p\"))\n\

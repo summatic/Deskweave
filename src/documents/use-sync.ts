@@ -3,14 +3,19 @@ import { useCallback, useEffect, useState } from "react";
 
 interface Outcome {
   replaced: string[];
+  left_out: string[];
 }
 
-function summary({ replaced }: Outcome): string {
-  if (replaced.length === 0) return "GitHub와 동기화했습니다.";
-  return [
-    "GitHub와 동기화했습니다. 양쪽에서 바뀐 문서는 저장소의 내용으로 두었습니다. 이 Mac에서 쓴 내용은 저장소 기록에 남아 있습니다.",
-    ...replaced,
-  ].join("\n");
+function summary({ replaced, left_out }: Outcome): string {
+  const lines =
+    replaced.length === 0
+      ? ["GitHub와 동기화했습니다."]
+      : [
+          "GitHub와 동기화했습니다. 양쪽에서 바뀐 문서는 저장소의 내용으로 두었습니다. 이 Mac에서 쓴 내용은 저장소 기록에 남아 있습니다.",
+          ...replaced,
+        ];
+  if (left_out.length > 0) lines.push("다음 폴더는 따로 Git 저장소라서 안의 문서를 동기화하지 않았습니다.", ...left_out);
+  return lines.join("\n");
 }
 
 /** The repository that the window's second brain is synced with. `tell` gets how each action ended. */

@@ -11,6 +11,8 @@ use serde_json::{json, Value};
 
 /// The first argument that makes the app a server instead of opening its windows.
 pub const FLAG: &str = "--read-files";
+/// Comes after the closed folders, and before other folders that can be read.
+pub const ALSO: &str = "--also";
 const MOST_LINES: usize = 2_000;
 const MOST_CHARS: usize = 60_000;
 const MOST_FILES: usize = 1_000;
@@ -43,17 +45,25 @@ pub fn serve_if_asked() -> bool {
 struct Files {
     root: PathBuf,
     closed: Vec<PathBuf>,
+    also: Vec<PathBuf>,
 }
 
 impl Files {
-    /// `closed` are folders inside `root` that stay unread, such as the one with the logins.
-    fn new(root: &Path, closed: impl Iterator<Item = OsString>) -> io::Result<Self> {
+    /// `others` are folders inside `root` that stay unread, such as the one with the logins, and after
+    /// `ALSO` those outside it that can be read.
+    fn new(root: &Path, others: impl Iterator<Item = OsString>) -> io::Result<Self> {
+        let others: Vec<_> = others.collect();
+        let mut parts = others.splitn(2, |other| other == ALSO);
+        // One that is not there has nothing to read.
+        let mut next = || {
+            let folders = parts.next().unwrap_or_default().iter();
+            let real = folders.filter_map(|path| Path::new(path).canonicalize().ok());
+            real.collect()
+        };
         Ok(Self {
             root: root.canonicalize()?,
-            // One that is not there has nothing to read.
-            closed: closed
-                .filter_map(|path| PathBuf::from(path).canonicalize().ok())
-                .collect(),
+            closed: next(),
+            also: next(),
         })
     }
 
@@ -145,7 +155,9 @@ impl Files {
     }
 
     fn may_read(&self, real: &Path) -> bool {
-        real.starts_with(&self.root) && !self.closed.iter().any(|closed| real.starts_with(closed))
+        let mut open = std::iter::once(&self.root).chain(&self.also);
+        open.any(|folder| real.starts_with(folder))
+            && !self.closed.iter().any(|closed| real.starts_with(closed))
     }
 
     fn shown(&self, file: &Path) -> String {
@@ -256,7 +268,7 @@ fn read(file: &Path, first: usize) -> Result<String, String> {
 fn tools() -> Value {
     let path = json!({
         "type": "string",
-        "description": "Relative to the folder you work in.",
+        "description": "Relative to the folder you work in, or a full path.",
     });
     let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
         json!({
@@ -347,6 +359,23 @@ mod tests {
                 .unwrap(),
             "a.txt:2: Two\nsub/b.txt:1: two"
         );
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn another_folder_can_be_opened_by_its_full_path() {
+        let base = folder("also");
+        let root = base.join("root");
+        let others = [root.join("accounts"), ALSO.into(), base.join("outside")];
+        let files = Files::new(&root, others.into_iter().map(Into::into)).unwrap();
+        let outside = base.join("outside").canonicalize().unwrap();
+        let note = outside.join("d.txt");
+        let call = |tool: &str, path: &Path| files.call(tool, &json!({ "path": path }));
+        assert_eq!(call("read_file", &note).unwrap(), "secret two\n");
+        let listed = call("list_files", &outside).unwrap();
+        assert_eq!(listed, note.display().to_string());
+        assert!(call("read_file", &root.join("accounts/login")).is_err());
+        assert!(call("list_files", &base).is_err());
         fs::remove_dir_all(&base).unwrap();
     }
 
