@@ -271,6 +271,16 @@ ${STATES.map((state) => `  <span class="line">${mark(state, STATE_NAMES[state])}
   <li><span class="line-text"><strong>주간 보고</strong><small>금요일 17:00</small></span><button>수정</button><button class="quiet muted">삭제</button></li>
 </ul>`,
   },
+  Tree: {
+    group: "담기",
+    height: 150,
+    html: `<div style="width: 232px">
+  <details class="fold" open><summary>요리 <small>2</small></summary>
+    <div style="padding-left: var(--space-16)"><button class="quiet row">김치찌개</button><button class="quiet row" aria-current="true">된장찌개</button></div>
+  </details>
+  <details class="fold"><summary>집 <small>1</small></summary></details>
+</div>`,
+  },
   Tag: {
     group: "알리기",
     height: 70,

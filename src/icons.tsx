@@ -11,6 +11,7 @@ export const PlusIcon = () => <Icon path="M8 3v10M3 8h10" />;
 export const ExpandIcon = () => <Icon path="M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5 7 9" />;
 export const ShrinkIcon = () => <Icon path="M9 3v4h4M9 7l4.5-4.5M7 13V9H3M7 9l-4.5 4.5" />;
 export const UpIcon = () => <Icon path="M4 10l4-4 4 4" />;
+export const BackIcon = () => <Icon path="M10 4L6 8l4 4" />;
 export const CloseIcon = () => <Icon path="M4 4l8 8M12 4l-8 8" />;
 export const ChevronIcon = () => <Icon path="M4 6l4 4 4-4" />;
 /** Puts a part of the window away. A cross would say that it closes. */

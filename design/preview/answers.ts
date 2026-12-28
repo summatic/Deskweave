@@ -17,6 +17,7 @@ import type { Entry, Found, Past } from "../../src/panes/records-model.ts";
 import type { ScheduleRow, WorkflowRow } from "../../src/panes/schedules-model.ts";
 import type { Version } from "../../src/results/model.ts";
 import type { Assistants, Chat, Memory, Task, Turn } from "../../src/secretary/model.ts";
+import type { Source } from "../../src/documents/markdown.ts";
 import type { Brain, Change } from "../../src/settings/Brain.tsx";
 import type { Network, Reached } from "../../src/settings/Network.tsx";
 import type { Preferences } from "../../src/settings/preferences.ts";
@@ -531,10 +532,17 @@ const attention: Snapshot = {
   errors: [],
 };
 
-const documents: Record<string, string> = {
-  "집/장보기.md": "# 장보기\n\n- 쌀\n- 두부\n",
-  "요리/된장찌개.md": "# 된장찌개\n\n재료를 먼저 손질합니다.\n\n1. 육수를 냅니다.\n2. `된장`을 풉니다.\n",
-  "검색 속도 개선 t000001 v2.md": RESULT,
+const documents: Record<Source, Record<string, string>> = {
+  brain: {
+    "시작하기.md": "# 시작하기\n\n[된장찌개](요리/찌개/된장찌개.md)부터 봅니다.\n",
+    "집/장보기.md": "# 장보기\n\n- 쌀\n- 두부\n",
+    "집/청소 순서.md": "# 청소 순서\n",
+    "요리/찌개/된장찌개.md": "# 된장찌개\n\n재료를 먼저 손질합니다.\n\n1. 육수를 냅니다.\n2. `된장`을 풉니다.\n",
+    "요리/찌개/김치찌개.md": "# 김치찌개\n",
+    "요리/양념 비율을 적어 둔 아주 긴 이름의 메모.md": "# 양념 비율\n",
+    "여행/2026/짐 목록.md": "# 짐 목록\n",
+  },
+  artifacts: { "검색 속도 개선 t000001 v2.md": RESULT },
 };
 const onGitHub = (number: number, title: string, hours: number, more: object = {}) => ({
   title,
@@ -633,11 +641,13 @@ export const answers: Record<string, Answer> = {
   task_versions: is(versions),
   past_works: is(found),
   past_work: is(past),
-  list_documents: is({
-    entries: Object.keys(documents).map((path, index) => ({ path, modified_ms: now - index * HOUR })),
+  list_documents: ({ source }) => ({
+    root: source === "brain" ? "/Users/me/Documents/노트" : "/Users/me/Deskweave/personal/artifacts",
+    folders: source === "brain" ? ["집", "요리", "요리/찌개", "여행", "여행/2026", "사진"] : [],
+    entries: Object.keys(documents[source as Source]).map((path, index) => ({ path, modified_ms: now - index * HOUR })),
     truncated: false,
   }),
-  read_document: ({ path }) => documents[String(path)] ?? "",
+  read_document: ({ source, path }) => documents[source as Source][String(path)] ?? "",
   // Chosen and connected in the personal window only, so that both can be seen.
   sync_status: ({ space }) => (space === "work" ? null : "https://github.com/me/notes.git"),
   brain_folder: ({ space }): Brain =>
