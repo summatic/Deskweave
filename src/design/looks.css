@@ -22,12 +22,20 @@
     border: 0;
   }
 
-  .zone.side:not([data-large="true"]) {
-    margin-left: var(--space-8);
+  .stage {
+    --gap: var(--space-8);
   }
 
-  .zone.work[data-open="true"] {
-    margin-top: var(--space-8);
+  .zone[data-place="right"][data-open="true"]:not([data-large="true"]) {
+    margin-left: var(--gap);
+  }
+
+  .zone[data-place="left"][data-open="true"] {
+    margin-right: var(--gap);
+  }
+
+  .zone[data-place="bottom"][data-open="true"] {
+    margin-top: var(--gap);
   }
 
   .zone.work[data-large="true"] {
