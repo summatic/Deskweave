@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultLayout, frontPanes, opened, panesOf, queued, readLayout, toggled, zoneFor } from "../src/layout.ts";
+import { defaultLayout, fillingZone, frontPanes, opened, panesOf, queued, readLayout, toggled, zoneFor } from "../src/layout.ts";
 
 const pane = (kind: string, params: object = {}) => ({ kind, params });
 const terminal = (id: string) => pane("terminal", { terminal: id });
@@ -34,7 +34,8 @@ test("the terminal zone of version 2 joins the work zone, and documents are at t
 test("a saved layout comes back as it is, and anything unknown does not", () => {
   const { work } = defaultLayout();
   const side = { open: false, size: 500, panes: null, queue: [] };
-  const layout = { version: 3, work: { ...work, place: "left", width: 600 }, side };
+  const main = { open: true, size: 0, panes: saved(pane("chat"), terminal("p1")), queue: [] };
+  const layout = { version: 3, main, work: { ...work, place: "left", width: 600 }, side };
   assert.deepEqual(readLayout(layout), layout);
   assert.deepEqual([null, "x", {}].map(readLayout), [null, null, null]);
 });
@@ -49,12 +50,34 @@ test("a layout from before the work zone could be moved keeps its tabs and sizes
   const work = { open: true, size: 300, panes: saved(terminal("p1")), queue: [] };
   const side = { open: true, size: 500, panes: null, queue: [pane("brain")] };
   const layout = readLayout({ version: 3, work, side })!;
-  assert.deepEqual(layout, { version: 3, work: { ...work, place: "bottom", width: defaultLayout().work.width }, side });
+  const { main, work: { width } } = defaultLayout();
+  assert.deepEqual(layout, { version: 3, main, work: { ...work, place: "bottom", width }, side });
+});
+
+test("the conversation has a tab in every layout, and stays where the user put it", () => {
+  const layout = defaultLayout();
+  assert.deepEqual(panesOf(readLayout({ version: 1, profiles: [] })!.main), [pane("chat")]);
+  const lost = { ...layout, main: { ...layout.main, open: false, queue: [] } };
+  assert.deepEqual([readLayout(lost)!.main.open, panesOf(readLayout(lost)!.main)], [true, [pane("chat")]]);
+  const moved = { ...lost, side: { ...layout.side, queue: [pane("chat")] } };
+  assert.deepEqual(readLayout(moved), moved);
+  assert.deepEqual([zoneFor(layout, pane("chat")), zoneFor(moved, pane("chat"))], ["main", "side"]);
+});
+
+test("without a centre, the next open zone takes its room", () => {
+  const layout = defaultLayout();
+  const { work, side } = layout;
+  const main = { ...layout.main, open: false, queue: [] };
+  assert.equal(fillingZone(layout), "main");
+  assert.equal(fillingZone({ ...layout, main, work: { ...work, open: true } }), "work");
+  assert.equal(fillingZone({ ...layout, main }), "side");
+  assert.equal(fillingZone({ ...layout, main, side: { ...side, open: false } }), undefined);
 });
 
 test("a tab that was moved is found where it is, and a new one opens in the usual zone", () => {
-  const { work, side } = defaultLayout();
+  const { main, work, side } = defaultLayout();
   const moved = {
+    main,
     version: 3 as const,
     work: { ...work, queue: [pane("artifacts", { path: "x.md" })] },
     side: { ...side, queue: [pane("feedback"), terminal("p1")] },
@@ -68,8 +91,8 @@ test("a tab that was moved is found where it is, and a new one opens in the usua
 });
 
 test("the side zone opens with a document that is not in the work zone already", () => {
-  const { work, side } = defaultLayout();
-  const layout = { version: 3 as const, work: { ...work, queue: [pane("feedback")] }, side: { ...side, open: false, queue: [] } };
+  const { main, work, side } = defaultLayout();
+  const layout = { version: 3 as const, main, work: { ...work, queue: [pane("feedback")] }, side: { ...side, open: false, queue: [] } };
   assert.deepEqual(toggled(layout, "side").side.queue, [pane("artifacts")]);
 });
 

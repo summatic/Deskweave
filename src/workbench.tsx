@@ -40,7 +40,7 @@ import {
   ShrinkIcon,
 } from "./icons.tsx";
 import { newId } from "./ids.ts";
-import { fits, type PaneState, type Place, type Zone, type ZoneName, zoneOf } from "./layout.ts";
+import { fits, type PaneState, type Place, type Zone, type ZoneName, zoneOf, ZONES } from "./layout.ts";
 import { actionsOf, addView, keep, settle, update, viewOf } from "./live-panes.tsx";
 import type { CloseQuestion, SpaceInfo } from "./pane.ts";
 import { PaneIcon, PaneMenu } from "./pane-menu.tsx";
@@ -49,7 +49,7 @@ import { PANES } from "./registry.ts";
 import { keysOf, withKeys } from "./shortcuts.ts";
 import { StateMark } from "./state.tsx";
 import { type State, STATE_NAMES } from "./states.ts";
-import { useUnreadTerminals } from "./terminal-output.ts";
+import { outputOf, useUnreadTerminals } from "./terminal-output.ts";
 import { itemOf, type WorkItem } from "./work/items.ts";
 
 /** The menu of a tab. `id` is the panel's. */
@@ -60,23 +60,25 @@ interface OpenMenu {
 
 interface Services {
   name: ZoneName;
-  /** Where the zone lies, seen from the conversation. */
+  /** Where the zone lies, seen from the centre. */
   place: Place;
-  /** Missing for a zone that stays where it is. */
+  /** Missing for a zone that cannot go elsewhere. */
   onPlace?(place: Place): void;
   space: SpaceInfo;
   /** False while the zone is hidden. Its panes stay, so that terminals can tell that they have new output. */
   shown: boolean;
-  /** Whether the zone takes the place of the conversation. */
+  /** Whether the zone takes the place of the centre. */
   large: boolean;
-  onLarge(large: boolean): void;
-  onHide(): void;
+  /** Missing for a zone that has that place already. */
+  onLarge?(large: boolean): void;
+  /** Missing for the centre. */
+  onHide?(): void;
   notify(message: string): void;
   open(kind: string, params?: object): void;
-  /** Whether the other zone has the tab that this kind would open. */
+  /** Whether another zone has the tab that this kind would open. */
   elsewhere(kind: string): boolean;
-  /** Shows a pane in the other zone, which its tab has just left this one for. */
-  onMove(pane: PaneState): void;
+  /** Shows a pane in another zone, which its tab has just left this one for. */
+  onMove(pane: PaneState, to: ZoneName): void;
   /** Resolves to whether the pane may be closed. */
   ask(question: CloseQuestion): Promise<boolean>;
   onMenu(menu: OpenMenu): void;
@@ -128,7 +130,7 @@ function openPane(api: DockviewApi, wanted: PaneState, group?: DockviewGroupPane
   panel.api.setActive();
 }
 
-/** Takes tabs from the other zone to where they were dropped, the first of them in front. */
+/** Takes tabs from another zone to where they were dropped, the first of them in front. */
 function takeOver(api: DockviewApi, panels: IDockviewPanel[], group: DockviewGroupPanel, position: Position, index?: number) {
   const [first, ...rest] = panels.map((panel) => {
     const pane = { id: panel.id, component: "pane", title: panel.title ?? "", params: stateOf(panel) };
@@ -169,6 +171,7 @@ function PaneHost({ api, params: { kind, params } }: IDockviewPanelProps<PaneSta
 /** Asks first if something still runs in it. Resolves to whether the tab is gone. */
 async function closePane(api: DockviewApi, id: string, { ask, notify }: Pick<Services, "ask" | "notify">): Promise<boolean> {
   const { kind, params } = latest(api, id);
+  if (PANES.get(kind)?.stays) return false;
   try {
     const question = await PANES.get(kind)?.beforeClose?.(params);
     if (question && !(await ask(question))) return false;
@@ -223,20 +226,22 @@ function Tab({ api, containerApi, tabLocation }: IDockviewPanelHeaderProps<PaneS
       title={about}
       onContextMenu={onContextMenu}
       onDoubleClick={(event) => {
-        if (!inList && !(event.target as Element).closest("button")) services.onLarge(!services.large);
+        if (!inList && !(event.target as Element).closest("button")) services.onLarge?.(!services.large);
       }}
       onAuxClick={(event) => {
         if (event.button === 1) close();
       }}
     >
-      {/* The usual tabs of the side zone are always the same ones, and their names need the room. */}
-      {(services.name === "work" || zoneOf(pane.kind) === "work") && <PaneIcon kind={pane.kind} />}
+      {/* Beside documents and the conversation, whose tabs are always the same ones, the names need the room. */}
+      {(services.name !== "side" || zoneOf(pane.kind) === "work") && <PaneIcon kind={pane.kind} />}
       <span className="tab-title">{name}</span>
       <span className="tab-end">
         <TabMark pane={pane} state={item?.state} />
-        <button className="quiet" aria-label={`${name} 닫기`} title={withKeys("닫기", "close")} onClick={close}>
-          <CloseIcon />
-        </button>
+        {!PANES.get(pane.kind)?.stays && (
+          <button className="quiet" aria-label={`${name} 닫기`} title={withKeys("닫기", "close")} onClick={close}>
+            <CloseIcon />
+          </button>
+        )}
       </span>
     </div>
   );
@@ -249,8 +254,8 @@ function TabMark({ pane: { kind, params }, state }: { pane: PaneState; state?: S
   if (kind === "feedback") return count > 0 && <span className="count">{count}</span>;
   // What has ended well needs no look.
   if (state === "feedback" || state === "running" || state === "failed") return <StateMark state={state} />;
-  const { terminal } = params as { terminal?: string };
-  if (kind !== "terminal" || terminal === undefined || !unread.has(terminal)) return null;
+  const output = outputOf({ kind, params });
+  if (output === undefined || !unread.has(output)) return null;
   return <span className="unread" role="img" aria-label="새 출력" title="새 출력" />;
 }
 
@@ -290,9 +295,9 @@ function splitOff(api: DockviewApi, group: DockviewGroupPanel, direction: "right
 }
 
 const PLACES: [place: Place, name: string, Icon: ComponentType, HideIcon: ComponentType][] = [
-  ["bottom", "대화 아래", PlaceBelowIcon, HideBelowIcon],
-  ["left", "대화 왼쪽", PlaceLeftIcon, HideLeftIcon],
-  ["right", "대화 오른쪽", PlaceRightIcon, HideRightIcon],
+  ["bottom", "가운데 아래", PlaceBelowIcon, HideBelowIcon],
+  ["left", "가운데 왼쪽", PlaceLeftIcon, HideLeftIcon],
+  ["right", "가운데 오른쪽", PlaceRightIcon, HideRightIcon],
 ];
 
 function PlaceMenu({ place, onPlace }: { place: Place; onPlace(place: Place): void }) {
@@ -332,6 +337,8 @@ function PlaceMenu({ place, onPlace }: { place: Place; onPlace(place: Place): vo
   );
 }
 
+const ZONE_TITLES: Record<ZoneName, string> = { main: "가운데로 옮기기", work: "작업면으로 옮기기", side: "오른쪽 패널로 옮기기" };
+
 function GroupActions({ containerApi, group, activePanel }: IDockviewHeaderActionsProps) {
   const { name, place, onPlace, large, onLarge, onHide, onMenu } = useContext(Services)!;
   const corner = useIsCorner(containerApi, group);
@@ -339,7 +346,7 @@ function GroupActions({ containerApi, group, activePanel }: IDockviewHeaderActio
   const hideTitle = name === "work" ? withKeys("작업면 숨기기", "work") : withKeys("오른쪽 패널 숨기기", "side");
   const [, , , HideIcon] = PLACES.find(([id]) => id === place)!;
   // The usual tabs of the side zone need the room for their names. A right click opens the menu there.
-  const hasMenu = activePanel && (name === "work" || zoneOf(latest(containerApi, activePanel.id).kind) === "work");
+  const hasMenu = activePanel && (name !== "side" || zoneOf(latest(containerApi, activePanel.id).kind) === "work");
   return (
     <div className="group-actions">
       {hasMenu && (
@@ -355,12 +362,16 @@ function GroupActions({ containerApi, group, activePanel }: IDockviewHeaderActio
       {corner && (
         <>
           {onPlace && !large && <PlaceMenu place={place} onPlace={onPlace} />}
-          <button className={onPlace && !large ? "quiet" : "quiet apart"} title={largeTitle} aria-label={largeTitle} onClick={() => onLarge(!large)}>
-            {large ? <ShrinkIcon /> : <ExpandIcon />}
-          </button>
-          <button className="quiet" title={hideTitle} aria-label={hideTitle} onClick={onHide}>
-            <HideIcon />
-          </button>
+          {onLarge && (
+            <button className={onPlace && !large ? "quiet" : "quiet apart"} title={largeTitle} aria-label={largeTitle} onClick={() => onLarge(!large)}>
+              {large ? <ShrinkIcon /> : <ExpandIcon />}
+            </button>
+          )}
+          {onHide && (
+            <button className="quiet" title={hideTitle} aria-label={hideTitle} onClick={onHide}>
+              <HideIcon />
+            </button>
+          )}
         </>
       )}
     </div>
@@ -379,15 +390,16 @@ function TabMenu({ api, menu, onClose }: TabMenuProps) {
   if (!panel) return null;
   const actions = actionsOf(menu.id);
   const others = panel.group.panels.filter(({ id }) => id !== menu.id);
-  const moveOver = () => {
+  const closable = others.filter((other) => !PANES.get(stateOf(other).kind)?.stays);
+  const moveOver = (to: ZoneName) => {
     keep(menu.id);
-    services.onMove({ ...stateOf(panel), id: menu.id });
+    services.onMove({ ...stateOf(panel), id: menu.id }, to);
     panel.api.close();
   };
   const move = (position: "right" | "bottom") => panel.api.moveTo({ group: panel.group, position });
   const closeOthers = async () => {
     // One after the other, because each may ask. Whoever cancels one wants to stop.
-    for (const { id } of others) if (!(await closePane(api, id, services))) return;
+    for (const { id } of closable) if (!(await closePane(api, id, services))) return;
   };
   const item = (label: string, run: () => void, { disabled = false, keys = "", title = "" } = {}) => (
     <button
@@ -417,10 +429,10 @@ function TabMenu({ api, menu, onClose }: TabMenuProps) {
       )}
       {item("오른쪽에 나란히 두기", () => move("right"), { disabled: others.length === 0 })}
       {item("아래에 나란히 두기", () => move("bottom"), { disabled: others.length === 0 })}
-      {item(services.name === "work" ? "오른쪽 패널로 옮기기" : "작업면으로 옮기기", moveOver)}
+      {ZONES.filter((zone) => zone !== services.name).map((zone) => item(ZONE_TITLES[zone], () => moveOver(zone)))}
       <hr />
-      {item("다른 탭 모두 닫기", closeOthers, { disabled: others.length === 0 })}
-      {item("닫기", () => closePane(api, menu.id, services), { keys: keysOf("close") })}
+      {item("다른 탭 모두 닫기", closeOthers, { disabled: closable.length === 0 })}
+      {!PANES.get(stateOf(panel).kind)?.stays && item("닫기", () => closePane(api, menu.id, services), { keys: keysOf("close") })}
     </ContextMenu>
   );
 }
@@ -485,7 +497,7 @@ export function WorkbenchView({ ref, items, zone, onChange, onOpened, onEmpty, .
       api.onDidRemovePanel(() => {
         if (api.panels.length === 0) onEmpty();
       }),
-      // A tab of the other zone. Dockview moves those of its own by itself.
+      // A tab of another zone. Dockview moves those of its own by itself.
       api.onUnhandledDragOver((event) => {
         const drag = event.getData();
         if (drag && viewOf(drag.viewId)) event.accept();

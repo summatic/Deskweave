@@ -6,8 +6,11 @@ import { CloseIcon, Logo, SettingsIcon } from "./icons.tsx";
 import { markSeen, startInbox, useInbox } from "./inbox/store.ts";
 import { inputSettings } from "./input-settings.ts";
 import {
+  CHAT,
   defaultLayout,
+  fillingZone,
   frontPanes,
+  holderOf,
   type Layout,
   loadLayout,
   type PaneState,
@@ -19,17 +22,18 @@ import {
   type Zone,
   type ZoneName,
   zoneFor,
+  ZONES,
 } from "./layout.ts";
 import { LivePanes } from "./live-panes.tsx";
 import type { CloseQuestion, SpaceInfo } from "./pane.ts";
+import { AroundChat } from "./panes/chat.tsx";
 import { PANES } from "./registry.ts";
 import { Resizer } from "./resizer.tsx";
-import { Chat } from "./secretary/Chat.tsx";
 import { startChat, useChat } from "./secretary/store.ts";
 import { Settings, SettingsContext, type Tab } from "./settings.tsx";
 import { type Command, commandOf, withKeys } from "./shortcuts.ts";
 import { StatusBar } from "./status-bar.tsx";
-import { useUnreadTerminals } from "./terminal-output.ts";
+import { outputOf, useUnreadTerminals } from "./terminal-output.ts";
 import { AccountContext, useAccounts } from "./use-accounts.ts";
 import { failedRuns, isAbout, itemOf, workItems } from "./work/items.ts";
 import { loadListing, useListing } from "./work/listing.ts";
@@ -40,8 +44,8 @@ import { WorkbenchView, type ZoneTabs } from "./workbench.tsx";
 const SAVE_DELAY_MS = 200;
 const LEAST_HEIGHT = 140;
 const LEAST_WIDTH = 260;
-/** Of the conversation. style.css keeps it too. */
-const LEAST_CHAT = 320;
+/** Of the zone that takes the room the others leave. style.css keeps it too. */
+const LEAST_CENTRE = 320;
 
 const focusComposer = () => document.querySelector<HTMLElement>(".composer textarea")?.focus();
 
@@ -51,7 +55,7 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [tracing, setTracing] = useState(false);
   const [settings, setSettings] = useState<Tab>();
-  /** The zone that takes the place of the conversation. */
+  /** The zone that takes the place of the centre. */
   const [large, setLarge] = useState<ZoneName>();
   const [closing, setClosing] = useState<{ question: CloseQuestion; answer(close: boolean): void }>();
   const tabs = useRef<Partial<Record<ZoneName, ZoneTabs | null>>>({});
@@ -59,6 +63,8 @@ export function App() {
   const used = useRef<ZoneName>(undefined);
   /** The width each zone had when it was hidden. */
   const widths = useRef<Partial<Record<ZoneName, number>>>({});
+  /** Whether the user asked for the conversation, which may have to come into view first. */
+  const toComposer = useRef(false);
   const latestLayout = useRef(layout);
   latestLayout.current = layout;
   const accounts = useAccounts();
@@ -88,22 +94,27 @@ export function App() {
     return () => clearTimeout(timer);
   }, [layout]);
 
+  useEffect(() => {
+    if (!toComposer.current || !layout || ZONES.some((name) => layout[name].queue.length > 0)) return;
+    toComposer.current = false;
+    focusComposer();
+  }, [layout]);
+
   const change = useCallback((next: (layout: Layout) => Layout) => setLayout((layout) => layout && next(layout)), []);
   const changeZone = (name: ZoneName, next: (zone: Zone) => Partial<Zone>) =>
     change((layout) => ({ ...layout, [name]: { ...layout[name], ...next(layout[name]) } }));
   const show = useCallback(
     (name: ZoneName, pane: PaneState) => {
       used.current = name;
-      // The enlarged side zone covers the work zone, and what was asked for would open unseen.
-      if (name === "work") setLarge((large) => (large === "side" ? undefined : large));
+      // An enlarged zone covers others, and what was asked for would open unseen. The side zone stays beside the work zone.
+      setLarge((large) => (large === name || (large === "work" && name === "side") ? large : undefined));
       change((layout) => queued(layout, name, pane));
     },
     [change],
   );
-  const zoneWith = (pane: PaneState) =>
-    zoneFor(latestLayout.current ?? defaultLayout(), pane, PANES.get(pane.kind)?.key);
   const open = useCallback(
-    (kind: string, params: object = {}) => show(zoneWith({ kind, params }), { kind, params }),
+    (kind: string, params: object = {}) =>
+      show(zoneFor(latestLayout.current ?? defaultLayout(), { kind, params }, PANES.get(kind)?.key), { kind, params }),
     [show],
   );
   const ask = useCallback(
@@ -135,8 +146,9 @@ export function App() {
     else if (command === "work" || command === "side") toggle(command);
     else if (command === "terminal") open("terminal");
     else if (command === "large") {
-      const wanted = zone ?? (layout?.work.open ? "work" : undefined);
-      setLarge(large && layout?.[large].open ? undefined : wanted);
+      const wanted = zone && zone !== "main" ? zone : layout?.work.open ? "work" : undefined;
+      const covers = wanted && layout && fillingZone(layout) !== wanted;
+      setLarge(large && layout?.[large].open ? undefined : covers ? wanted : undefined);
     } else if (!zone) return;
     else if (command === "close") tabs.current[zone]?.close();
     else if (command === "previous" || command === "next") tabs.current[zone]?.step(command === "next" ? 1 : -1);
@@ -172,7 +184,7 @@ export function App() {
     () =>
       startInbox(({ open: { kind, params }, turn }) => {
         if (kind !== "task" && kind !== "send") open(kind, params);
-        // The conversation, which is always there, shows what has ended.
+        // The conversation shows what has ended.
         else if (turn === "answer") showFeedback();
       }),
     [open, showFeedback],
@@ -182,41 +194,44 @@ export function App() {
   if (!space || !layout) return <div className="notice">{notice}</div>;
 
   const items = workItems({ ...work, tasks: chat.tasks, agents: inbox.items, listing });
-  const inFront = (["work", "side"] as const)
-    .filter((name) => layout[name].open && !(name === "work" && large === "side" && layout.side.open))
+  const filling = fillingZone(layout);
+  const covering = large && large !== filling && layout[large].open ? large : undefined;
+  const inFront = ZONES.filter((name) => layout[name].open && !(covering && name !== covering && !(covering === "work" && name === "side")))
     .flatMap((name) => frontPanes(layout[name]));
+  const inCentre = frontPanes(layout.main);
 
   const newOutput = (name: ZoneName) =>
-    !layout[name].open && panesOf(layout[name]).some(({ params }) => unread.has((params as { terminal?: string }).terminal ?? ""));
+    !layout[name].open && panesOf(layout[name]).some((pane) => unread.has(outputOf(pane) ?? ""));
   const unreadMark = <span className="unread" role="img" aria-label="새 출력" title="새 출력" />;
 
   const zoneView = (name: ZoneName) => {
     const zone = layout[name];
-    // Hidden terminals stay connected, so that they can tell that they have new output.
-    if (!zone.open && !panesOf(zone).some(({ kind }) => kind === "terminal")) return null;
-    const isLarge = zone.open && large === name;
+    // Hidden terminals and the conversation stay, so that they can tell that they have new output.
+    if (!zone.open && !panesOf(zone).some((pane) => pane.kind === "terminal" || pane.kind === CHAT)) return null;
+    const isLarge = covering === name;
+    const fills = filling === name;
     const place = name === "work" ? layout.work.place : "right";
     const isBelow = place === "bottom";
     const size = name === "work" && !isBelow ? layout.work.width : zone.size;
     const resize = (size: number) => changeZone(name, () => (name === "work" && !isBelow ? { width: size } : { size }));
-    /** Beside the conversation, a zone takes only what the conversation can give. */
+    /** Beside the centre, a zone takes only what the centre can give. */
     const most = () => {
       if (isBelow) return window.innerHeight * 0.7;
-      const [own, chat] = [`[data-zone="${name}"]`, ".chat"].map((part) => document.querySelector(part)!.clientWidth);
-      return own + Math.max(0, chat - LEAST_CHAT);
+      const [own, centre] = [name, filling].map((zone) => document.querySelector(`[data-zone="${zone}"]`)!.clientWidth);
+      return own + Math.max(0, centre - LEAST_CENTRE);
     };
     return (
       <section
         className={`zone ${name}`}
         data-zone={name}
-        aria-label={name === "work" ? "작업면" : "오른쪽 패널"}
+        aria-label={{ main: "가운데", work: "작업면", side: "오른쪽 패널" }[name]}
         data-open={zone.open}
         data-large={isLarge}
-        data-place={place}
+        data-place={fills ? "centre" : place}
         inert={!zone.open}
         style={{ "--size": `${size}px`, "--width": `${widths.current[name] ?? size}px` } as CSSProperties}
       >
-        {zone.open && !isLarge && (
+        {zone.open && !isLarge && !fills && (
           <Resizer
             edge={isBelow ? "top" : place === "left" ? "right" : "left"}
             label={name === "side" ? "오른쪽 패널 너비" : isBelow ? "작업면 높이" : "작업면 너비"}
@@ -230,22 +245,25 @@ export function App() {
             ref={(handle) => void (tabs.current[name] = handle)}
             name={name}
             place={place}
-            onPlace={name === "work" ? onPlace : undefined}
+            onPlace={name === "work" && !fills ? onPlace : undefined}
             items={items}
             zone={zone}
             space={space}
             shown={zone.open}
             large={isLarge}
-            onLarge={(large) => setLarge(large ? name : undefined)}
-            onHide={() => toggle(name)}
+            onLarge={fills ? undefined : (large) => setLarge(large ? name : undefined)}
+            onHide={name === "main" ? undefined : () => toggle(name)}
             notify={setNotice}
             open={open}
-            elsewhere={(kind) => zoneWith({ kind, params: {} }) !== name && kind !== "terminal"}
-            onMove={(pane) => show(name === "work" ? "side" : "work", pane)}
+            elsewhere={(kind) => {
+              const holder = holderOf(layout, { kind, params: {} }, PANES.get(kind)?.key);
+              return holder !== undefined && holder !== name;
+            }}
+            onMove={(pane, to) => show(to, pane)}
             ask={ask}
             onChange={(panes) => changeZone(name, () => ({ panes }))}
             onOpened={(done) => changeZone(name, ({ queue }) => ({ queue: queue.filter((pane) => !done.includes(pane)) }))}
-            // Its last change may come too late, and would leave a tab that is gone or in the other zone.
+            // Its last change may come too late, and would leave a tab that is gone or in another zone.
             onEmpty={() => changeZone(name, () => ({ open: false, panes: null }))}
           />
         </div>
@@ -303,8 +321,8 @@ export function App() {
               current={new Set(inFront.flatMap((pane) => itemOf(pane, items)?.key ?? []))}
               onOpen={open}
               onSecretary={() => {
-                setLarge(undefined);
-                focusComposer();
+                toComposer.current = true;
+                open(CHAT);
               }}
               onRemoved={(item) => {
                 work.refresh();
@@ -315,7 +333,10 @@ export function App() {
             <div
               className="stage"
               data-place={layout.work.place}
-              data-large={large && layout[large].open ? large : undefined}
+              data-filling={filling}
+              data-large={covering}
+              // The enlarged work zone leaves the place to write to the secretary.
+              data-composer={covering === "work" && inCentre.length === 1 && inCentre[0].kind === CHAT}
               style={
                 {
                   "--work-width": layout.work.open ? `calc(${layout.work.width}px + var(--gap))` : "0px",
@@ -323,17 +344,23 @@ export function App() {
                 } as CSSProperties
               }
             >
-              <Chat
-                waiting={inFront.some(({ kind }) => kind === "feedback") ? 0 : waiting}
-                failed={failedRuns(inbox.items, inbox.seen, work.missions)}
-                onOpen={open}
-                onFeedback={showFeedback}
-                notify={setNotice}
-              />
+              {zoneView("main")}
               {zoneView("work")}
               {zoneView("side")}
+              {!filling && (
+                <p className="empty">
+                  열린 패널이 없습니다. <button onClick={() => open(CHAT)}>비서 열기</button>
+                </p>
+              )}
             </div>
-            <LivePanes />
+            <AroundChat
+              value={{
+                waiting: inFront.some(({ kind }) => kind === "feedback") ? 0 : waiting,
+                failed: failedRuns(inbox.items, inbox.seen, work.missions),
+              }}
+            >
+              <LivePanes />
+            </AroundChat>
           </main>
           <StatusBar
             space={space}

@@ -77,6 +77,35 @@ pub fn window(program: &Path, profile: &Path, home: &Path, url: &str) -> Result<
         .map_err(|err| format!("Chrome을 열지 못했습니다: {err}"))
 }
 
+/// Whether the user sees a window of this process. On macOS Chrome goes on without one, and still lists
+/// those that were closed, as it does those on another desktop.
+#[cfg(target_os = "macos")]
+pub fn is_visible(process: i32) -> bool {
+    use objc2_core_graphics::{CGWindowListCopyWindowInfo, CGWindowListOption};
+    use objc2_foundation::{ns_string, NSArray, NSDictionary, NSNumber, NSString};
+    let Some(windows) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)
+    else {
+        return true;
+    };
+    // SAFETY: The two kinds of list are the same to macOS, and it documents what is in this one.
+    let windows: &NSArray<NSDictionary<NSString>> =
+        unsafe { &*(&*windows as *const _ as *const NSArray<NSDictionary<NSString>>) };
+    windows.iter().any(|window| {
+        let number = |key| {
+            let value = window.objectForKey(key)?;
+            Some(value.downcast_ref::<NSNumber>()?.intValue())
+        };
+        number(ns_string!("kCGWindowOwnerPID")) == Some(process)
+            && number(ns_string!("kCGWindowLayer")) == Some(0)
+    })
+}
+
+/// Elsewhere Chrome ends with its last window.
+#[cfg(not(target_os = "macos"))]
+pub fn is_visible(_process: i32) -> bool {
+    true
+}
+
 /// Chrome keeps this while it uses the profile, and leaves it behind if it crashes.
 fn is_open(profile: &Path) -> bool {
     UnixStream::connect(profile.join("SingletonSocket")).is_ok()
@@ -89,7 +118,7 @@ pub fn cookies(
     forget: impl Fn(&Value) -> bool,
 ) -> Result<Vec<Value>, String> {
     if is_open(profile) {
-        return Err("로그인 창을 닫은 뒤 다시 시도해 주세요.".into());
+        return Err("로그인 창을 마친 뒤 다시 시도해 주세요.".into());
     }
     let mut options: Vec<OsString> = ALWAYS.map(OsString::from).to_vec();
     // It opens the last pages again, and those must not see this Chrome without a window.
@@ -389,5 +418,13 @@ impl Drop for Chrome {
             }
             thread::sleep(Duration::from_millis(100));
         }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    #[test]
+    fn a_process_without_a_window_is_not_visible() {
+        assert!(!super::is_visible(std::process::id() as i32));
     }
 }
