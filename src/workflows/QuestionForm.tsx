@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
+import { Prose } from "../prose.tsx";
 import type { Question } from "./model.ts";
 
 interface QuestionFormProps {
@@ -41,7 +42,7 @@ export function QuestionForm({ question, from, onAnswered }: QuestionFormProps) 
         {from && `${from}: `}
         {title}
       </strong>
-      <p>{body}</p>
+      <Prose text={body} />
       <div className="flow-row">
         {options
           .filter((option) => option !== own)
