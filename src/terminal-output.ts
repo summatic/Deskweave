@@ -1,4 +1,8 @@
 import { useSyncExternalStore } from "react";
+import { CHAT, type PaneState } from "./layout.ts";
+
+/** Stands for the conversation among the terminals. */
+export const CHAT_OUTPUT = "chat";
 
 /** Terminals that wrote something while they were out of sight. */
 let unread: ReadonlySet<string> = new Set();
@@ -8,6 +12,10 @@ function set(next: ReadonlySet<string>): void {
   unread = next;
   listeners.forEach((listener) => listener());
 }
+
+/** What the pane is called among them, if it can have new output. */
+export const outputOf = ({ kind, params }: PaneState): string | undefined =>
+  kind === CHAT ? CHAT_OUTPUT : kind === "terminal" ? (params as { terminal?: string }).terminal : undefined;
 
 export function markOutput(terminal: string): void {
   if (!unread.has(terminal)) set(new Set([...unread, terminal]));
