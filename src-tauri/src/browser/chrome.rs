@@ -89,7 +89,7 @@ pub fn cookies(
     forget: impl Fn(&Value) -> bool,
 ) -> Result<Vec<Value>, String> {
     if is_open(profile) {
-        return Err("로그인 창을 닫은 뒤 다시 시도해 주세요.".into());
+        return Err("로그인 창을 마친 뒤 다시 시도해 주세요.".into());
     }
     let mut options: Vec<OsString> = ALWAYS.map(OsString::from).to_vec();
     // It opens the last pages again, and those must not see this Chrome without a window.

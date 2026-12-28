@@ -392,7 +392,7 @@ impl Browser {
         let found = chrome::cookies(&self.chrome()?, &self.profile(), |_| false)?;
         if !found.iter().any(|cookie| belongs(cookie, host)) {
             return Err(format!(
-                "{host}에서 가져올 로그인 상태가 없습니다. 로그인을 마친 뒤 창을 닫아 주세요."
+                "{host}에서 가져올 로그인 상태가 없습니다. 다시 열어 로그인을 마친 뒤 ‘마쳤습니다’를 눌러 주세요."
             ));
         }
         let mut sites = lock(&self.kept).sites.clone();
@@ -411,7 +411,7 @@ impl Browser {
     /// Signs the agents out of a site.
     pub fn forget(&self, host: &str) -> Result<(), String> {
         if *lock(&self.window) != Window::Closed {
-            return Err("로그인 창을 닫은 뒤 다시 시도해 주세요.".into());
+            return Err("로그인 창을 마친 뒤 다시 시도해 주세요.".into());
         }
         let mut sites = lock(&self.kept).sites.clone();
         sites.retain(|site| site.host != host);
