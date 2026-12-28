@@ -24,8 +24,8 @@ import {
   type Mode,
 } from "./agents-model.ts";
 import { withoutScheduleTag } from "./schedules-model.ts";
+import { StateMark } from "../state.tsx";
 import { ModelSelect } from "../workflows/ModelSelect.tsx";
-import "../state.css";
 import "./agents.css";
 
 interface Params {
@@ -83,40 +83,45 @@ function AgentsPane({ space, visible, params, setParams, open, notify }: Props) 
   }
   return (
     <div className="agents">
-      <div className="agents-side">
-        <JobForm
-          space={space}
-          params={params}
-          setParams={setParams}
-          onSubmitted={(id) => {
-            setParams({ selected: id, prompt: "" });
-            setRefresh((count) => count + 1);
-          }}
-        />
-        {blocked.map((agent) => (
-          <BlockedAgent key={agent} agent={agent} notify={notify} onChecked={() => setRefresh((count) => count + 1)} />
-        ))}
-        <ul className="agents-list" aria-label="맡긴 작업">
+      <nav className="agents-side" aria-label="맡긴 작업">
+        <button aria-pressed={!params.selected} onClick={() => setParams({ selected: "" })}>
+          새 작업 맡기기
+        </button>
+        <ul className="agents-list">
           {missions.map((mission) => (
             <li key={mission.id}>
               <button className="quiet row" aria-pressed={mission.id === params.selected} onClick={() => setParams({ selected: mission.id })}>
+                <StateMark state={missionState(mission.status)} />
                 <span className="agents-title">{withoutScheduleTag(mission.title ?? mission.id)}</span>
-                <span className="muted">
-                  <StatusBadge mission={mission} />
-                  {mission.agents.map((agent) => AGENT_NAMES[agent] ?? agent).join(", ")}{" "}
-                  {duration(mission.started_at, mission.finished_at, Date.now())}
-                </span>
+                <small className="muted">
+                  {[missionStatus(mission), mission.agents.map((agent) => AGENT_NAMES[agent] ?? agent).join(", "), duration(mission.started_at, mission.finished_at, Date.now())]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
               </button>
             </li>
           ))}
-          {missions.length === 0 && <li className="muted">아직 맡긴 작업이 없습니다.</li>}
+          {missions.length === 0 && <li className="muted agents-none">아직 맡긴 작업이 없습니다.</li>}
         </ul>
+      </nav>
+      <div className="agents-main">
+        {blocked.map((agent) => (
+          <BlockedAgent key={agent} agent={agent} notify={notify} onChecked={() => setRefresh((count) => count + 1)} />
+        ))}
+        {params.selected ? (
+          <MissionView key={params.selected} id={params.selected} visible={visible} open={open} notify={notify} />
+        ) : (
+          <JobForm
+            space={space}
+            params={params}
+            setParams={setParams}
+            onSubmitted={(id) => {
+              setParams({ selected: id, prompt: "" });
+              setRefresh((count) => count + 1);
+            }}
+          />
+        )}
       </div>
-      {params.selected ? (
-        <MissionView key={params.selected} id={params.selected} visible={visible} open={open} notify={notify} />
-      ) : (
-        <p className="muted">작업을 고르면 진행 상황과 결과가 보입니다.</p>
-      )}
     </div>
   );
 }
@@ -185,35 +190,47 @@ function JobForm({ space, params, setParams, onSubmitted }: Pick<Props, "space" 
 
   return (
     <form className="agents-form" onSubmit={submit}>
-      <textarea
-        aria-label="맡길 일"
-        placeholder="맡길 일을 적어 주세요"
-        rows={4}
-        value={prompt}
-        onChange={(event) => setPrompt(event.target.value)}
-        onBlur={() => setParams({ prompt })}
-      />
-      <input
-        aria-label="작업할 폴더"
-        value={folder}
-        spellCheck={false}
-        onChange={(event) => setFolder(event.target.value)}
-        onBlur={() => setParams({ folder })}
-      />
-      <div className="agents-row">
-        <select aria-label="작업 방식" value={mode} onChange={(event) => setParams({ mode: event.target.value as Mode })}>
-          <option value="ask">읽고 답하기</option>
-          <option value="change">복제본에서 수정</option>
-        </select>
-        <select aria-label="에이전트" value={agent} onChange={(event) => setParams({ agent: event.target.value as Agent, model: "" })}>
-          <option value="auto">자동 선택</option>
-          <option value="claude">Claude Code</option>
-          {codexAllowed && <option value="codex">Codex</option>}
-          {agyAllowed && <option value="agy">Antigravity</option>}
-        </select>
+      <label>
+        맡길 일
+        <textarea
+          placeholder="예: 쓰지 않는 의존성을 찾아 이유와 함께 알려 주세요"
+          rows={5}
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          onBlur={() => setParams({ prompt })}
+        />
+      </label>
+      <label>
+        작업할 폴더
+        <input
+          value={folder}
+          spellCheck={false}
+          onChange={(event) => setFolder(event.target.value)}
+          onBlur={() => setParams({ folder })}
+        />
+      </label>
+      <div className="agents-row agents-choices">
+        <label>
+          방식
+          <select value={mode} onChange={(event) => setParams({ mode: event.target.value as Mode })}>
+            <option value="ask">읽고 답하기</option>
+            <option value="change">복제본에서 수정</option>
+          </select>
+        </label>
+        <label>
+          에이전트
+          <select value={agent} onChange={(event) => setParams({ agent: event.target.value as Agent, model: "" })}>
+            <option value="auto">자동 선택</option>
+            <option value="claude">Claude Code</option>
+            {codexAllowed && <option value="codex">Codex</option>}
+            {agyAllowed && <option value="agy">Antigravity</option>}
+          </select>
+        </label>
         {agent !== "auto" && (
           <ModelSelect key={agent} label="모델" agent={agent} model={model} onChange={(next) => setParams({ model: next })} />
         )}
+      </div>
+      <div>
         <button disabled={sending || prompt.trim() === "" || folder.trim() === ""}>맡기기</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -252,7 +269,7 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
     }
   });
 
-  if (!detail) return <p className={error ? "error" : "muted"}>{error || "불러오는 중입니다…"}</p>;
+  if (!detail) return <p className={error ? "empty error" : "empty"}>{error || "불러오는 중입니다…"}</p>;
   const { mission } = detail;
   const clone = changedClone(detail);
   const command = fetchCommand(detail);
@@ -274,48 +291,50 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
 
   return (
     <section className="agents-detail" aria-label="작업 내용">
-      <div className="agents-row">
+      <header className="bar">
         <StatusBadge mission={mission} />
-        <span>{duration(mission.started_at, mission.finished_at, Date.now())}</span>
+        <span className="agents-time">{duration(mission.started_at, mission.finished_at, Date.now())}</span>
         {!finished && (
           <button onClick={cancel} disabled={canceling || mission.cancel_requested_at !== null}>
             취소
           </button>
         )}
         {clone && <button onClick={() => open("changes", { folder: clone, node: undefined })}>변경 보기</button>}
+      </header>
+      <div className="agents-text">
+        {error && <p className="error" role="alert">{error}</p>}
+        <p className="agents-prompt">{mission.inputs.prompt}</p>
+        <p className="muted">{mission.inputs.folder}</p>
+        {mission.status === "failed" && attempts.length === 0 && <p className="error">지금 일을 맡을 수 있는 에이전트가 없었습니다.</p>}
+        <ol className="agents-attempts">
+          {attempts.map((attempt) => (
+            <li key={attempt.id}>
+              {AGENT_NAMES[attempt.agent] ?? attempt.agent} {attempt.model_resolved}{" "}
+              {duration(attempt.started_at, attempt.finished_at, Date.now())}
+              <TokensUsed tokens={tokens.get(attempt.id)} />
+              {attempt.fail_class && <span className="error"> {failureName(attempt.fail_class)}</span>}
+            </li>
+          ))}
+        </ol>
+        {result?.final_output?.text && (
+          <>
+            <h3>
+              결과 <button onClick={() => copy(result.final_output?.text ?? "")}>복사</button>
+            </h3>
+            <pre className="code">{result.final_output.text}</pre>
+            {result.final_output.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
+          </>
+        )}
+        {command && (
+          <>
+            <h3>
+              원래 저장소로 가져와 보는 명령 <button onClick={() => copy(command)}>복사</button>
+            </h3>
+            <pre className="code">{command}</pre>
+          </>
+        )}
+        <ActivityLog log={log} ended={finished} />
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      <p className="agents-prompt">{mission.inputs.prompt}</p>
-      <p className="muted">{mission.inputs.folder}</p>
-      {mission.status === "failed" && attempts.length === 0 && <p className="error">지금 일을 맡을 수 있는 에이전트가 없었습니다.</p>}
-      <ol className="agents-attempts">
-        {attempts.map((attempt) => (
-          <li key={attempt.id}>
-            {AGENT_NAMES[attempt.agent] ?? attempt.agent} {attempt.model_resolved}{" "}
-            {duration(attempt.started_at, attempt.finished_at, Date.now())}
-            <TokensUsed tokens={tokens.get(attempt.id)} />
-            {attempt.fail_class && <span className="error"> {failureName(attempt.fail_class)}</span>}
-          </li>
-        ))}
-      </ol>
-      {result?.final_output?.text && (
-        <>
-          <h3>
-            결과 <button onClick={() => copy(result.final_output?.text ?? "")}>복사</button>
-          </h3>
-          <pre className="code">{result.final_output.text}</pre>
-          {result.final_output.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
-        </>
-      )}
-      {command && (
-        <>
-          <h3>
-            원래 저장소로 가져와 보는 명령 <button onClick={() => copy(command)}>복사</button>
-          </h3>
-          <pre className="code">{command}</pre>
-        </>
-      )}
-      <ActivityLog log={log} ended={finished} />
     </section>
   );
 }

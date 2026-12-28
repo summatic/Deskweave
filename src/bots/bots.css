@@ -1,68 +1,32 @@
-.manage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-24);
-  height: 100%;
-  box-sizing: border-box;
-  padding: var(--space-16);
-  overflow-y: auto;
-}
-
-.manage > * {
-  flex: none;
-  max-width: 860px;
-}
-
-.manage :is(h3, p, ul) {
-  margin: 0;
-}
-
-.manage h3 {
-  flex: 1;
-  font-size: var(--font-body);
-}
-
-.manage ul {
-  display: grid;
-  gap: var(--space-8);
-  padding: 0;
-  list-style: none;
-}
-
-.manage section {
-  display: grid;
-  gap: var(--space-8);
-}
-
 .manage-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-8) var(--space-8);
+  gap: var(--space-8);
+  min-height: var(--control);
 }
 
-.manage-name {
-  flex: 1 1 200px;
-  min-width: 0;
+.manage .manage-line > h2 {
+  flex: 1;
+  margin: 0;
 }
 
-.manage-name small {
+.manage section + section {
+  margin-top: var(--space-24);
+}
+
+.manage-about {
   display: block;
-  color: var(--muted);
-  font-size: var(--font-small);
 }
 
 .bot-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-  height: 100%;
-  box-sizing: border-box;
-  padding: var(--space-16) var(--space-16) 0;
-  overflow-y: auto;
 }
 
 .bot-form > * {
+  flex: none;
   width: 100%;
   max-width: 720px;
 }
@@ -73,12 +37,8 @@
   gap: var(--space-12);
 }
 
-.bot-form :is(h3, p) {
+.bot-form p {
   margin: 0;
-}
-
-.bot-form h3 {
-  font-size: var(--font-body);
 }
 
 .bot-form :is(p, small) {
@@ -146,19 +106,15 @@
   align-items: baseline;
 }
 
-/* In view while the form scrolls. */
-.bot-form > footer {
-  position: sticky;
-  bottom: 0;
+/* Under the bar, so that a question or an error is seen wherever the form is scrolled to. */
+.bot-asks {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-12) 0;
-  border-top: 1px solid var(--line);
-  background: var(--bg);
+  margin: var(--space-8) var(--space-16) 0;
 }
 
-.bot-form > footer > .error {
-  width: 100%;
+.bot-asks > span {
+  flex: 1 1 240px;
 }

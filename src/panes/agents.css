@@ -1,10 +1,7 @@
 .agents {
   display: grid;
-  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
   height: 100%;
-  box-sizing: border-box;
-  gap: var(--space-16);
-  padding: var(--space-16);
   background: var(--pane);
   color: var(--text);
 }
@@ -16,7 +13,12 @@
 
 @container (max-width: 560px) {
   .agents:not(.agents-offline) {
-    grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr);
+  }
+
+  .agents > .agents-side {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
   }
 }
 
@@ -25,6 +27,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: var(--space-16);
   text-align: center;
   white-space: pre-wrap;
 }
@@ -32,14 +35,17 @@
 .agents-side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
+  gap: var(--space-8);
   min-height: 0;
+  padding: var(--space-8);
+  border-right: 1px solid var(--line);
 }
 
-.agents-form {
+.agents-main {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  min-width: 0;
+  min-height: 0;
 }
 
 .agents-row {
@@ -49,9 +55,8 @@
   gap: var(--space-8);
 }
 
-.agents-row > :is(select, input) {
-  flex: 1 1 130px;
-  min-width: 0;
+.agents-blocked {
+  margin: var(--space-8) var(--space-16) 0;
 }
 
 .agents-blocked > span {
@@ -61,30 +66,81 @@
 .agents-list {
   flex: 1;
   min-height: 0;
-  margin: 0 calc(-1 * var(--space-8));
+  margin: 0;
   padding: 0;
   overflow-y: auto;
   list-style: none;
 }
 
-.agents-title {
-  display: block;
+.agents-list button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-8);
+}
+
+.agents-list small {
+  grid-column: 2;
+}
+
+.agents-none {
+  padding: var(--space-8);
+}
+
+.agents-list :is(.agents-title, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.agents .state {
-  margin-right: var(--space-8);
+.agents-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  overflow-y: auto;
+}
+
+.agents-form > * {
+  max-width: 620px;
+}
+
+.agents-form label {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.agents-choices {
+  align-items: flex-end;
+}
+
+.agents-choices > * {
+  flex: 1 1 130px;
+  min-width: 0;
 }
 
 .agents-detail {
-  min-width: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   user-select: text;
 }
 
-.agents-detail h3 {
+/* Pushes the buttons to the end. */
+.agents-time {
+  flex: 1;
+  color: var(--muted);
+}
+
+.agents-text {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-8) var(--space-16) var(--space-16);
+  overflow-y: auto;
+}
+
+.agents-text h3 {
   margin: var(--space-12) 0 var(--space-4);
   font-size: inherit;
 }
@@ -93,7 +149,7 @@
   white-space: pre-wrap;
 }
 
-.agents-detail :is(.agents-prompt, .muted) {
+.agents-text > :is(.agents-prompt, .muted) {
   margin: var(--space-8) 0;
   overflow-wrap: anywhere;
 }

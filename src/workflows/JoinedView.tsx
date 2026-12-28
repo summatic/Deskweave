@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type FormEvent, useEffect, useState } from "react";
 import { useShown } from "../inbox/store.ts";
 import { usePolling } from "../polling.ts";
+import { MoreMenu } from "../popover.tsx";
 import { StateName } from "../state.tsx";
 import { Graph } from "./Graph.tsx";
 import {
@@ -41,7 +42,7 @@ export function JoinedView(props: JoinedViewProps) {
   const [name, setName] = useState(joined.name);
   return (
     <>
-      <div className="flow-row">
+      <header className="bar">
         <input
           className="flow-name"
           aria-label="연결 이름"
@@ -57,7 +58,7 @@ export function JoinedView(props: JoinedViewProps) {
             }
           }}
         />
-        <div className="flow-tabs" role="group" aria-label="보기">
+        <div className="segments" role="group" aria-label="보기">
           <button aria-pressed={!running} onClick={() => onChange({ view: "joined" })}>
             편집
           </button>
@@ -65,13 +66,16 @@ export function JoinedView(props: JoinedViewProps) {
             실행
           </button>
         </div>
-      </div>
+        <MoreMenu title="연결 메뉴">
+          <button onClick={props.onRemove}>연결 삭제</button>
+        </MoreMenu>
+      </header>
       {running ? <Runs {...props} /> : <Editor {...props} />}
     </>
   );
 }
 
-function Editor({ joined, workflows, onSave, onRemove, onOpen }: JoinedViewProps) {
+function Editor({ joined, workflows, onSave, onOpen }: JoinedViewProps) {
   const [picked, setPicked] = useState("");
   const [refused, setRefused] = useState("");
   const names = new Map(workflows.map((workflow) => [workflow.id, workflow]));
@@ -100,8 +104,6 @@ function Editor({ joined, workflows, onSave, onRemove, onOpen }: JoinedViewProps
             </option>
           ))}
         </select>
-        <button onClick={onRemove}>연결 삭제</button>
-        <span className="muted">아래쪽 점을 끌어 다음 워크플로우에 이으면, 앞의 결과가 확정된 뒤에 시작합니다. 바로 저장됩니다.</span>
       </div>
       {reason && (
         <p className="error" role="alert">
@@ -139,6 +141,7 @@ function Editor({ joined, workflows, onSave, onRemove, onOpen }: JoinedViewProps
           </aside>
         )}
       </div>
+      <p className="flow-hint">아래쪽 점을 다음 워크플로우로 끌면, 앞의 결과가 확정된 뒤에 시작합니다. 바로 저장됩니다.</p>
     </>
   );
 }
@@ -186,7 +189,7 @@ function Runs(props: JoinedViewProps) {
   return (
     <div className="flow-run">
       {runs.length > 0 && (
-        <div className="flow-row">
+        <div className="flow-row flow-runs">
           <select aria-label="지난 실행" value={run} onChange={(event) => onChange({ joinedRun: event.target.value })}>
             {!runs.some((other) => other.id === run) && <option value={run}>방금 시작한 실행</option>}
             {runs.map((other) => (

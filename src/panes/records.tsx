@@ -101,7 +101,7 @@ function RecordsPane({ visible, params, setParams, open, notify }: PaneProps<Rec
 
   return (
     <div className="records">
-      <header>
+      <header className="bar">
         <input
           type="search"
           aria-label="기록 찾기"
@@ -127,20 +127,22 @@ function RecordsPane({ visible, params, setParams, open, notify }: PaneProps<Rec
             </optgroup>
           ))}
         </select>
-        <select
-          aria-label="노드"
-          title={work ? undefined : "작업을 먼저 고르면 노드로 좁힐 수 있습니다"}
-          value={node}
-          disabled={removed || nodes.length === 0}
-          onChange={(event) => setParams({ node: event.target.value })}
-        >
-          <option value="">모든 노드</option>
-          {nodes.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
+        {/* Only a chosen work has nodes to choose from. */}
+        {nodes.length > 0 && (
+          <select
+            aria-label="노드"
+            value={node}
+            disabled={removed}
+            onChange={(event) => setParams({ node: event.target.value })}
+          >
+            <option value="">모든 노드</option>
+            {nodes.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           aria-label="기간"
           value={period}

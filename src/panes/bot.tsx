@@ -4,6 +4,7 @@ import { type Bot, givable, type Hook, type Knowledge, type McpServer, type Mome
 import { deleteBot, saveBot, useBots } from "../bots/store.ts";
 import { describeGolden, type Golden, type Summary } from "../golden/model.ts";
 import { definePane, type PaneProps } from "../pane.ts";
+import { MoreMenu } from "../popover.tsx";
 import { ChoicePicker } from "../workflows/ChoicePicker.tsx";
 import { AGENT_NAMES, type Mode } from "./agents-model.ts";
 import "../bots/bots.css";
@@ -70,177 +71,186 @@ function BotPane({ space, params, setParams, setTitle, open, notify }: PaneProps
   const other = bot.choice && bot.choice.agent !== "claude" ? AGENT_NAMES[bot.choice.agent] : "";
 
   return (
-    <form className="bot-form" onSubmit={save} onBlur={() => draft && setParams({ draft })}>
-      <section>
-        <h3>기본</h3>
-        <label>
-          이름
-          <input value={bot.name} maxLength={MOST_NAME} placeholder="예: 코드 검토자" onChange={(event) => change({ name: event.target.value })} />
-        </label>
-        <label>
-          맡길 일
-          <input
-            value={bot.description}
-            placeholder="예: 바뀐 코드에서 버그와 빠진 경우를 찾을 때"
-            onChange={(event) => change({ description: event.target.value })}
-          />
-          <small>비서와 리드가 이것을 보고 이 봇에게 맡길지 정합니다. 비서에게 봇 이름을 말해서 맡겨도 됩니다.</small>
-        </label>
-        <label>
-          지시문
-          <textarea
-            rows={8}
-            value={bot.instructions}
-            placeholder="역할, 일하는 순서, 말투, 지킬 규칙, 결과 형식을 적어 주세요"
-            onChange={(event) => change({ instructions: event.target.value })}
-          />
-        </label>
-        <label>
-          모델
-          <select
-            value={bot.choice ? "own" : ""}
-            onChange={(event) => change({ choice: event.target.value ? { agent: "claude", model: "", effort: "" } : null })}
-          >
-            <option value="">일의 난이도에 따라</option>
-            <option value="own">직접 지정</option>
-          </select>
-        </label>
-        {bot.choice && <ChoicePicker label="봇" space={space.id} mode={bot.mode} choice={bot.choice} onChange={(choice) => change({ choice })} />}
-      </section>
-
-      <Fold name="참고 문서와 기억" set={set.knowledge} open={other === AGENT_NAMES.agy && !!bot.knows}>
-        <Documents chosen={bot.knows?.documents ?? []} onChange={(documents) => know({ documents })} />
-        <label className="bot-check">
-          <input type="checkbox" checked={bot.knows?.remembers ?? false} onChange={(event) => know({ remembers: event.target.checked })} />
-          일하며 알게 된 것을 기억하기
-        </label>
-        <small>봇이 답 끝에 적은 사실을 앱이 모아 두고, 다음 일을 시작할 때 읽게 합니다. 50줄까지 남기고 오래된 것부터 지웁니다.</small>
-        {saved?.knows?.remembers && <Memory id={bot.id} />}
-        {other === AGENT_NAMES.agy && bot.knows && <NotOnAntigravity />}
-      </Fold>
-
-      <Fold name="스킬" set={set.skills}>
-        <Skills space={space.root} chosen={bot.knows?.skills ?? []} onChange={(skills) => know({ skills })} />
-      </Fold>
-
-      <Fold name="MCP" set={set.mcp} open={other !== "" && !!bot.mcp}>
-        {other && bot.mcp && (
-          <p className="error" role="alert">
-            {other}는 봇의 MCP를 쓰지 못합니다. Claude Code를 고르거나 이 설정을 비워 주세요.
-          </p>
-        )}
-        <Servers mode={bot.mode} chosen={bot.mcp ?? []} onChange={(mcp) => change({ mcp: mcp.length > 0 ? mcp : undefined })} />
-      </Fold>
-
-      <Fold name="가드레일" set={set.guardrails} open={other !== "" && needsClaude(bot)}>
-        <p>지시문과 달리 봇이 어길 수 없습니다. 막힌 일을 세 번 시도하면 그 작업은 실패로 끝납니다.</p>
-        {other && needsClaude(bot) && (
-          <p className="error" role="alert">
-            {other}는 막을 것, 최대 차례 수, 훅을 지키지 못합니다. Claude Code를 고르거나 이 설정을 비워 주세요.
-          </p>
-        )}
-        <label>
-          권한
-          <select value={bot.mode} onChange={(event) => change({ mode: event.target.value as Mode })}>
-            <option value="ask">읽기만</option>
-            <option value="change">복제본에서 수정까지</option>
-          </select>
-        </label>
-        <div className="bot-pair">
-          <Lines label="막을 명령" placeholder={"git commit\nnpm publish"} lines={bot.limits.commands} onChange={(commands) => limit({ commands })}>
-            한 줄에 하나씩. 이렇게 시작하는 명령을 막습니다.
-          </Lines>
-          <Lines label="막을 파일" placeholder={".env\nsecrets/**"} lines={bot.limits.files} onChange={(files) => limit({ files })}>
-            한 줄에 하나씩, 작업 폴더 기준. 봇의 도구로 읽고 고치는 것을 막습니다.
-          </Lines>
-          <Count label="최대 차례 수" most={1000} empty="제한 없음" value={bot.limits.max_turns} onChange={(max_turns) => limit({ max_turns })} />
-          <Count label="최대 시간(분)" most={60} empty="60" value={bot.max_minutes} onChange={(max_minutes) => change({ max_minutes })} />
-        </div>
-        <label className="bot-check">
-          <input type="checkbox" checked={bot.limits.no_web} onChange={(event) => limit({ no_web: event.target.checked })} />
-          웹 검색과 웹 페이지 읽기 막기
-        </label>
-        <label className="bot-check">
-          <input type="checkbox" checked={bot.review} onChange={(event) => change({ review: event.target.checked })} />
-          결과를 내가 승인하면 다음으로
-        </label>
-        {bot.limits.rules.length > 0 && <p>파일에 적힌 다른 규칙도 지킵니다: {bot.limits.rules.join(", ")}</p>}
-      </Fold>
-
-      <Fold name="훅" set={set.hooks}>
-        <p>
-          정한 순간에 명령을 실행합니다. 봇과 같은 폴더와 제한 안에서 돌고, 무슨 일인지는 표준 입력의 JSON으로 받습니다. 명령이 2로 끝나면
-          쓰기 전에는 그 도구를 막고, 끝낼 때는 일을 이어 가게 합니다. 이때 표준 오류에 쓴 글이 봇에게 전달됩니다.
-        </p>
-        {bot.hooks.map((hook, index) => (
-          <div key={index} className="bot-hook">
-            <select aria-label="언제" value={hook.on} onChange={(event) => changeHook(index, { on: event.target.value as Moment })}>
-              {Object.entries(MOMENTS).map(([moment, name]) => (
-                <option key={moment} value={moment}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            {hook.on !== "stop" && (
-              <input
-                aria-label="도구"
-                placeholder="모든 도구"
-                title="도구 이름. 여러 개는 Edit|Write처럼 적습니다."
-                value={hook.tools}
-                spellCheck={false}
-                autoCapitalize="off"
-                onChange={(event) => changeHook(index, { tools: event.target.value })}
-              />
-            )}
-            <input
-              aria-label="명령"
-              className="bot-command"
-              placeholder="예: npm test >&2 || exit 2"
-              value={hook.run}
-              spellCheck={false}
-              autoCapitalize="off"
-              onChange={(event) => changeHook(index, { run: event.target.value })}
-            />
-            <button type="button" onClick={() => change({ hooks: bot.hooks.filter((_, other) => other !== index) })}>
-              빼기
-            </button>
-          </div>
-        ))}
-        <button type="button" onClick={() => change({ hooks: [...bot.hooks, { on: "before_tool", tools: "", run: "" }] })}>
-          훅 추가
-        </button>
-      </Fold>
-
-      {saved && <Evaluations bot={bot.id} open={open} />}
-
-      {bot.ignored.length > 0 && (
-        <p>봇 파일의 이 항목은 아직 적용하지 않습니다. 지우지 않고 그대로 둡니다: {bot.ignored.join(", ")}</p>
-      )}
-      <footer>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+    <form className="page" onSubmit={save} onBlur={() => draft && setParams({ draft })}>
+      <header className="bar">
+        <h2 className="bar-title">{bot.name || "새 봇"}</h2>
+        {saved?.paused && <span className="tag">쉬는 중</span>}
+        {saved && (
+          <button type="button" onClick={() => open("golden", { bot: bot.id })}>
+            평가
+          </button>
         )}
         <button disabled={saving || (!draft && saved !== undefined)}>{!saved ? "만들기" : draft ? "저장" : "저장됨"}</button>
-        {removing ? (
-          <>
-            <span>이 봇을 삭제할까요? 골든셋과 평가 기록도 지워지고, 되돌릴 수 없습니다. 지난 작업의 결과는 남습니다.</span>
-            <button type="button" disabled={saving} onClick={remove}>
-              삭제
-            </button>
-            <button type="button" onClick={() => setRemoving(false)}>
-              취소
-            </button>
-          </>
-        ) : (
-          saved && (
+        {saved && (
+          <MoreMenu title="봇 메뉴">
             <button type="button" onClick={() => setRemoving(true)}>
               봇 삭제
             </button>
-          )
+          </MoreMenu>
         )}
-      </footer>
+      </header>
+      {removing && (
+        <div className="note bot-asks" role="alertdialog" aria-label="봇 삭제">
+          <span>이 봇을 삭제할까요? 골든셋과 평가 기록도 지워지고, 되돌릴 수 없습니다. 지난 작업의 결과는 남습니다.</span>
+          <button type="button" disabled={saving} onClick={remove}>
+            봇 삭제
+          </button>
+          <button type="button" autoFocus onClick={() => setRemoving(false)}>
+            취소
+          </button>
+        </div>
+      )}
+      {error && (
+        <p className="error bot-asks" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="page-body bot-form">
+        <section>
+          <label>
+            이름
+            <input value={bot.name} maxLength={MOST_NAME} placeholder="예: 코드 검토자" onChange={(event) => change({ name: event.target.value })} />
+          </label>
+          <label>
+            맡길 일
+            <input
+              value={bot.description}
+              placeholder="예: 바뀐 코드에서 버그와 빠진 경우를 찾을 때"
+              onChange={(event) => change({ description: event.target.value })}
+            />
+            <small>비서와 리드가 이것을 보고 이 봇에게 맡길지 정합니다. 비서에게 봇 이름을 말해서 맡겨도 됩니다.</small>
+          </label>
+          <label>
+            지시문
+            <textarea
+              rows={8}
+              value={bot.instructions}
+              placeholder="역할, 일하는 순서, 말투, 지킬 규칙, 결과 형식을 적어 주세요"
+              onChange={(event) => change({ instructions: event.target.value })}
+            />
+          </label>
+          <label>
+            모델
+            <select
+              value={bot.choice ? "own" : ""}
+              onChange={(event) => change({ choice: event.target.value ? { agent: "claude", model: "", effort: "" } : null })}
+            >
+              <option value="">일의 난이도에 따라</option>
+              <option value="own">직접 지정</option>
+            </select>
+          </label>
+          {bot.choice && <ChoicePicker label="봇" space={space.id} mode={bot.mode} choice={bot.choice} onChange={(choice) => change({ choice })} />}
+        </section>
+
+        <Fold name="참고 문서와 기억" set={set.knowledge} open={other === AGENT_NAMES.agy && !!bot.knows}>
+          <Documents chosen={bot.knows?.documents ?? []} onChange={(documents) => know({ documents })} />
+          <label className="bot-check">
+            <input type="checkbox" checked={bot.knows?.remembers ?? false} onChange={(event) => know({ remembers: event.target.checked })} />
+            일하며 알게 된 것을 기억하기
+          </label>
+          <small>봇이 답 끝에 적은 사실을 앱이 모아 두고, 다음 일을 시작할 때 읽게 합니다. 50줄까지 남기고 오래된 것부터 지웁니다.</small>
+          {saved?.knows?.remembers && <Memory id={bot.id} />}
+          {other === AGENT_NAMES.agy && bot.knows && <NotOnAntigravity />}
+        </Fold>
+
+        <Fold name="스킬" set={set.skills}>
+          <Skills space={space.root} chosen={bot.knows?.skills ?? []} onChange={(skills) => know({ skills })} />
+        </Fold>
+
+        <Fold name="MCP" set={set.mcp} open={other !== "" && !!bot.mcp}>
+          {other && bot.mcp && (
+            <p className="error" role="alert">
+              {other}는 봇의 MCP를 쓰지 못합니다. Claude Code를 고르거나 이 설정을 비워 주세요.
+            </p>
+          )}
+          <Servers mode={bot.mode} chosen={bot.mcp ?? []} onChange={(mcp) => change({ mcp: mcp.length > 0 ? mcp : undefined })} />
+        </Fold>
+
+        <Fold name="가드레일" set={set.guardrails} open={other !== "" && needsClaude(bot)}>
+          <p>지시문과 달리 봇이 어길 수 없습니다. 막힌 일을 세 번 시도하면 그 작업은 실패로 끝납니다.</p>
+          {other && needsClaude(bot) && (
+            <p className="error" role="alert">
+              {other}는 막을 것, 최대 차례 수, 훅을 지키지 못합니다. Claude Code를 고르거나 이 설정을 비워 주세요.
+            </p>
+          )}
+          <label>
+            권한
+            <select value={bot.mode} onChange={(event) => change({ mode: event.target.value as Mode })}>
+              <option value="ask">읽기만</option>
+              <option value="change">복제본에서 수정까지</option>
+            </select>
+          </label>
+          <div className="bot-pair">
+            <Lines label="막을 명령" placeholder={"git commit\nnpm publish"} lines={bot.limits.commands} onChange={(commands) => limit({ commands })}>
+              한 줄에 하나씩. 이렇게 시작하는 명령을 막습니다.
+            </Lines>
+            <Lines label="막을 파일" placeholder={".env\nsecrets/**"} lines={bot.limits.files} onChange={(files) => limit({ files })}>
+              한 줄에 하나씩, 작업 폴더 기준. 봇의 도구로 읽고 고치는 것을 막습니다.
+            </Lines>
+            <Count label="최대 차례 수" most={1000} empty="제한 없음" value={bot.limits.max_turns} onChange={(max_turns) => limit({ max_turns })} />
+            <Count label="최대 시간(분)" most={60} empty="60" value={bot.max_minutes} onChange={(max_minutes) => change({ max_minutes })} />
+          </div>
+          <label className="bot-check">
+            <input type="checkbox" checked={bot.limits.no_web} onChange={(event) => limit({ no_web: event.target.checked })} />
+            웹 검색과 웹 페이지 읽기 막기
+          </label>
+          <label className="bot-check">
+            <input type="checkbox" checked={bot.review} onChange={(event) => change({ review: event.target.checked })} />
+            결과를 내가 승인하면 다음으로
+          </label>
+          {bot.limits.rules.length > 0 && <p>파일에 적힌 다른 규칙도 지킵니다: {bot.limits.rules.join(", ")}</p>}
+        </Fold>
+
+        <Fold name="훅" set={set.hooks}>
+          <p>
+            정한 순간에 명령을 실행합니다. 봇과 같은 폴더와 제한 안에서 돌고, 무슨 일인지는 표준 입력의 JSON으로 받습니다. 명령이 2로 끝나면
+            쓰기 전에는 그 도구를 막고, 끝낼 때는 일을 이어 가게 합니다. 이때 표준 오류에 쓴 글이 봇에게 전달됩니다.
+          </p>
+          {bot.hooks.map((hook, index) => (
+            <div key={index} className="bot-hook">
+              <select aria-label="언제" value={hook.on} onChange={(event) => changeHook(index, { on: event.target.value as Moment })}>
+                {Object.entries(MOMENTS).map(([moment, name]) => (
+                  <option key={moment} value={moment}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              {hook.on !== "stop" && (
+                <input
+                  aria-label="도구"
+                  placeholder="모든 도구"
+                  title="도구 이름. 여러 개는 Edit|Write처럼 적습니다."
+                  value={hook.tools}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  onChange={(event) => changeHook(index, { tools: event.target.value })}
+                />
+              )}
+              <input
+                aria-label="명령"
+                className="bot-command"
+                placeholder="예: npm test >&2 || exit 2"
+                value={hook.run}
+                spellCheck={false}
+                autoCapitalize="off"
+                onChange={(event) => changeHook(index, { run: event.target.value })}
+              />
+              <button type="button" onClick={() => change({ hooks: bot.hooks.filter((_, other) => other !== index) })}>
+                빼기
+              </button>
+            </div>
+          ))}
+          <button type="button" onClick={() => change({ hooks: [...bot.hooks, { on: "before_tool", tools: "", run: "" }] })}>
+            훅 추가
+          </button>
+        </Fold>
+
+        {saved && <Evaluations bot={bot.id} open={open} />}
+
+        {bot.ignored.length > 0 && (
+          <p>봇 파일의 이 항목은 아직 적용하지 않습니다. 지우지 않고 그대로 둡니다: {bot.ignored.join(", ")}</p>
+        )}
+      </div>
     </form>
   );
 }

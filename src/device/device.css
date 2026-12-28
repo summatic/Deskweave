@@ -4,18 +4,6 @@
   height: 100%;
 }
 
-.device nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-16);
-  border-bottom: 1px solid var(--line);
-}
-
-.device nav button:last-child {
-  margin-left: auto;
-}
-
 .device-note {
   display: flex;
   flex: 1;

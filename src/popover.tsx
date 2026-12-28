@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MoreIcon } from "./icons.tsx";
 
 interface PopoverProps {
   /** What the button shows. */
@@ -90,5 +91,32 @@ export function Popover({ label, title, framed, onOpen, children }: PopoverProps
         </>
       )}
     </div>
+  );
+}
+
+/** What is needed only now and then, at the end of a pane's bar or of a line. */
+export function MoreMenu({ title, children }: { title: string; children: ReactNode }) {
+  const [at, setAt] = useState<Point>();
+  return (
+    <>
+      <button
+        type="button"
+        className="quiet"
+        aria-label={title}
+        title={title}
+        aria-expanded={at !== undefined}
+        onClick={({ currentTarget }) => setAt(below(currentTarget))}
+      >
+        <MoreIcon />
+      </button>
+      {at && (
+        <ContextMenu at={at} onClose={() => setAt(undefined)}>
+          {/* Whatever is chosen, the menu has done its work. */}
+          <div className="menu-group" onClick={() => setAt(undefined)}>
+            {children}
+          </div>
+        </ContextMenu>
+      )}
+    </>
   );
 }

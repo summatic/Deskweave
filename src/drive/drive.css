@@ -39,6 +39,17 @@
   padding: var(--space-8) var(--space-8) 0;
 }
 
+.drive-files nav .row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.drive-files nav .row > .icon {
+  color: var(--muted);
+}
+
 .drive-files nav footer {
   padding: var(--space-8) var(--space-16);
   overflow-wrap: anywhere;
