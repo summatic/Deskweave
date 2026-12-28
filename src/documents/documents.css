@@ -78,6 +78,10 @@
   color: var(--muted);
 }
 
+.documents-name .documents-about {
+  display: block;
+}
+
 .documents section > header {
   display: flex;
   align-items: center;

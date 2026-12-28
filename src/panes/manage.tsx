@@ -18,10 +18,12 @@ const REFRESH_MS = 5000;
 /** Who works on what in this window, and what the user's bots have done. */
 function ManagePane({ visible, open, notify }: PaneProps) {
   return (
-    <div className="page">
-      <div className="page-body manage">
-        <Working open={open} notify={notify} />
-        <Bots visible={visible} open={open} notify={notify} />
+    <div className="manage-host">
+      <div className="page">
+        <div className="page-body manage">
+          <Working open={open} notify={notify} />
+          <Bots visible={visible} open={open} notify={notify} />
+        </div>
       </div>
     </div>
   );

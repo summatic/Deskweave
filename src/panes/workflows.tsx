@@ -308,20 +308,19 @@ function WorkflowsPane({ space, visible, params, setParams, setTitle, open, noti
           </div>
         )}
         {view === "levels" ? (
-          <div className="flow-page">
+          <LevelsForm
+            key={JSON.stringify(levels)}
+            space={space.id}
+            levels={levels}
+            onSave={(next) =>
+              guarded(async () => {
+                await saveLevels(next);
+                setParams({ view: "edit" });
+              })
+            }
+          >
             <Proposals onTaken={load} />
-            <LevelsForm
-              key={JSON.stringify(levels)}
-              space={space.id}
-              levels={levels}
-              onSave={(next) =>
-                guarded(async () => {
-                  await saveLevels(next);
-                  setParams({ view: "edit" });
-                })
-              }
-            />
-          </div>
+          </LevelsForm>
         ) : showsJoined ? (
           joined ? (
             <JoinedView

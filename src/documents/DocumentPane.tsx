@@ -34,6 +34,8 @@ interface Props extends PaneProps<DocumentParams> {
   only?: (entries: Entry[]) => Entry[];
   /** What to call a file instead of its name. */
   titleOf?: (path: string) => string | undefined;
+  /** What stands under the name in the list. */
+  about?: (entry: Entry) => string;
   /** Shown beside the name of the open file. */
   actions?: (path: string) => ReactNode;
   /** Lists the files in their folders, which fold, and not as one list. */
@@ -85,7 +87,7 @@ function useListing(source: Source, visible: boolean) {
  * Lists one folder of the window's space and shows the chosen file, rendered or as written.
  * A narrow pane shows one of the two at a time: the list until a file is chosen.
  */
-export function DocumentPane({ source, order, empty, only, titleOf, actions, inFolders, top, visible, params, setParams, notify }: Props) {
+export function DocumentPane({ source, order, empty, only, titleOf, about, actions, inFolders, top, visible, params, setParams, notify }: Props) {
   const { listing, error } = useListing(source, visible);
   const [filter, setFilter] = useState("");
   const entries = useMemo(() => [...(listing?.entries ?? [])].sort(order), [listing, order]);
@@ -153,7 +155,7 @@ export function DocumentPane({ source, order, empty, only, titleOf, actions, inF
           ) : (
             <ul>
               {shown.map((entry) => (
-                <li key={entry.path}>{rowOf(entry, <Name path={entry.path} title={titleOf?.(entry.path)} />)}</li>
+                <li key={entry.path}>{rowOf(entry, <Name path={entry.path} title={titleOf?.(entry.path)} about={about?.(entry)} />)}</li>
               ))}
             </ul>
           )}
@@ -204,8 +206,15 @@ export function DocumentPane({ source, order, empty, only, titleOf, actions, inF
   );
 }
 
-function Name({ path, title }: { path: string; title?: string }) {
-  if (title) return <span className="documents-name">{title}</span>;
+function Name({ path, title, about }: { path: string; title?: string; about?: string }) {
+  if (title) {
+    return (
+      <span className="documents-name">
+        {title}
+        {about && <small className="documents-about">{about}</small>}
+      </span>
+    );
+  }
   const parts = path.normalize("NFC").split("/");
   const name = parts.pop();
   return (

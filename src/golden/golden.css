@@ -50,8 +50,12 @@
   text-overflow: ellipsis;
 }
 
-.golden-list > details > section {
-  padding: var(--space-8) 0;
+.golden .golden-list {
+  gap: 0;
+}
+
+.golden details > section {
+  padding: var(--space-8);
 }
 
 .golden summary > .golden-grow {

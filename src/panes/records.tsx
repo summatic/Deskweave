@@ -222,8 +222,7 @@ function Row({ item, selected, onSelect }: { item: Entry; selected: boolean; onS
     <button className="quiet row" aria-pressed={selected} title={item.title} onClick={onSelect}>
       <span className="records-title">
         {item.title}
-        <small>{[item.pass && `${item.pass}회차`, when.format(item.begun)].filter(Boolean).join(" · ")}</small>
-        {item.detail && <small>{item.detail}</small>}
+        <small>{[item.pass && `${item.pass}회차`, when.format(item.begun), item.detail].filter(Boolean).join(" · ")}</small>
       </span>
       <StateMark state={item.state} />
     </button>
@@ -264,6 +263,7 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
   const folder = order?.folder ?? run?.folder;
   const request = order?.instruction ?? run?.request;
   const nodes = run?.nodes ?? [];
+  const goesOn = entry.state === "running" || entry.state === "waiting";
   return (
     <article className="records-detail">
       <h2>{entry.title}</h2>
@@ -292,22 +292,6 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
         </Section>
       )}
 
-      <Section title="노드">
-        {nodes.length === 0 && (
-          <p className="muted">
-            {entry.state === "running" || entry.state === "waiting" ? "실행이 끝나면 여기에 남습니다." : "남은 노드 기록이 없습니다."}
-          </p>
-        )}
-        {nodes.map((item) => (
-          // Another choice of a node opens that one, also after the user has folded some.
-          <Node
-            key={`${item.id} ${node}`}
-            node={item}
-            open={node ? item.id === node : nodes.length === 1 || (nodeState(item.status) === "failed" && item.attempts.length > 0)}
-          />
-        ))}
-      </Section>
-
       {report && (
         <Section title="결과">
           <p>{report.conclusion}</p>
@@ -330,6 +314,20 @@ function Detail({ id, node, visible, onOpen, onRestore }: DetailProps) {
           </p>
           {remark.comment && <pre>{remark.comment}</pre>}
           {applied !== null && <p className="muted">{when.format(applied)}에 원본 프로젝트에 적용했습니다.</p>}
+        </Section>
+      )}
+
+      {(nodes.length > 0 || goesOn) && (
+        <Section title="노드">
+          {nodes.length === 0 && <p className="muted">실행이 끝나면 여기에 남습니다.</p>}
+          {nodes.map((item) => (
+            // Another choice of a node opens that one, also after the user has folded some.
+            <Node
+              key={`${item.id} ${node}`}
+              node={item}
+              open={node ? item.id === node : nodes.length === 1 || (nodeState(item.status) === "failed" && item.attempts.length > 0)}
+            />
+          ))}
         </Section>
       )}
     </article>

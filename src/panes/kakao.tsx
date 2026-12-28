@@ -76,7 +76,7 @@ function KakaoPane({ space, visible, open, notify }: PaneProps) {
       {rooms.length > 0 && (
         <nav>
           {rooms.map(({ name, last, time, unread }) => (
-            <button key={name} className="quiet row kakao-room" aria-current={name === room?.name} onClick={() => setChosen(name)}>
+            <button key={name} className="quiet row kakao-room" aria-current={name === room?.name} title={name} aria-label={unread ? `${name}, 안 읽은 글 ${unread}개` : name} onClick={() => setChosen(name)}>
               <Avatar name={name} />
               <span>{name}</span>
               <time>{time}</time>

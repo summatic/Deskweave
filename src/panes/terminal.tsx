@@ -119,8 +119,10 @@ function TerminalPane({ params, setParams, setTitle, setActions, open, visible, 
       <div className="terminal-screen" ref={host} />
       {ended && (
         <div className="terminal-ended">
-          {problem || "터미널 연결이 끝났습니다."}
-          {machine && " 네트워크가 끊긴 것이면 저절로 다시 이어집니다."}
+          <span>
+            {problem || "터미널 연결이 끝났습니다."}
+            {machine && " 네트워크가 끊긴 것이면 저절로 다시 이어집니다."}
+          </span>
           <button onClick={() => setAttempt(attempt + 1)}>다시 열기</button>
         </div>
       )}

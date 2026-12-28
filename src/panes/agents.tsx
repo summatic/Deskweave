@@ -6,6 +6,7 @@ import { ActivityLog } from "../activity/ActivityLog.tsx";
 import { TokensUsed } from "../activity/TokensUsed.tsx";
 import { useTokens } from "../activity/use-tokens.ts";
 import { usePolling } from "../polling.ts";
+import { Prose } from "../prose.tsx";
 import {
   type Agent,
   AGENT_NAMES,
@@ -304,8 +305,28 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
       <div className="agents-text">
         {error && <p className="error" role="alert">{error}</p>}
         <p className="agents-prompt">{mission.inputs.prompt}</p>
-        <p className="muted">{mission.inputs.folder}</p>
         {mission.status === "failed" && attempts.length === 0 && <p className="error">지금 일을 맡을 수 있는 에이전트가 없었습니다.</p>}
+        {result?.final_output?.text && (
+          <>
+            <h3 className="agents-row">
+              <span>결과</span>
+              <button className="quiet" onClick={() => copy(result.final_output?.text ?? "")}>복사</button>
+            </h3>
+            <Prose text={result.final_output.text} />
+            {result.final_output.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
+          </>
+        )}
+        {command && (
+          <>
+            <h3 className="agents-row">
+              <span>원래 저장소로 가져와 보는 명령</span>
+              <button className="quiet" onClick={() => copy(command)}>복사</button>
+            </h3>
+            <pre className="code">{command}</pre>
+          </>
+        )}
+        <ActivityLog log={log} ended={finished} />
+        <p className="muted">{mission.inputs.folder}</p>
         <ol className="agents-attempts">
           {attempts.map((attempt) => (
             <li key={attempt.id}>
@@ -316,24 +337,6 @@ function MissionView({ id, visible, open, notify }: { id: string } & Pick<Props,
             </li>
           ))}
         </ol>
-        {result?.final_output?.text && (
-          <>
-            <h3>
-              결과 <button onClick={() => copy(result.final_output?.text ?? "")}>복사</button>
-            </h3>
-            <pre className="code">{result.final_output.text}</pre>
-            {result.final_output.truncated && <p className="muted">길어서 앞부분만 보입니다.</p>}
-          </>
-        )}
-        {command && (
-          <>
-            <h3>
-              원래 저장소로 가져와 보는 명령 <button onClick={() => copy(command)}>복사</button>
-            </h3>
-            <pre className="code">{command}</pre>
-          </>
-        )}
-        <ActivityLog log={log} ended={finished} />
       </div>
     </section>
   );
