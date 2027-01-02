@@ -193,6 +193,7 @@
 
 .composer > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-8);
   padding: var(--space-8);
@@ -201,7 +202,7 @@
   background: var(--chrome);
 }
 
-.composer > div:focus-within {
+.composer > div:is(:focus-within, [data-over]) {
   border-color: var(--accent);
 }
 
@@ -220,11 +221,87 @@
   outline: none;
 }
 
-.composer button {
+.composer > div > button {
   width: var(--control);
   padding: 0;
   place-items: center;
   display: grid;
+}
+
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.turn > .files {
+  margin-top: var(--space-8);
+}
+
+.turn[data-from="user"] > .files {
+  justify-content: flex-end;
+}
+
+.composer .files {
+  width: 100%;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  max-width: 240px;
+  height: var(--control);
+  box-sizing: border-box;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  font-size: var(--font-small);
+}
+
+button.quiet.file {
+  border: 1px solid var(--line);
+}
+
+.file > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file > img {
+  width: var(--control-small);
+  height: var(--control-small);
+  border-radius: var(--radius-small);
+  object-fit: cover;
+}
+
+.file > button {
+  display: grid;
+  place-items: center;
+  width: var(--control-small);
+  height: var(--control-small);
+  min-height: 0;
+  margin-right: calc(-1 * var(--space-4));
+  padding: 0;
+}
+
+.picture {
+  display: block;
+  height: auto;
+  padding: 0;
+}
+
+.picture > img {
+  display: block;
+  max-width: 320px;
+  max-height: 240px;
+  border-radius: var(--radius-card);
 }
 
 .task-card .send-text {

@@ -1,5 +1,7 @@
 //! Workflows as the user draws them or a lead plans them, and the bots that work in them.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -22,6 +24,9 @@ pub struct Workflow {
     /// nodes that follow no other node get it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub given: Vec<Given>,
+    /// Files outside the folder that its nodes can read: what the user attached to a lead's task.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

@@ -184,7 +184,7 @@ const chat: Chat = {
     turn("s0", "secretary", "원인을 찾아 고치도록 맡겼습니다.", 30, { task: "t000004" }),
     turn("u1", "user", "요리 앱 검색이 너무 느려. 원인을 찾아서 고쳐 줘.", 16),
     turn("s1", "secretary", "리드에게 맡겼습니다. 먼저 원인을 재고, 고친 뒤 테스트까지 돌립니다.", 15, { task: "t000001" }),
-    turn("u2", "user", "이번 주 회의록도 한 장으로 정리해 줘.", 7),
+    turn("u2", "user", "이번 주 회의록도 한 장으로 정리해 줘.", 7, { files: [{ name: "월요일 회의록.pdf", path: "/Users/me/Deskweave/attachments/personal/f1/월요일_회의록.pdf" }] }),
     turn("s2", "secretary", "회의록 세 개를 읽고 결정과 할 일로 나누겠습니다.", 6, { task: "t000002" }),
     turn("u3", "user", "사진 백업은 왜 안 됐어?", 2),
     turn("s3", "secretary", "확인 명령이 실패했습니다. 테스트를 고친 뒤 다시 할까요?", 1, { task: "t000003" }),

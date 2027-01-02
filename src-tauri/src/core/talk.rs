@@ -1,5 +1,7 @@
 //! What was said between the user and the secretary, and what the secretary writes to others.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use super::agent::Choice;
@@ -26,6 +28,15 @@ pub enum TurnState {
     Failed,
 }
 
+/// A file that the user put into the conversation.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Attached {
+    /// As the user knows it.
+    pub name: String,
+    /// The app's own copy, as a full path.
+    pub path: PathBuf,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Turn {
     pub id: String,
@@ -43,6 +54,9 @@ pub struct Turn {
     pub side: Option<String>,
     /// The side chat that the user took this over from. Nobody answers it.
     pub adopted: Option<String>,
+    /// What the user sent along with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<Attached>,
 }
 
 /// A chat beside the main conversation. It knows the main one up to `after`; the main one learns

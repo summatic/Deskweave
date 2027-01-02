@@ -188,6 +188,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         name: "만들고 검토".into(),
         nodes: vec![plan, edit, review],
         given: Vec::new(),
+        files: Vec::new(),
     };
 
     // Saved but not ready: no model was chosen for the level yet.
@@ -277,6 +278,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
             node("both", Mode::Ask, "$ cat left right", &["left", "right"]),
         ],
         given: Vec::new(),
+        files: Vec::new(),
     };
     assert_eq!(flows.save(&together).unwrap(), None);
     let run = start(&flows, "flow3", &repo, "");
@@ -317,6 +319,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
         name: "봇".into(),
         nodes: vec![by_bot],
         given: Vec::new(),
+        files: Vec::new(),
     };
     assert_eq!(flows.save(&staffed).unwrap(), None);
     bot.limits.files = vec![".env".into()];
@@ -407,6 +410,7 @@ fn a_workflow_hands_results_on_and_stops_for_the_user() {
             node("next", Mode::Ask, "다음", &["bad"]),
         ],
         given: Vec::new(),
+        files: Vec::new(),
     };
     assert_eq!(flows.save(&broken).unwrap(), None);
     let third = start(&flows, "flow2", &repo, "");
@@ -567,6 +571,7 @@ fn results_wait_for_the_user(flows: &Workflows, repo: &Path, home: &Home) {
             node("more", Mode::Change, "$ cat b.txt", &["read"]),
         ],
         given: Vec::new(),
+        files: Vec::new(),
     };
     assert_eq!(flows.save(&flow).unwrap(), None);
     let run = start(flows, "flow4", repo, "전체 요청");
@@ -639,6 +644,7 @@ fn a_paused_run_takes_over_edits(flows: &Workflows, repo: &Path) {
             node("end", Mode::Ask, "$ cat d.txt", &["make"]),
         ],
         given: Vec::new(),
+        files: Vec::new(),
     };
     for edited in [false, true] {
         assert_eq!(flows.save(&flow).unwrap(), None);
@@ -690,6 +696,7 @@ fn joined_workflows_follow_each_other(flows: &Workflows, engine: &Evoroute, repo
         name: format!("흐름 {id}"),
         nodes: vec![node],
         given: Vec::new(),
+        files: Vec::new(),
     };
     let mut make = node(
         "n",
@@ -821,6 +828,7 @@ fn a_failed_run_goes_on_from_the_node_that_failed(flows: &Workflows, repo: &Path
             node("end", Mode::Ask, "$ cat c.txt", &["fail"]),
         ],
         given: Vec::new(),
+        files: Vec::new(),
     };
     assert_eq!(flows.save(&flow).unwrap(), None);
     let run = start(flows, "flow5", repo, "");

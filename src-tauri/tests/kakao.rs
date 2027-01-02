@@ -248,6 +248,7 @@ impl Setup {
             by: None,
             side: None,
             adopted: None,
+            files: vec![],
         };
         let asked = turn(format!("c{count}"), From::User, TurnState::Waiting);
         self.store.say(&format!("r{count}"), asked.clone()).unwrap();
@@ -580,6 +581,7 @@ fn what_others_wrote_starts_nothing() {
     let mut reply = Reply {
         reply: "맡겼습니다.".into(),
         task: Some(Handed {
+            files: vec![],
             title: "일".into(),
             brief: String::new(),
             constraints: vec![],
@@ -620,6 +622,7 @@ fn what_others_wrote_starts_nothing() {
         by: None,
         side: None,
         adopted: None,
+        files: vec![],
     };
     let state = |heard| {
         let send = message

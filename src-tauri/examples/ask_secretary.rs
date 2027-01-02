@@ -65,6 +65,7 @@ fn main() -> Result<(), String> {
                 from: "user",
                 text: text.into(),
                 adopted_from: None,
+                files: vec![],
             }];
             let asked = Asked {
                 talk: Talk { digest: None, said },
@@ -75,6 +76,7 @@ fn main() -> Result<(), String> {
                 agents: vec![],
                 sends: vec![],
                 rooms: vec![],
+                attached: vec![],
                 arrived: None,
             };
             let answer = reply(&caller, &own.root, &assistants.secretary, &asked, &never)?;
@@ -88,7 +90,7 @@ fn main() -> Result<(), String> {
         let handed = ask(instruction)?
             .task
             .ok_or("an instruction did not start a lead")?;
-        let order = handed.order(instruction);
+        let order = handed.order(instruction, &[], &[]);
         let lead = Lead {
             caller: &caller,
             choice: &assistants.lead,
@@ -149,6 +151,7 @@ fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), St
             task: None,
             side: None,
             adopted: None,
+            files: vec![],
             by: None,
         })
         .collect();
@@ -173,6 +176,7 @@ fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), St
                 from: "user",
                 text: "메모 앱에서 우리가 정한 것과 아직 안 정한 것만 짧게 말해 줘.".into(),
                 adopted_from: None,
+                files: vec![],
             }],
         },
         main: None,
@@ -182,6 +186,7 @@ fn remember(caller: &Caller, dirs: &SpaceDirs, choice: &Choice) -> Result<(), St
         agents: vec![],
         sends: vec![],
         rooms: vec![],
+        attached: vec![],
         arrived: None,
     };
     let started = Instant::now();

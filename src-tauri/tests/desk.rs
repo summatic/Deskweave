@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use deskweave_lib::attachments::{self, Sent};
 use deskweave_lib::attention::Turn as Whose;
 use deskweave_lib::bots::{Bot, Knowledge, Limits};
 use deskweave_lib::chain::Verdict;
@@ -53,7 +54,7 @@ if (!args.includes("--json-schema")) {
 const answer = (structured_output) => out({ result: "", structured_output });
 fs.appendFileSync(process.env.DESKWEAVE_ARTIFACTS + "/../calls.txt", JSON.stringify({ args, prompt, cwd: process.cwd() }) + "\n");
 if (role.includes("비서입니다")) {
-  const said = prompt.split("\n").filter((line) => line.startsWith('{"from"')).map((line) => JSON.parse(line));
+  const said = prompt.split("\n").filter((line) => /^\{"(files|from)"/.test(line)).map((line) => JSON.parse(line));
   const last = said.at(-1).text;
   if (last === "로그인" && !fs.existsSync(process.env.DESKWEAVE_ARTIFACTS + "/../signed-in")) out({ is_error: true, result: "Not logged in" });
   if (last.startsWith("전해")) {
@@ -246,7 +247,15 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     assert!(desk.say_again(&failed.id).is_err());
 
     // An instruction becomes a workflow. The stand-in's first plan goes in a circle and is refused.
-    desk.say("r4", "맡겨: 원문 그대로").unwrap();
+    // What the user attached goes along to everybody who works on it.
+    let file = attachments::keep(&dirs, "메모 1.txt", "붙인 글".as_bytes()).unwrap();
+    let sent = Sent {
+        id: file,
+        name: "메모 1.txt".into(),
+    };
+    let files = attachments::find(&dirs, vec![sent]).unwrap();
+    let file = files[0].path.display().to_string();
+    desk.say_in(None, "r4", "맡겨: 원문 그대로", files).unwrap();
     let id = settled().last().unwrap().task.clone().unwrap();
     let task = ended(&desk, &id);
     assert_eq!(task.state, TaskState::Feedback, "{task:#?}");
@@ -260,10 +269,19 @@ fn an_instruction_goes_from_the_secretary_to_a_result_and_a_question_does_not() 
     let written = dirs.artifacts.join(result.artifact.path);
     assert_eq!(written.parent().unwrap(), dirs.artifacts);
     let written = fs::read_to_string(written).unwrap();
-    for part in ["ran: after", "원문 그대로", "- 조심", "하지 않을 것"] {
+    for part in ["ran: after", "원문 그대로", "- 조심", "하지 않을 것", &file] {
         assert!(written.contains(part), "{part}: {written}");
     }
     assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "before\n");
+    let calls = fs::read_to_string(dirs.root.join("calls.txt")).unwrap();
+    let opened = format!("\"--add-dir\",\"{}\"", dirs.attachments.display());
+    let about_it: Vec<&str> = calls.lines().filter(|it| it.contains(&file)).collect();
+    // The secretary, two plans and the report.
+    assert_eq!(about_it.len(), 4);
+    assert!(about_it.iter().all(|call| call.contains(&opened)));
+    let flow = last_task().passes[0].workflow.clone().unwrap();
+    let flow = fs::read_to_string(dirs.workflows.join(format!("{flow}.json"))).unwrap();
+    assert!(flow.contains(&file), "{flow}");
 
     // A comment on a part of the result is kept with it, and is no news to the user.
     let note = |start, end, text: &str| NewNote {

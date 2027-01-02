@@ -395,6 +395,7 @@ impl Window {
             task: None,
             side: None,
             adopted: None,
+            files: vec![],
             by: None,
         };
         let (said, answer) = (format!("u{id}"), format!("a{id}"));

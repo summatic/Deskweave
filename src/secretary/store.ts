@@ -52,11 +52,14 @@ async function act<T = void>(command: string, args: Record<string, unknown> = {}
   return answer;
 }
 
+/** A file by the ID of the app's copy. */
+type Sent = { id: string; name: string };
+
 /** The same `requestId` twice is stored once, so sending again after an error is safe. */
-export const send = (requestId: string, text: string, side: string | null) =>
-  act<Turn>("chat_send", { requestId, text, side });
+export const send = (requestId: string, text: string, side: string | null, files: Sent[]) =>
+  act<Turn>("chat_send", { requestId, text, side, files });
 /** Begins a side chat with its first words. */
-export const beginSide = (requestId: string, text: string) => act<Turn>("chat_side", { requestId, text });
+export const beginSide = (requestId: string, text: string, files: Sent[]) => act<Turn>("chat_side", { requestId, text, files });
 export const closeSide = (side: string) => act("chat_close_side", { side });
 export const adopt = (side: string, requestId: string, text: string) =>
   act<Turn>("chat_adopt", { side, requestId, text });

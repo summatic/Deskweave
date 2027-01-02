@@ -602,6 +602,7 @@ impl Desk {
         let levels = flows.library()?.levels;
         let bots = flows.bots()?.bots;
         let mut flow = plan.workflow(&flow_id, &task.order.title, &levels, lead, &bots)?;
+        flow.files = task.order.files.iter().map(|it| it.path.clone()).collect();
         let moved = self.move_from_spent(&mut flow, &levels, None, |_| true)?;
         let mut request = task.order.text();
         if request.len() > MOST_REQUEST_BYTES {

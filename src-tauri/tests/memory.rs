@@ -124,12 +124,14 @@ fn a_long_conversation_goes_on_from_its_notes_and_keeps_every_word() {
 
     // A side chat knows the main one, and the main one hears only of what was taken over.
     let side = desk
-        .begin_side("s1", "곁가지   이야기")
+        .begin_side("s1", "곁가지   이야기", vec![])
         .unwrap()
         .side
         .unwrap();
     assert_eq!(
-        desk.begin_side("s1", "곁가지   이야기").unwrap().side,
+        desk.begin_side("s1", "곁가지   이야기", vec![])
+            .unwrap()
+            .side,
         Some(side.clone())
     );
     let given = answered();
@@ -153,7 +155,7 @@ fn a_long_conversation_goes_on_from_its_notes_and_keeps_every_word() {
     );
     assert_eq!(given.matches("결론은 파랑").count(), 1);
     assert!(!given.contains("곁가지   이야기") && !given.contains("# 본 대화"));
-    desk.say_in(Some(&side), "s2", "다시").unwrap();
+    desk.say_in(Some(&side), "s2", "다시", vec![]).unwrap();
     assert!(!desk.chat().unwrap().sides[0].closed);
     answered();
 

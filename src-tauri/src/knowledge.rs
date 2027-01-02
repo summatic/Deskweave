@@ -89,6 +89,19 @@ pub(crate) fn of(bot: &Bot, dirs: &SpaceDirs) -> Result<Option<Known>, String> {
 }
 
 impl Known {
+    /// Adds files that the node is told of in its request.
+    pub fn with(known: Option<Known>, files: &[PathBuf]) -> Option<Known> {
+        if files.is_empty() {
+            return known;
+        }
+        let mut known = known.unwrap_or(Known {
+            told: String::new(),
+            open: Vec::new(),
+        });
+        known.open.extend_from_slice(files);
+        Some(known)
+    }
+
     /// Lets Claude Code read these files, which are outside its folder. What the bot may not do
     /// stays refused: such rules come before a hook.
     pub fn open(&self, guard: Option<Value>) -> Value {

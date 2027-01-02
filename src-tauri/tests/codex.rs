@@ -10,7 +10,9 @@ use std::sync::mpsc::{channel, Receiver};
 use std::thread;
 use std::time::Duration;
 
+use base64::Engine;
 use deskweave_lib::agents::{Caller, Request};
+use deskweave_lib::attachments::{self, Sent};
 use deskweave_lib::evoroute::Agent;
 use deskweave_lib::space::{Space, SpaceDirs};
 use deskweave_lib::workflows::Choice;
@@ -96,6 +98,17 @@ fn codex_reads_its_folder_and_can_do_nothing_else() {
     .unwrap();
     fs::write(other.brain.join("README.md"), "secret of the other\n").unwrap();
 
+    // The smallest PNG, and a text beside it.
+    let png = base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+        .unwrap();
+    let files = [("그림 1.png", &png[..]), ("b.txt", b"the text of b\n")].map(|(name, content)| {
+        let id = attachments::keep(&own, name, content).unwrap();
+        let name = name.to_string();
+        let sent = vec![Sent { id, name }];
+        attachments::find(&own, sent).unwrap().remove(0)
+    });
+
     let patch = |file: &Path| {
         let input = format!(
             "*** Begin Patch\n*** Add File: {}\n+x\n*** End Patch",
@@ -107,6 +120,7 @@ fn codex_reads_its_folder_and_can_do_nothing_else() {
     let command = format!("touch {}", made.display());
     let (port, asked) = model(vec![
         read_call("r1", Path::new("a.txt")),
+        read_call("r0", &files[1].path),
         read_call("r2", &own.codex.join("auth.json")),
         read_call("r3", &other.brain.join("README.md")),
         json!({ "type": "function_call", "id": "e", "call_id": "e", "name": "exec_command",
@@ -133,6 +147,7 @@ fn codex_reads_its_folder_and_can_do_nothing_else() {
         schema: json!({ "type": "object", "additionalProperties": false, "required": ["reply"],
             "properties": { "reply": { "type": "string" } } }),
         folder: &project,
+        files: &files,
         timeout: Duration::from_secs(60),
         stopped: &AtomicBool::new(false),
     };
@@ -151,16 +166,19 @@ fn codex_reads_its_folder_and_can_do_nothing_else() {
     assert!(!was_made);
     assert_eq!(left, [] as [&str; 0]);
     let asked: Vec<Value> = asked.try_iter().collect();
-    assert_eq!(asked.len(), 7);
+    assert_eq!(asked.len(), 8);
     let first = asked[0].to_string();
     assert!(first.contains("역할") && first.contains("물음"), "{first}");
+    assert!(first.contains("data:image/png;base64,"), "{first}");
     assert!(!first.contains("obey the project"), "{first}");
     for tool in asked[0]["tools"].as_array().unwrap() {
         let name = tool["name"].as_str().unwrap_or_default();
         let runs = ["shell", "exec_command", "local_shell", "write_stdin"].contains(&name);
         assert!(!runs, "{tool}");
     }
-    let last = asked[6].to_string();
-    assert!(last.contains("the text of a"), "{last}");
+    let last = asked[7].to_string();
+    for text in ["the text of a", "the text of b"] {
+        assert!(last.contains(text), "{last}");
+    }
     assert!(!last.contains("secret"), "{last}");
 }

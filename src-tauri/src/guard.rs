@@ -80,6 +80,7 @@ impl Guard {
             &other.root,
             &other.sync,
             &other.workflows,
+            &other.attachments,
             &other_session,
             &other.records,
             &other.settings,

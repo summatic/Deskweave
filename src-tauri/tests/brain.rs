@@ -93,6 +93,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 fn ask(caller: &Caller, folder: &Path) -> Value {
     let request = Request {
+        files: &[],
         choice: &Choice::default_of(Agent::Claude),
         role: "역할",
         prompt: "물음".into(),

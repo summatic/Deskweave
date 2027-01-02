@@ -13,7 +13,7 @@
     "windows": [],
     "macOSPrivateApi": true,
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self' data: brain: artifact: https://avatars.slack-edge.com; frame-src artifact:"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob: brain: artifact: attached: https://avatars.slack-edge.com; frame-src artifact:"
     }
   },
   "bundle": {

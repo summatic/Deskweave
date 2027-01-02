@@ -32,6 +32,7 @@ const ROLE: &str = "\
 # 요약 (`gist`)
 - `# 지금까지의 요약`에 `# 대화`의 내용을 더해 전체를 다시 씁니다. 무슨 이야기를 했고 지금 어디까지 왔는지가 드러나게 합니다.
 - 3,000자를 넘기지 않습니다. 인사와 잡담은 뺍니다. 대화에 없는 것을 지어내지 않습니다.
+- `files`는 사용자가 붙인 파일입니다. 나중에 다시 필요할 만한 것은 무엇인지와 `path`를 적습니다.
 
 # 항목 (`notes`)
 잃으면 안 되는 것을 하나씩 적습니다. `# 남아 있는 항목`에 이미 있는 것은 다시 적지 않습니다. 앱이 그대로 둡니다.
@@ -206,6 +207,7 @@ pub fn digest(
         prompt: prompt(context.digest, turns),
         schema: schema(),
         folder,
+        files: &[],
         timeout: TIMEOUT,
         stopped: &AtomicBool::new(false),
     };
@@ -300,7 +302,11 @@ fn prompt(before: Option<&Digest>, turns: &[&Turn]) -> String {
         .iter()
         .map(|turn| {
             let text = shortened(&turn.text, CHARS_PER_TURN);
-            json!({ "id": turn.id, "from": turn.from, "text": text }).to_string()
+            let mut said = json!({ "id": turn.id, "from": turn.from, "text": text });
+            if !turn.files.is_empty() {
+                said["files"] = json!(turn.files);
+            }
+            said.to_string()
         })
         .collect();
     let or_none = |text: String| {
@@ -380,6 +386,7 @@ mod tests {
             task: None,
             side: None,
             adopted: None,
+            files: vec![],
             by: None,
         }
     }

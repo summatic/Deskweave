@@ -143,6 +143,8 @@ pub struct SpaceDirs {
     pub sync: PathBuf,
     /// Workflows made in the app. Outside `root`, so agents cannot change what they are told to do.
     pub workflows: PathBuf,
+    /// Copies of what the user attached in the chat. Outside `root`, so agents can only read them.
+    pub attachments: PathBuf,
     /// The folders below are closed to the agents of both spaces. See `Guard`.
     ///
     /// The database of `records`.
@@ -179,6 +181,7 @@ impl SpaceDirs {
             artifacts: root.join("artifacts"),
             sync: base.join("sync").join(space.id()),
             workflows: base.join("workflows").join(space.id()),
+            attachments: base.join("attachments").join(space.id()),
             records: base.join("records").join(space.id()),
             settings,
             copies: evoroute.join("work"),

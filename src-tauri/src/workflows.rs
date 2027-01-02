@@ -20,7 +20,7 @@ pub use crate::core::workflow::{Given, Node, Worker, Workflow};
 use crate::device::sdk::Sdk;
 use crate::evoroute::{agents_for, checked, evoroute_for, title_of, Agent, Evoroute, Mode};
 use crate::golden::{is_trial, NOBODY_ANSWERS};
-use crate::knowledge;
+use crate::knowledge::{self, Known};
 use crate::mcp;
 use crate::own_checks::{self, HOW_TO_CHECK};
 use crate::space::SpaceDirs;
@@ -277,6 +277,7 @@ impl Workflow {
             if checks_itself {
                 guard = Some(own_checks::allow(guard));
             }
+            let known = Known::with(known, &self.files);
             if let (Some(known), "claude") = (&known, agent) {
                 guard = Some(known.open(guard));
             }
@@ -826,6 +827,7 @@ mod tests {
             name: "이름".into(),
             nodes,
             given: Vec::new(),
+            files: Vec::new(),
         }
     }
 
@@ -875,6 +877,35 @@ mod tests {
                 ("clone", "read-only")
             ]
         );
+    }
+
+    #[test]
+    fn claude_code_may_open_what_the_user_attached_and_nothing_beside_it() {
+        let mut flow = workflow(vec![
+            node("a", Mode::Ask, Agent::Claude, &[]),
+            node("b", Mode::Change, Agent::Codex, &[]),
+        ]);
+        flow.files = vec!["/files/f1/화면_1.png".into()];
+        let made = definition(&flow, &Levels::default());
+        let hook = made["steps"][0]["guard"]["hooks"][0]["run"].as_str();
+        let says = |path: &str| {
+            let call = json!({ "tool_input": { "file_path": path } });
+            let script = format!("printf '%s' '{call}' | ({})", hook.unwrap());
+            let output = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(script)
+                .output();
+            let output = output.unwrap().stdout;
+            String::from_utf8(output).unwrap()
+        };
+        assert!(says("/files/f1/화면_1.png").contains("allow"));
+        assert_eq!(says("/files/f2/other.png"), "");
+        // Only Claude Code keeps such rules. Codex reads by itself what the window may read.
+        assert!(made["steps"][1]["guard"].is_null());
+        assert!(!made["steps"][0]["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("known_"));
     }
 
     #[test]
