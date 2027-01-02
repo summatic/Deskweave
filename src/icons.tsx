@@ -23,6 +23,7 @@ export const PlaceBelowIcon = () => <Icon path="M2.5 3h11v10h-11zM2.5 9h11" />;
 export const PlaceLeftIcon = () => <Icon path="M2.5 3h11v10h-11zM6.5 3v10" />;
 export const PlaceRightIcon = () => <Icon path="M2.5 3h11v10h-11zM9.5 3v10" />;
 export const SearchIcon = () => <Icon path="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.2 10.2l3.3 3.3" />;
+export const AttachIcon = () => <Icon path="M13.5 7.5l-5.6 5.6a3.2 3.2 0 0 1-4.5-4.5L9 3a2.1 2.1 0 0 1 3 3l-5.5 5.5a1.05 1.05 0 0 1-1.5-1.5l5-5" />;
 export const SendIcon = () => <Icon path="M8 13V3.5M4 7l4-3.5L12 7" />;
 
 /** The kinds of work. Workflow nodes and the work list use the same ones. */

@@ -84,6 +84,7 @@ fn hand_over(store: &Store) {
             constraints: vec!["조심".into()],
             exclusions: vec![],
             folder: None,
+            files: vec![],
         },
         state: TaskState::Waiting,
         stage: None,
@@ -103,6 +104,7 @@ fn hand_over(store: &Store) {
         by: None,
         side: None,
         adopted: None,
+        files: vec![],
     };
     store.say("r1", asked.clone()).unwrap();
     (asked.id, asked.from, asked.state) = ("c2".into(), From::Secretary, TurnState::Done);

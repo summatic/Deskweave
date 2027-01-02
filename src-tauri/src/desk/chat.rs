@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{lock, new_id, now, Desk, Secretary, TaskView};
 use crate::contacts;
-use crate::core::talk::{self, ChannelAnswer, From, Turn, TurnState};
+use crate::core::talk::{self, Attached, ChannelAnswer, From, Turn, TurnState};
 use crate::core::task::{Task, TaskState};
 use crate::kakao;
 use crate::memory::{self, Context, Digest, Side, Topic};
@@ -89,12 +89,18 @@ impl Desk {
 
     /// Keeps what the user said and lets the secretary answer. The same `request` counts once.
     pub fn say(&self, request: &str, text: &str) -> Result<Turn, String> {
-        self.say_in(None, request, text)
+        self.say_in(None, request, text, Vec::new())
     }
 
-    /// As `say`, in a side chat.
-    pub fn say_in(&self, side: Option<&str>, request: &str, text: &str) -> Result<Turn, String> {
-        let turn = said_by_user(request, text)?;
+    /// As `say`, in a side chat or with files.
+    pub fn say_in(
+        &self,
+        side: Option<&str>,
+        request: &str,
+        text: &str,
+        files: Vec<Attached>,
+    ) -> Result<Turn, String> {
+        let turn = said_by_user(request, text, files)?;
         let turn = Turn {
             side: side.map(str::to_string),
             ..turn
@@ -110,13 +116,22 @@ impl Desk {
     }
 
     /// Begins a side chat with its first words. It knows the main conversation up to now.
-    pub fn begin_side(&self, request: &str, text: &str) -> Result<Turn, String> {
-        let turn = said_by_user(request, text)?;
+    pub fn begin_side(
+        &self,
+        request: &str,
+        text: &str,
+        files: Vec<Attached>,
+    ) -> Result<Turn, String> {
+        let turn = said_by_user(request, text, files)?;
+        let name = match (text.trim(), turn.files.first()) {
+            ("", Some(file)) => &file.name,
+            _ => text,
+        };
         let turns = self.0.records.turns()?;
         let main = memory::of_side(&turns, None);
         let side = Side {
             id: new_id('s')?,
-            title: text.split_whitespace().collect::<Vec<_>>().join(" "),
+            title: name.split_whitespace().collect::<Vec<_>>().join(" "),
             after: main.last().map(|turn| turn.id.clone()),
             at: now(),
             closed: false,
@@ -148,7 +163,7 @@ impl Desk {
         let turn = Turn {
             state: TurnState::Done,
             adopted: Some(side.to_string()),
-            ..said_by_user(request, text)?
+            ..said_by_user(request, text, Vec::new())?
         };
         let (turn, _) = self.0.records.say(request, turn)?;
         self.announce();
@@ -382,6 +397,7 @@ impl Desk {
             false => Vec::new(),
         };
         let heard_any = !heard.is_empty();
+        let attached = attached(&turns);
         // A new topic began, and the talk before it has not been put away yet.
         if next.side.is_none() {
             self.tidy(None, true);
@@ -392,7 +408,11 @@ impl Desk {
                     answer.leave_it_to_the_user();
                 }
                 let task = match answer.task {
-                    Some(handed) => Some(Task::new(new_id('t')?, handed.order(&next.text), now())),
+                    Some(handed) => Some(Task::new(
+                        new_id('t')?,
+                        handed.order(&next.text, &next.files, &attached),
+                        now(),
+                    )),
                     None => None,
                 };
                 let reply = Turn {
@@ -406,6 +426,7 @@ impl Desk {
                     by: Some(by),
                     side: next.side.clone(),
                     adopted: None,
+                    files: vec![],
                 };
                 let mut sends = Vec::new();
                 for message in answer.messages {
@@ -479,6 +500,7 @@ impl Desk {
             agents: contacts.reachable(),
             rooms,
             sends: secretary::written(&self.0.records.sends()?, &self.0.records.answers()?),
+            attached: attached(turns),
             arrived,
         };
         self.as_secretary(|choice| {
@@ -495,8 +517,8 @@ impl Desk {
     }
 }
 
-fn said_by_user(request: &str, text: &str) -> Result<Turn, String> {
-    if text.trim().is_empty() {
+fn said_by_user(request: &str, text: &str, files: Vec<Attached>) -> Result<Turn, String> {
+    if text.trim().is_empty() && files.is_empty() {
         return Err("보낼 내용이 없습니다.".into());
     }
     if request.is_empty() {
@@ -512,8 +534,13 @@ fn said_by_user(request: &str, text: &str) -> Result<Turn, String> {
         task: None,
         side: None,
         adopted: None,
+        files,
         by: None,
     })
+}
+
+fn attached(turns: &[Turn]) -> Vec<Attached> {
+    turns.iter().flat_map(|turn| turn.files.clone()).collect()
 }
 
 pub(super) fn said(context: &Context, sides: &[Side]) -> Vec<Said> {
@@ -526,6 +553,7 @@ pub(super) fn said(context: &Context, sides: &[Side]) -> Vec<Said> {
                 From::Secretary => "secretary",
             },
             text: turn.text.clone(),
+            files: turn.files.clone(),
             adopted_from: turn
                 .adopted
                 .as_ref()

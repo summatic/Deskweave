@@ -76,6 +76,7 @@ fn run(home: PathBuf, words: Words, real: SpaceDirs, dirs: &SpaceDirs) -> Result
         by: None,
         side: None,
         adopted: None,
+        files: vec![],
     };
     store.say("r", turn("c", From::User, TurnState::Waiting))?;
     let answer = turn("a", From::Secretary, TurnState::Done);

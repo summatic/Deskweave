@@ -50,6 +50,7 @@ fn turn(id: &str, from: From, text: &str, task: Option<&str>) -> Turn {
         by: None,
         side: None,
         adopted: None,
+        files: vec![],
     }
 }
 
@@ -63,6 +64,7 @@ fn task(id: &str) -> Task {
             constraints: vec!["조심".into()],
             exclusions: vec!["삭제".into()],
             folder: None,
+            files: vec![],
         },
         state: TaskState::Waiting,
         stage: None,

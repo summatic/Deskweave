@@ -275,6 +275,7 @@ fn workflow() -> Workflow {
     Workflow {
         id: "t1r1".into(),
         given: Default::default(),
+        files: Default::default(),
         name: "멀리".into(),
         nodes: vec![Node {
             id: "a".into(),

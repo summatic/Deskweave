@@ -29,6 +29,22 @@ export interface Secretary {
   hold: Hold | null;
 }
 
+/** A file that the user sent along. */
+export interface Attached {
+  name: string;
+  /** The app's own copy. */
+  path: string;
+}
+
+/** The kinds that the page, Claude Code and Codex all show. */
+export const isPicture = (name: string) => /\.(png|jpe?g|gif|webp)$/i.test(name);
+
+/** The ID and the file name of a copy, which are the end of its path. */
+export const copyOf = (path: string) => path.split("/").slice(-2);
+
+/** The address src-tauri/src/documents.rs serves a copy at. */
+export const pictureUrl = (path: string) => `attached://localhost/${copyOf(path).map(encodeURIComponent).join("/")}`;
+
 export interface Turn {
   id: string;
   from: "user" | "secretary";
@@ -45,6 +61,8 @@ export interface Turn {
   adopted: string | null;
   /** Who wrote this reply. Null for the user's words and for old replies. */
   by: Choice | null;
+  /** Left out if there are none. */
+  files?: Attached[];
 }
 
 /** A chat beside the main conversation, which knows the main one up to when it began. */

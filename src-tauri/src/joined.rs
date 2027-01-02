@@ -713,6 +713,7 @@ mod tests {
             name: id.to_uppercase(),
             nodes: vec![node],
             given: Vec::new(),
+            files: Vec::new(),
         };
         (id.into(), workflow)
     }

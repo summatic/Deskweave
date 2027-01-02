@@ -102,6 +102,8 @@ impl Assistant for Caller {
         // The secretary's folder is the whole space, but a chosen second brain lies outside it.
         let notes = (request.folder == own.root && own.has_chosen_brain() && own.brain.is_dir())
             .then_some(own.brain.as_path());
+        let files = (!request.files.is_empty()).then_some(own.attachments.as_path());
+        let also = Also { notes, files };
         let agent = request.choice.agent;
         let name = agent_name(agent.id());
         // Antigravity can neither be held to a format nor be kept from changing files.
@@ -124,7 +126,7 @@ impl Assistant for Caller {
             .find(|file| file.is_file())
             .ok_or_else(|| not_found(agent))?;
         let guard = Guard::new(&self.home, own, other).map_err(failed)?;
-        let start = program.start(request, notes)?;
+        let start = program.start(request, &also)?;
         let guard = match &start.reach {
             Reach::Accounts => guard.for_accounts(),
             Reach::Reading(folder) => guard.for_reading(folder).map_err(failed)?,
@@ -208,11 +210,24 @@ fn not_found(agent: Agent) -> String {
     format!("{name}를 찾지 못했습니다. 먼저 설치해 주세요.")
 }
 
+/// Folders that an agent can read besides the one of the request.
+struct Also<'a> {
+    /// The second brain, if it is somewhere else.
+    notes: Option<&'a Path>,
+    /// What the user attached.
+    files: Option<&'a Path>,
+}
+
+impl Also<'_> {
+    fn folders(&self) -> impl Iterator<Item = &Path> {
+        self.notes.into_iter().chain(self.files)
+    }
+}
+
 /// One agent's own program: how it is started for a single answer, and how its output is read. It
 /// says what it has to reach and never starts itself, so none can run without the guard.
 trait Program {
-    /// `notes` is a folder that it can read besides the one of the request.
-    fn start(&self, request: &Request, notes: Option<&Path>) -> Result<Start, String>;
+    fn start(&self, request: &Request, also: &Also) -> Result<Start, String>;
     fn answer(&self, stdout: &str, stderr: &str) -> Result<Value, String>;
 }
 

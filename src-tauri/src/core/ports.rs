@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::agent::Choice;
 use super::balance::Accounts;
-use super::talk::{ChannelAnswer, Digest, Heard, Send, Side, Topic, Turn, TurnState};
+use super::talk::{Attached, ChannelAnswer, Digest, Heard, Send, Side, Topic, Turn, TurnState};
 use super::task::Task;
 use super::workflow::Workflow;
 
@@ -159,8 +159,11 @@ pub struct Request<'a> {
     pub prompt: String,
     /// JSON Schema of the answer.
     pub schema: Value,
-    /// The only folder the agent can read.
+    /// The only folder the agent can read, besides `files`.
     pub folder: &'a Path,
+    /// What the user attached, the oldest first. An agent that cannot open pictures by itself is
+    /// shown the last ones.
+    pub files: &'a [Attached],
     pub timeout: Duration,
     /// Set from outside to end the call early.
     pub stopped: &'a AtomicBool,
@@ -233,6 +236,7 @@ mod tests {
             prompt: "몇 개?".into(),
             schema: json!({}),
             folder: Path::new("/"),
+            files: &[],
             timeout: Duration::ZERO,
             stopped: &AtomicBool::new(false),
         };

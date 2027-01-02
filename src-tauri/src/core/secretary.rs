@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::agent::Choice;
 use super::ports::{Assistant, Request};
 use super::talk::{
-    shortened, ChannelAnswer, Digest, From, Heard, Send, SendState, Turn, KAKAO,
+    shortened, Attached, ChannelAnswer, Digest, From, Heard, Send, SendState, Turn, KAKAO,
     MOST_CHARS_IN_KAKAO, MOST_CHARS_IN_SLACK,
 };
 use super::task::Order;
@@ -38,6 +38,11 @@ const ROLE: &str = "\
 - 질문, 의견, 잡담, 진행 상황 확인에는 직접 답하고 `task`를 null로 둡니다. 답에 필요하면 폴더의 파일을 읽습니다.
 - 모르는 것은 모른다고 합니다. 하지 않은 일을 했다고 쓰지 않습니다.
 - 진행 상황은 `# 작업`에 있는 것만 말합니다.
+
+# 붙인 파일
+- 말에 `files`가 있으면 사용자가 그 말과 함께 붙인 이미지나 파일입니다. 마지막 말에 붙인 것은 답하기 전에 읽습니다. 작업 폴더 밖에 있으므로 `path`의 전체 경로로 엽니다. 열 수 없으면 본 척하지 말고 열지 못했다고 말합니다.
+- 일을 맡길 때 마지막 말에 붙인 파일은 앱이 리드에게 함께 전달합니다. 앞의 말에 붙인 파일도 필요하면 그 `path`를 `task`의 `files`에 적고, 없으면 빈 목록으로 둡니다.
+- 채널 에이전트와 카카오톡 방에는 파일을 보낼 수 없습니다.
 
 # 기억
 - 앱이 긴 대화의 앞부분을 요약하면 `기억`과 `앞부분 요약`이 나옵니다. 요약에 없는 것은 모른다고 하고 추측하지 않습니다.
@@ -84,6 +89,9 @@ pub struct Said {
     /// The side chat that the user took this over from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adopted_from: Option<String>,
+    /// What the user sent along with it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<Attached>,
 }
 
 /// What the secretary has to know about a task to talk about it.
@@ -306,11 +314,24 @@ pub struct Handed {
     pub constraints: Vec<String>,
     pub exclusions: Vec<String>,
     pub folder: Option<String>,
+    /// The paths of files that the user attached earlier.
+    #[serde(default)]
+    pub files: Vec<PathBuf>,
 }
 
 impl Handed {
-    /// The user's words come from the record and not from the secretary.
-    pub fn order(self, instruction: &str) -> Order {
+    /// The user's words come from the record and not from the secretary. `sent` came
+    /// with them and always goes along. `attached` is all that the user ever attached.
+    pub fn order(self, instruction: &str, sent: &[Attached], attached: &[Attached]) -> Order {
+        let mut files: Vec<Attached> = Vec::new();
+        let earlier = attached
+            .iter()
+            .filter(|file| self.files.contains(&file.path));
+        for file in earlier.chain(sent) {
+            if !files.contains(file) {
+                files.push(file.clone());
+            }
+        }
         Order {
             title: self.title.trim().chars().take(60).collect(),
             instruction: instruction.to_string(),
@@ -318,6 +339,7 @@ impl Handed {
             constraints: self.constraints,
             exclusions: self.exclusions,
             folder: self.folder,
+            files,
         }
     }
 }
@@ -342,6 +364,8 @@ pub struct Asked {
     pub sends: Vec<Written>,
     /// What came in on KakaoTalk, if the user asks about it.
     pub rooms: Vec<Heard>,
+    /// Everything that the user ever attached.
+    pub attached: Vec<Attached>,
     /// Told to the user now, in place of an answer to the last thing said.
     pub arrived: Option<Arrived>,
 }
@@ -353,21 +377,30 @@ pub fn reply(
     asked: &Asked,
     stopped: &AtomicBool,
 ) -> Result<Reply, String> {
+    let talks = asked.main.iter().chain([&asked.talk]);
+    let said = talks.flat_map(|talk| &talk.said);
+    let files: Vec<Attached> = said.flat_map(|one| one.files.clone()).collect();
     let request = Request {
         choice,
         role: ROLE,
         prompt: prompt(asked),
         schema: schema(),
         folder,
+        files: &files,
         timeout: TIMEOUT,
         stopped,
     };
     caller.ask(&request, |reply: &Reply| {
-        check(reply, &asked.projects, &asked.agents)
+        check(reply, &asked.projects, &asked.agents, &asked.attached)
     })
 }
 
-fn check(reply: &Reply, projects: &[PathBuf], agents: &[Reachable]) -> Result<(), String> {
+fn check(
+    reply: &Reply,
+    projects: &[PathBuf],
+    agents: &[Reachable],
+    attached: &[Attached],
+) -> Result<(), String> {
     if reply.reply.trim().is_empty() {
         return Err("`reply`가 비어 있습니다.".into());
     }
@@ -392,6 +425,12 @@ fn check(reply: &Reply, projects: &[PathBuf], agents: &[Reachable]) -> Result<()
     };
     if task.title.trim().is_empty() {
         return Err("`task.title`이 비어 있습니다.".into());
+    }
+    let known = |path: &&PathBuf| attached.iter().any(|file| file.path == **path);
+    if let Some(path) = task.files.iter().find(|path| !known(path)) {
+        return Err(format!(
+            "`task.files`의 {path:?}는 사용자가 붙인 파일이 아닙니다."
+        ));
     }
     match &task.folder {
         Some(folder) if !projects.iter().any(|known| known == Path::new(folder)) => Err(format!(
@@ -520,13 +559,14 @@ fn schema() -> Value {
             "task": { "anyOf": [{ "type": "null" }, {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["title", "brief", "constraints", "exclusions", "folder"],
+                "required": ["title", "brief", "constraints", "exclusions", "folder", "files"],
                 "properties": {
                     "title": { "type": "string" },
                     "brief": { "type": "string" },
                     "constraints": texts,
                     "exclusions": texts,
                     "folder": { "type": ["string", "null"] },
+                    "files": texts,
                 },
             }] },
             "messages": { "type": "array", "items": {
@@ -553,6 +593,7 @@ mod tests {
             from: "user",
             text: text.into(),
             adopted_from: None,
+            files: vec![],
         }
     }
 
@@ -575,7 +616,7 @@ mod tests {
                 task: None,
                 messages,
             };
-            check(&reply, &[], &agents).is_ok()
+            check(&reply, &[], &agents, &[]).is_ok()
         };
         assert!(fine("C1/U1", "안녕"));
         assert!(!fine("C1/U2", "안녕"));
@@ -612,6 +653,7 @@ mod tests {
                 by: None,
                 side: None,
                 adopted: None,
+                files: vec![],
             };
             let send = message.send("s1".into(), &contacts(good_at), &answer, words, false);
             let send = send.unwrap();
@@ -639,6 +681,7 @@ mod tests {
                 agents: vec![],
                 sends: vec![],
                 rooms: vec![],
+                attached: vec![],
                 arrived: None,
             })
         };
@@ -707,10 +750,41 @@ mod tests {
             agents: vec![],
             sends: vec![],
             rooms: vec![],
+            attached: vec![],
             arrived: None,
         });
         assert!(text.contains("지시 원문") && text.contains("작업 2개는 뺐습니다"));
         assert!(!text.contains("끝난 일 1번") && text.contains("끝난 일 2번"));
+    }
+
+    #[test]
+    fn a_task_gets_the_files_sent_with_it_and_the_earlier_ones_it_needs() {
+        let [old, needed, sent] = ["a", "b", "c"].map(|name| Attached {
+            name: name.into(),
+            path: format!("/f/{name}").into(),
+        });
+        let handed = |files: &[&str]| Handed {
+            title: "고치기".into(),
+            brief: String::new(),
+            constraints: vec![],
+            exclusions: vec![],
+            folder: None,
+            files: files.iter().map(PathBuf::from).collect(),
+        };
+        let all = [old, needed.clone(), sent.clone()];
+        // The secretary may name what was just sent, too.
+        let task = handed(&["/f/c", "/f/b"]);
+        let order = task.order("해 줘", &all[2..], &all);
+        assert_eq!(order.files, [needed, sent]);
+        assert!(order.text().contains("- b: /f/b\n- c: /f/c"));
+        for (path, fine) in [("/f/a", true), ("/etc/passwd", false)] {
+            let reply = Reply {
+                reply: "맡겼습니다.".into(),
+                task: Some(handed(&[path])),
+                messages: vec![],
+            };
+            assert_eq!(check(&reply, &[], &[], &all).is_ok(), fine, "{path}");
+        }
     }
 
     #[test]
@@ -721,7 +795,7 @@ mod tests {
             task: None,
             messages: vec![],
         };
-        assert!(check(&reply, &projects, &[]).is_ok());
+        assert!(check(&reply, &projects, &[], &[]).is_ok());
         let handed = |folder: Option<&str>| {
             Some(Handed {
                 title: "고치기".into(),
@@ -729,11 +803,16 @@ mod tests {
                 constraints: vec![],
                 exclusions: vec![],
                 folder: folder.map(str::to_string),
+                files: vec![],
             })
         };
         for (folder, fine) in [(None, true), (Some("/s/app"), true), (Some("/etc"), false)] {
             reply.task = handed(folder);
-            assert_eq!(check(&reply, &projects, &[]).is_ok(), fine, "{folder:?}");
+            assert_eq!(
+                check(&reply, &projects, &[], &[]).is_ok(),
+                fine,
+                "{folder:?}"
+            );
         }
     }
 }

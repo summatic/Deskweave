@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod agents;
 pub mod apply;
+pub mod attachments;
 pub mod attention;
 mod awake;
 pub mod background;
@@ -149,7 +150,7 @@ fn home_of(window: &WebviewWindow) -> Result<PathBuf, String> {
     window.path().home_dir().map_err(|err| err.to_string())
 }
 
-fn dirs_of(window: &WebviewWindow) -> Result<SpaceDirs, String> {
+pub(crate) fn dirs_of(window: &WebviewWindow) -> Result<SpaceDirs, String> {
     Ok(SpaceDirs::new(&home_of(window)?, space_of(window)?))
 }
 
@@ -482,6 +483,7 @@ pub fn run() {
     builder
         .register_uri_scheme_protocol("brain", serve(Source::Brain))
         .register_uri_scheme_protocol("artifact", serve(Source::Artifacts))
+        .register_uri_scheme_protocol("attached", serve(Source::Attachments))
         .manage(Views::default())
         .manage(Logins::default())
         .manage(drive::Drives::default())
@@ -597,6 +599,8 @@ pub fn run() {
             workflows::workflow_answer,
             desk::commands::chat_open,
             desk::commands::chat_send,
+            attachments::chat_attach,
+            attachments::chat_show_file,
             desk::commands::chat_retry,
             desk::commands::chat_hear_again,
             desk::commands::chat_topic,

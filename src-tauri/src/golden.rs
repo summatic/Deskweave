@@ -222,6 +222,7 @@ impl Evaluation {
             name: self.bot.name.clone(),
             nodes: trials.map(node).collect(),
             given: Vec::new(),
+            files: Vec::new(),
         }
     }
 }
@@ -617,6 +618,7 @@ impl Workflows {
             prompt: question(example, &trial.answer, trial.changes.as_deref()),
             schema: schema(),
             folder: &readable(folder, dirs),
+            files: &[],
             timeout: JUDGE_TIMEOUT,
             stopped: &AtomicBool::new(false),
         };

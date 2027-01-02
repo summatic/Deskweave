@@ -7,6 +7,7 @@ use std::process::Command;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
+use deskweave_lib::attachments;
 use deskweave_lib::background::stop_terminals;
 use deskweave_lib::herdr::{Controller, Herdr, ScrollDirection, TerminalCommand};
 use deskweave_lib::space::{Space, SpaceDirs, EVOROUTE_PORTS};
@@ -273,6 +274,16 @@ fn spaces_are_separate_and_terminals_outlive_the_view() {
         for file in [&device.join("userdata.img"), &key] {
             let read = screen.run(&format!("cat {} 2>&1", file.display()));
             assert!(!read.contains(CANARY), "{read}");
+        }
+
+        // What the user attached can be read in its own window and changed in neither.
+        for (dirs, seen) in [(own, true), (foreign, false)] {
+            let id = attachments::keep(dirs, "a.txt", CANARY.as_bytes()).unwrap();
+            let file = dirs.attachments.join(id).join("a.txt");
+            let read = screen.run(&format!("cat {} 2>&1; echo", file.display()));
+            assert_eq!(read.contains(CANARY), seen, "{read}");
+            screen.run(&format!("echo changed > {0}; rm -f {0}", file.display()));
+            assert_eq!(fs::read_to_string(&file).unwrap(), CANARY);
         }
 
         let copy = own.copies.join("copy.txt").display().to_string();

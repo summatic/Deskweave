@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type FormEvent, Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type ClipboardEvent, type FormEvent, Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { TaskProgress } from "../activity/TaskProgress.tsx";
 import { SendReview } from "../feedback/SendReview.tsx";
 import { TaskDecision } from "../feedback/TaskDecision.tsx";
-import { AgentIcon, CloseIcon, PlusIcon, SendIcon } from "../icons.tsx";
+import { AgentIcon, AttachIcon, CloseIcon, PlusIcon, SendIcon } from "../icons.tsx";
 import WorkflowAnswer from "../inbox/answers/workflows.tsx";
 import { type Item, questionsOf } from "../inbox/items.ts";
 import { markSeen, useInbox } from "../inbox/store.ts";
@@ -13,6 +13,7 @@ import { StateMark, StateName } from "../state.tsx";
 import { SEND_NAMES, SEND_STATES, type Answer, type Send, sendsOfTurn, sendsToReview } from "../slack/model.ts";
 import { plainText } from "../slack/text.ts";
 import { sendsNow, useUiSettings } from "../ui-settings.ts";
+import { drop, pasted, pick, PickedFiles, type Picked, SentFiles, upload, useDrop } from "./files.tsx";
 import { MemoryPanel, turnElement, useMemory } from "./Memory.tsx";
 import { canBeginTopic, canCancel, choiceName, handoverText, type Hold, holdText, type Side, STAGE_NAMES, type Task, type Turn, turnsOf } from "./model.ts";
 import { adopt, beginSide, beginTopic, cancelTask, closeSide, hearAgain, lookAgain, retryTask, retryTurn, send, useChat } from "./store.ts";
@@ -158,9 +159,9 @@ export function Chat(props: ChatProps) {
         key={`write-${place}`}
         place={place}
         problem={secretary.ready ? "" : (secretary.problem ?? "비서가 준비되지 않았습니다.")}
-        onSend={async (request, text) => {
-          if (place === NEW_SIDE) setPlace((await beginSide(request, text)).side);
-          else await send(request, text, place);
+        onSend={async (request, text, files) => {
+          if (place === NEW_SIDE) setPlace((await beginSide(request, text, files)).side);
+          else await send(request, text, place, files);
         }}
       />
     </section>
@@ -308,7 +309,8 @@ function TurnView({ turn, task, questions, sends, answers, adopted, hold, onPlac
           사이드 대화에서 가져온 결론 <button onClick={() => onPlace(adopted.id)}>{adopted.title}</button>
         </p>
       )}
-      <Prose text={turn.text} asTyped={turn.from === "user" && !turn.adopted} />
+      {turn.text && <Prose text={turn.text} asTyped={turn.from === "user" && !turn.adopted} />}
+      {turn.files && <SentFiles files={turn.files} run={run} />}
       {turn.from === "user" && turn.state === "waiting" && !hold && <p className="turn-state muted">답을 쓰고 있습니다…</p>}
       {turn.from === "user" && turn.state === "waiting" && hold && (
         <p className="turn-state muted" role="status">
@@ -430,38 +432,57 @@ function AnswerView({ answer, from, run }: { answer: Answer; from: string; run(a
   );
 }
 
-/** What was typed in each conversation and not sent, with the ID of its first try. */
-const drafts = new Map<string | null, { text: string; request: string }>();
+interface Draft {
+  text: string;
+  files: Picked[];
+  /** The ID of its first try. */
+  request: string;
+}
+
+/** What was written in each conversation and not sent. */
+const drafts = new Map<string | null, Draft>();
 
 interface ComposerProps {
   place: string | null;
   problem: string;
   /** The same request twice is stored once. */
-  onSend(request: string, text: string): Promise<void>;
+  onSend(request: string, text: string, files: { id: string; name: string }[]): Promise<void>;
 }
 
 function Composer({ place, problem, onSend }: ComposerProps) {
   const { enterSends } = useUiSettings();
-  const [text, setText] = useState(drafts.get(place)?.text ?? "");
+  const [{ text, files }, setDraft] = useState<Draft>(drafts.get(place) ?? { text: "", files: [], request: "" });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const write = (text: string) => {
-    drafts.set(place, { text, request: "" });
-    setText(text);
+  const form = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const write = (change: Partial<Draft>) => {
+    const draft = { text, files, ...change, request: "" };
+    drafts.set(place, draft);
+    setDraft(draft);
   };
-  const blocked = problem !== "" || sending || text.trim() === "";
+  const add = (more: File[], folders = false) => {
+    if (sending) return;
+    const { picked, problem } = pick(files, more);
+    setError([problem, folders && "폴더는 붙일 수 없습니다."].filter(Boolean).join(" "));
+    write({ files: picked });
+    form.current!.querySelector("textarea")!.focus();
+  };
+  const over = useDrop(form, add);
+  const blocked = problem !== "" || sending || (text.trim() === "" && files.length === 0);
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (blocked) return;
     // Kept until the text has arrived, so that a second try cannot store it twice.
     const request = drafts.get(place)?.request || crypto.randomUUID();
-    drafts.set(place, { text, request });
+    drafts.set(place, { text, files, request });
     setSending(true);
     setError("");
     try {
-      await onSend(request, text.trim());
-      write("");
+      await onSend(request, text.trim(), await upload(files));
+      files.forEach(drop);
+      write({ text: "", files: [] });
     } catch (cause) {
       setError(`보내지 못했습니다. ${cause}`);
     } finally {
@@ -474,17 +495,53 @@ function Composer({ place, problem, onSend }: ComposerProps) {
     event.preventDefault();
     void submit();
   };
+  const onPaste = (event: ClipboardEvent) => {
+    const copied = pasted(event.clipboardData);
+    if (copied.length === 0) return;
+    event.preventDefault();
+    add(copied);
+  };
   return (
-    <form className="composer" onSubmit={submit}>
-      <div>
+    <form ref={form} className="composer" onSubmit={submit}>
+      <div data-over={over || undefined}>
+        <PickedFiles
+          files={files}
+          disabled={sending}
+          onRemove={(one) => {
+            drop(one);
+            write({ files: files.filter((file) => file !== one) });
+          }}
+        />
+        <input
+          ref={input}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            add([...event.target.files!]);
+            // So that the same file can be picked again after it was taken out.
+            event.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          className="quiet"
+          aria-label="파일 붙이기"
+          title="이미지나 파일 붙이기. 대화에 끌어 놓거나 붙여넣어도 됩니다"
+          disabled={sending}
+          onClick={() => input.current!.click()}
+        >
+          <AttachIcon />
+        </button>
         <textarea
           aria-label="비서에게 보낼 말"
-          placeholder={problem ? "비서가 연결되면 보낼 수 있습니다" : "비서에게 할 일을 적어 주세요"}
+          placeholder={over ? "여기에 놓으면 붙입니다" : problem ? "비서가 연결되면 보낼 수 있습니다" : "비서에게 할 일을 적어 주세요"}
           rows={2}
           value={text}
           readOnly={sending}
-          onChange={(event) => write(event.target.value)}
+          onChange={(event) => write({ text: event.target.value })}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
         />
         <button aria-label="보내기" title={problem || `보내기 (${enterSends ? "Enter" : "⌘Enter"})`} disabled={blocked}>
           <SendIcon />

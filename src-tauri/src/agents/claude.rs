@@ -1,11 +1,10 @@
 //! Claude Code, which has a format for its answer and can be left with only its reading tools.
 
 use std::ffi::OsString;
-use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{problem, role, Program, Reach, Request, Start};
+use super::{problem, role, Also, Program, Reach, Request, Start};
 use crate::accounts;
 use crate::core::agent::Agent;
 use crate::core::balance::{Account, Limit};
@@ -16,7 +15,7 @@ pub(super) struct Claude<'a> {
 }
 
 impl Program for Claude<'_> {
-    fn start(&self, request: &Request, notes: Option<&Path>) -> Result<Start, String> {
+    fn start(&self, request: &Request, also: &Also) -> Result<Start, String> {
         let mut args: Vec<OsString> = [
             // Nothing of the user's or the project's own setup runs or adds instructions.
             "-p --output-format json --no-session-persistence --strict-mcp-config",
@@ -31,7 +30,7 @@ impl Program for Claude<'_> {
         let mut add = |option: &str, value: &str| args.extend([option.into(), value.into()]);
         add("--setting-sources", "");
         add("--settings", &settings(self.own).to_string());
-        add("--system-prompt", &role(request, notes));
+        add("--system-prompt", &role(request, also.notes));
         add("--json-schema", &request.schema.to_string());
         for (option, value) in [
             ("--model", request.choice.model.trim()),
@@ -41,8 +40,8 @@ impl Program for Claude<'_> {
                 add(option, value);
             }
         }
-        if let Some(notes) = notes {
-            args.extend(["--add-dir".into(), notes.into()]);
+        for folder in also.folders() {
+            args.extend(["--add-dir".into(), folder.into()]);
         }
         Ok(Start {
             reach: Reach::Accounts,

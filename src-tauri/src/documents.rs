@@ -18,7 +18,7 @@ use tauri::http::{Response, StatusCode};
 
 use crate::space::SpaceDirs;
 
-const MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_ENTRIES: usize = 5000;
 
 /// Agent-made pages run their own scripts, but in an origin of their own and without the network.
@@ -32,6 +32,8 @@ const PAGE_POLICY: &str = "sandbox allow-scripts; default-src 'none'; \
 pub enum Source {
     Brain,
     Artifacts,
+    /// What the user attached in the chat.
+    Attachments,
 }
 
 impl Source {
@@ -39,6 +41,7 @@ impl Source {
         match self {
             Source::Brain => &dirs.brain,
             Source::Artifacts => &dirs.artifacts,
+            Source::Attachments => &dirs.attachments,
         }
     }
 
@@ -200,7 +203,7 @@ fn open_without_links(base: &Path, path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-/// Answers `brain://localhost/<path>` and `artifact://localhost/<path>`.
+/// Answers `brain://localhost/<path>`, and the same under `artifact` and `attached`.
 pub fn respond(dirs: &SpaceDirs, source: Source, url_path: &str) -> Response<Vec<u8>> {
     let path = percent_encoding::percent_decode_str(url_path.trim_start_matches('/'));
     let body = path

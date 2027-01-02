@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{failed, problem, role, Passing, Program, Reach, Request, Start};
+use super::{failed, problem, role, Also, Passing, Program, Reach, Request, Start};
 use crate::accounts;
 use crate::core::balance::{Account, Limit};
 use crate::evoroute::Agent;
@@ -31,6 +31,15 @@ const WITHOUT: &[&str] = &[
     "memories",
 ];
 
+/// How many of the last ones go along with a call.
+const MOST_PICTURES: usize = 5;
+
+fn is_picture(path: &Path) -> bool {
+    let kind = path.extension().and_then(|kind| kind.to_str());
+    let kind = kind.unwrap_or_default().to_ascii_lowercase();
+    ["png", "jpg", "jpeg", "gif", "webp"].contains(&kind.as_str())
+}
+
 pub(super) struct Codex<'a> {
     pub home: &'a Path,
     pub own: &'a SpaceDirs,
@@ -42,12 +51,12 @@ impl Program for Codex<'_> {
     /// Three things keep Codex from changing anything: it gets no tool that runs commands, its own
     /// read-only mode refuses patches, and the guard closes everything but its own folder. It reads
     /// through `reader`, because its only other way to read is a command.
-    fn start(&self, request: &Request, notes: Option<&Path>) -> Result<Start, String> {
+    fn start(&self, request: &Request, also: &Also) -> Result<Start, String> {
         let file = |name, content: &str| {
             Passing::new(self.home, self.own.space, name, content)
                 .map_err(|err| failed(Agent::Codex, err))
         };
-        let role = file("role.md", &role(request, notes))?;
+        let role = file("role.md", &role(request, also.notes))?;
         let schema = file("schema.json", &request.schema.to_string())?;
         let reader = match self.reader {
             Some(reader) => reader.to_path_buf(),
@@ -56,8 +65,10 @@ impl Program for Codex<'_> {
         let folder = request.folder.display().to_string();
         let closed = self.own.root.join("accounts").display().to_string();
         let mut reads = vec![reader::FLAG.to_string(), folder, closed];
-        if let Some(notes) = notes {
-            reads.extend([reader::ALSO.to_string(), notes.display().to_string()]);
+        let others: Vec<String> = also.folders().map(|it| it.display().to_string()).collect();
+        if !others.is_empty() {
+            reads.push(reader::ALSO.to_string());
+            reads.extend(others);
         }
         let mut settings = vec![
             ("model_instructions_file", json!(role.0)),
@@ -100,6 +111,12 @@ impl Program for Codex<'_> {
         args.extend(["--output-schema".into(), (&schema.0).into()]);
         if !request.choice.model.trim().is_empty() {
             args.extend(["--model".into(), request.choice.model.trim().into()]);
+        }
+        // The reader gives it only text.
+        let pictures = request.files.iter().filter(|file| is_picture(&file.path));
+        let pictures: Vec<_> = pictures.collect();
+        for file in &pictures[pictures.len().saturating_sub(MOST_PICTURES)..] {
+            args.push(format!("--image={}", file.path.display()).into());
         }
         for (key, value) in settings {
             // Texts, numbers and lists of texts are written the same in TOML and in JSON.

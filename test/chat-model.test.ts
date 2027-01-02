@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canBeginTopic, type Turn, turnsOf } from "../src/secretary/model.ts";
+import { canBeginTopic, isPicture, pictureUrl, type Turn, turnsOf } from "../src/secretary/model.ts";
 
 const turn = (id: string, state: Turn["state"] = "done", side: string | null = null): Turn => ({
   id,
@@ -27,4 +27,9 @@ test("a topic needs something said since the last one, and all of it answered", 
   assert.equal(canBeginTopic({ turns: [turn("a"), turn("s", "waiting", "s1")], topics }), false);
   assert.equal(canBeginTopic({ turns: [turn("a"), turn("b")], topics }), true);
   assert.equal(canBeginTopic({ turns: [turn("a"), turn("b", "waiting")], topics }), false);
+});
+
+test("a picture is asked for by the ID and the name of the app's copy", () => {
+  assert.equal(pictureUrl("/Users/me/Deskweave/attachments/work/f01/화면_1.png"), "attached://localhost/f01/%ED%99%94%EB%A9%B4_1.png");
+  assert.deepEqual(["a.PNG", "b.jpeg", "c.pdf", "png"].map(isPicture), [true, true, false, false]);
 });

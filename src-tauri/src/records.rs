@@ -39,6 +39,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("records/rooms.sql"),
     include_str!("records/notices.sql"),
     include_str!("history-2.sql"),
+    include_str!("records/files.sql"),
 ];
 const MAX_EVENTS: usize = 500;
 /// The fields of a `Pass` that are written once. The others can change, and each change is an event.
@@ -429,7 +430,7 @@ fn connect(folder: &Path) -> Result<Connection, Failure> {
 }
 
 const TURNS: &str =
-    "SELECT id, speaker, text, at, state, error, task, side, adopted, model FROM turns";
+    "SELECT id, speaker, text, at, state, error, task, side, adopted, model, files FROM turns";
 
 /// What came with this request before, if anything did.
 fn known(db: &Transaction, request: &str, new: &Turn) -> Result<Option<Turn>, Failure> {
@@ -437,7 +438,9 @@ fn known(db: &Transaction, request: &str, new: &Turn) -> Result<Option<Turn>, Fa
         .query_row(&format!("{TURNS} WHERE request = ?1"), [request], turn)
         .optional()?;
     match known {
-        Some(known) if known.text != new.text => refuse("같은 요청 ID로 다른 말이 왔습니다."),
+        Some(known) if known.text != new.text || known.files != new.files => {
+            refuse("같은 요청 ID로 다른 말이 왔습니다.")
+        }
         known => Ok(known),
     }
 }
@@ -457,6 +460,7 @@ fn turn(row: &Row) -> rusqlite::Result<Turn> {
             Type::Null => None,
             _ => Some(from_json(row, 9)?),
         },
+        files: from_json(row, 10)?,
     })
 }
 
@@ -467,8 +471,8 @@ fn add_turn(
     answers: Option<&str>,
 ) -> Result<(), Failure> {
     db.execute(
-        "INSERT INTO turns (id, request, speaker, text, at, answers, task, state, error, side, adopted, model)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        "INSERT INTO turns (id, request, speaker, text, at, answers, task, state, error, side, adopted, model, files)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             turn.id,
             request,
@@ -481,7 +485,8 @@ fn add_turn(
             turn.error,
             turn.side,
             turn.adopted,
-            turn.by.as_ref().map(to_json)
+            turn.by.as_ref().map(to_json),
+            to_json(&turn.files)
         ],
     )?;
     let kind = match turn.from {

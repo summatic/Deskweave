@@ -203,6 +203,7 @@ fn digest() -> Digest {
 
 fn said(from: &'static str, text: &str) -> Said {
     Said {
+        files: vec![],
         from,
         text: text.into(),
         adopted_from: (from == "user").then(|| "곁 대화".into()),
@@ -219,6 +220,7 @@ fn asked(project: &Path) -> Asked {
         order: order.map(str::to_string),
     };
     Asked {
+        attached: vec![],
         talk: Talk {
             digest: Some(digest()),
             said: vec![
@@ -289,6 +291,7 @@ fn agents_get_the_same_words_and_limits() {
         let choice = choice(agent);
         home.answers(json!({ "reply": "답" }));
         let request = Request {
+            files: &[],
             choice: &choice,
             role: "역할 \"따옴표\"",
             prompt: "물음".into(),
@@ -328,6 +331,7 @@ fn agents_get_the_same_words_and_limits() {
     secretary::reply(&caller, &dirs.root, &claude, &asked(&project), &going).unwrap();
     home.called(&dirs, "secretary.txt");
     let arrived = Asked {
+        attached: vec![],
         arrived: Some(Arrived {
             name: "Pickle".into(),
             to: "안녕".into(),
@@ -351,6 +355,7 @@ fn agents_get_the_same_words_and_limits() {
         constraints: vec!["조심".into()],
         exclusions: vec!["삭제".into()],
         folder: Some("/project".into()),
+        files: vec![],
     };
     let rounds = [Round {
         conclusion: "바꿨습니다".into(),
@@ -417,6 +422,7 @@ fn agents_get_the_same_words_and_limits() {
         by: None,
         side: None,
         adopted: None,
+        files: vec![],
     });
     let known = digest();
     let context = Context {
@@ -463,6 +469,7 @@ fn workflows_keep_their_definition() {
         name: "흐름".into(),
         nodes,
         given: vec![],
+        files: vec![],
     };
     let levels = Levels {
         high: Some(choice(Agent::Claude)),

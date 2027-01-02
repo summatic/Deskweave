@@ -6,9 +6,11 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
 
 use super::{Chat, Desk, Memory, News};
+use crate::attachments::{self, Sent};
 use crate::changes::{Changed, Patch};
 use crate::core::talk::Turn;
 use crate::core::task::Action;
+use crate::dirs_of;
 use crate::records::Store;
 use crate::slack::Links;
 use crate::space::{Space, SpaceDirs};
@@ -90,10 +92,12 @@ pub fn chat_send(
     request_id: String,
     text: String,
     side: Option<String>,
+    files: Vec<Sent>,
 ) -> Result<Turn, String> {
+    let files = attachments::find(&dirs_of(&window)?, files)?;
     desks
         .of(&window)?
-        .say_in(side.as_deref(), &request_id, &text)
+        .say_in(side.as_deref(), &request_id, &text, files)
 }
 
 #[tauri::command(async)]
@@ -107,8 +111,10 @@ pub fn chat_side(
     desks: State<'_, Desks>,
     request_id: String,
     text: String,
+    files: Vec<Sent>,
 ) -> Result<Turn, String> {
-    desks.of(&window)?.begin_side(&request_id, &text)
+    let files = attachments::find(&dirs_of(&window)?, files)?;
+    desks.of(&window)?.begin_side(&request_id, &text, files)
 }
 
 #[tauri::command(async)]
